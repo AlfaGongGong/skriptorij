@@ -2027,15 +2027,22 @@ def _je_prohibited_content(response_data) -> bool:
 
 
 def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
+    """Pošalji Googleu s kontekstom da je književna scena.
+
+    F15-D: model se bira iz Gemini poola koji je za TAJ ključ slobodan po lokalnom
+    trackeru (ne fiksno gemini-3.5-flash), a poziv se broji u trackeru.
+    """
     from network.provider_urls import get_gemini_url
 
-    """Pošalji Geminiju s kontekstom da je književna scena."""
     try:
         import json as _json
+        import urllib.error as _ue
         import urllib.request as _ur
 
         from api_fleet import FleetManager, get_active_fleet
         from config.settings import CONFIG_PATH
+        from network.model_discovery import get_cached_model_list, get_dead_models
+        from network.quota_tracker import quota_tracker as _qt
 
         fleet = get_active_fleet()
         if not fleet:
@@ -2044,7 +2051,31 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
         key = fleet.get_best_key("GEMINI")
         if not key:
             return None
-        model = fleet.get_active_model("GEMINI") or "gemini-3.5-flash"
+
+        try:
+            mrtvi = set(get_dead_models("GEMINI") or [])
+        except Exception:
+            mrtvi = set()
+        try:
+            aktivni = fleet.get_active_model("GEMINI")
+        except Exception:
+            aktivni = ""
+        try:
+            otkriveni = list(get_cached_model_list("GEMINI") or [])
+        except Exception:
+            otkriveni = []
+        kandidati = []
+        for m in [aktivni] + otkriveni:
+            if m and m not in mrtvi and not str(m).startswith("gemma") and m not in kandidati:
+                kandidati.append(m)
+        model = None
+        for m in kandidati:
+            if _qt.is_model_available("GEMINI", key, m)[0]:
+                model = m
+                break
+        if not model:
+            # svi su lokalno blokirani: probaj prvi; praćenje (F15) briše blokadu ako Google pusti (200)
+            model = kandidati[0] if kandidati else "gemini-3.5-flash"
 
         # Dodaj kontekst
         user_kontekst = (
@@ -2063,22 +2094,10 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
                 "maxOutputTokens": min(max_tokens, 4000),
             },
             "safetySettings": [
-                {
-                    "category": "HARM_CATEGORY_HARASSMENT",
-                    "threshold": "BLOCK_ONLY_HIGH",
-                },
-                {
-                    "category": "HARM_CATEGORY_HATE_SPEECH",
-                    "threshold": "BLOCK_ONLY_HIGH",
-                },
-                {
-                    "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                    "threshold": "BLOCK_ONLY_HIGH",
-                },
-                {
-                    "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
-                    "threshold": "BLOCK_ONLY_HIGH",
-                },
+                {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"},
             ],
         }
 
@@ -2089,19 +2108,25 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
             method="POST",
             data=_json.dumps(payload).encode(),
         )
-        # F10: isti per-key semafor kao _async_http_post — kontekst poziv više ne ide
-        # paralelno s Gemini/Gemma pozivom na istom ključu
-        from network.rate_limiter import get_key_semaphore as _f10_sem
-
-        _sem = _f10_sem(key)
-        if not _sem.acquire(timeout=60):
-            print(f"   [GEMINI kontekst] ključ ...{key[-4:]} zauzet 60s — preskačem")
-            return None
+        try:
+            _qt.record_model_request("GEMINI", key, model)
+        except Exception:
+            pass
         try:
             with _ur.urlopen(req, timeout=timeout) as resp:
                 d = _json.loads(resp.read())
-        finally:
-            _sem.release()
+        except _ue.HTTPError as he:
+            try:
+                tijelo = he.read().decode("utf-8", "replace")
+            except Exception:
+                tijelo = ""
+            if he.code == 429:
+                try:
+                    _qt.obradi_429_model("GEMINI", key, model, tijelo)
+                except Exception:
+                    pass
+            print(f"   [GEMINI kontekst] HTTP {he.code} ({model}): {redaktiraj(tijelo[:200])}")
+            return None
         # Provjeri prohibited
         if _je_prohibited_content(d):
             return None
@@ -2114,3 +2139,12 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
     except Exception as e:
         print(f"   [GEMINI kontekst] {type(e).__name__}: {redaktiraj(str(e))}")
     return None
+
+
+# F15-AUDIT: praćenje svih Googleovih poziva (ne smije srušiti ništa)
+try:
+    from network import google_audit as _google_audit
+
+    _google_audit._instaliraj()
+except Exception:  # noqa: BLE001
+    pass

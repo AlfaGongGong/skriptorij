@@ -614,7 +614,7 @@ class QuotaTracker:
         kq = pq.get_key(key) if pq else None
         if kq and model:
             n = kq.record_model_request(model)
-            if n % 5 == 1:
+            if n:  # F15: brojač modela na disk nakon SVAKOG poziva
                 self._persist_cooldowns()
 
     def obradi_429_model(self, provider: str, key: str, model: str, body) -> bool:
