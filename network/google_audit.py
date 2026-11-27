@@ -73,7 +73,18 @@ def _pozivatelj() -> str:
             n += 1
     except Exception:
         pass
-    return "?"
+    # F15b: nijedan okvir izvan biblioteka — zapiši najbližih 5 koraka stoga
+    try:
+        f = sys._getframe(1)
+        dijelovi = []
+        while f is not None and len(dijelovi) < 5:
+            fn = f.f_code.co_filename or ""
+            if "google_audit.py" not in fn:
+                dijelovi.append("%s:%s" % (os.path.basename(fn), f.f_code.co_name))
+            f = f.f_back
+        return "~" + "<".join(dijelovi)
+    except Exception:
+        return "?"
 
 
 def _kljuc_iz(headers, url: str, params=None) -> str:
