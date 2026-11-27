@@ -70,7 +70,7 @@ function quotaBar(current, safe) {
     return `<div class="fq-bar"><div class="fq-bar-fill ${cls}" style="width:${pct}%"></div></div>`;
 }
 
-function renderKeyRow(k) {
+function renderKeyRow(k, prov) {
     const avail  = k.available !== false;
     const sr     = k.success_rate ?? 1.0;
     const srPct  = Math.round(sr * 100);
@@ -102,7 +102,10 @@ function renderKeyRow(k) {
           quotaBar(k.rpm, k.rpm_safe)
         : `<span>${k.rpm ?? 0}</span>`;
 
-    const rpdText = (k.rpd_safe > 0)
+    const _googleRpd = ['GEMINI', 'GEMMA'].includes(String(prov || '').toUpperCase());  // F18
+    const rpdText = _googleRpd
+        ? '<span class="fq-none" title="Google broji dnevni limit po modelu — vidi Alati → Monitor">po modelu</span>'
+        : (k.rpd_safe > 0)
         ? `<span class="${quotaCls(k.rpd, k.rpd_safe)}">${fmtNum(k.rpd)}</span>` +
           `<span class="fq-safe">/${fmtNum(k.rpd_safe)}</span>` +
           quotaBar(k.rpd, k.rpd_safe)
@@ -175,7 +178,7 @@ function renderProviderBlock(prov, info, isExpert = false) {
             </tr>
           </thead>
           <tbody>
-            ${keys.map(k => renderKeyRow(k)).join('')}
+            ${keys.map(k => renderKeyRow(k, prov)).join('')}
           </tbody>
         </table>
       </div>` : '<div class="fq-empty">Nema ključeva</div>';
