@@ -246,6 +246,9 @@ def _chk_read(
         tekst = _ocisti_json_wrapper(tekst)
         if len(tekst) <= 10 or _je_placeholder(tekst):
             return None
+        # F11-NEPREVEDENO: marker nije prijevod — sljedeće pokretanje blok prevodi ponovo
+        if "[[NEPREVEDENO" in tekst and _os.environ.get("BOOKLYFI_F11_RETRY_MARKER", "1") != "0":
+            return None
 
         # ── NEW: sanity — .chk ne smije biti drasticno kraci od izvornog chunka
         # Stiti od nepotpunih .chk (base64 nedovrsen, tekst izgubljen).
@@ -1177,6 +1180,126 @@ async def _posalji_po_stavkama(
     return "".join(izlaz)
 
 
+# ── F09-REKURZIJA: blokiran odlomak -> polovine po rečenicama (do BOOKLYFI_F09_DUBINA) ──
+_F09_REK_TAGOVI = {"p", "blockquote", "li", "div"}
+_F09_VOID = {
+    "br", "img", "hr", "wbr", "input", "meta", "link", "source",
+    "col", "area", "base", "embed", "param", "track",
+}
+_F09_GRANICA_RE = re.compile(r"([.!?…]+[\"”’»)\]]*)(\s+)")
+
+
+def _f09_recenice(inner: str) -> list:
+    """Dijeli inner HTML odlomka na rečenice SAMO na dubini 0 (ne lomi <em>, <i>, <span>)."""
+    seg, trenutni, dubina = [], [], 0
+    for m in re.finditer(r"<[^>]+>|[^<]+", inner):
+        tok = m.group(0)
+        if tok.startswith("<"):
+            mi = re.match(r"</?\s*([a-zA-Z0-9]+)", tok)
+            ime = mi.group(1).lower() if mi else ""
+            if tok.startswith("</"):
+                dubina = max(0, dubina - 1)
+            elif not tok.startswith("<!") and not tok.endswith("/>") and ime not in _F09_VOID:
+                dubina += 1
+            trenutni.append(tok)
+            continue
+        if dubina > 0:
+            trenutni.append(tok)
+            continue
+        poz = 0
+        for g in _F09_GRANICA_RE.finditer(tok):
+            trenutni.append(tok[poz : g.end(1)])
+            seg.append("".join(trenutni))
+            trenutni = []
+            poz = g.end(2)
+        trenutni.append(tok[poz:])
+    ostatak = "".join(trenutni)
+    if ostatak.strip():
+        seg.append(ostatak)
+    return [s.strip() for s in seg if s.strip()]
+
+
+async def _f09_rekurzivno(self, html_s, chunk_idx, file_name, fusion_sys, tip_bloka, oznaka):
+    """Blokiran odlomak dijeli na polovine po rečenicama i prevodi ih zasebno.
+    Vraća (html, broj_markiranih); (None, 0) ako se ne može dijeliti; (None, -1) mreža pala."""
+    if _os.environ.get("BOOKLYFI_F09_REKURZIJA", "1") == "0":
+        return None, 0
+    dub_max = int(_os.environ.get("BOOKLYFI_F09_DUBINA", "2"))
+    min_zn = int(_os.environ.get("BOOKLYFI_F09_MIN_ZNAKOVA", "40"))
+    if dub_max <= 0:
+        return None, 0
+    m_open = re.match(r"\s*(<[^>]+>)", html_s)
+    tag = BeautifulSoup(html_s, "html.parser").find(True)
+    if not m_open or tag is None:
+        return None, 0
+    otvori, zatvori = m_open.group(1), f"</{tag.name}>"
+    recenice = _f09_recenice(tag.decode_contents())
+    if len(recenice) < 2:
+        return None, 0
+
+    stat = {"poziva": 0, "ok": 0, "mark": 0}
+
+    async def _obradi(grupa, ozn, dubina):
+        tekst_grupe = " ".join(grupa)
+        stat["poziva"] += 1
+        raw, prov = await self._call_ai_engine(
+            f"Engleski tekst za prevod:\n{otvori}{tekst_grupe}{zatvori}",
+            chunk_idx,
+            uloga="PREVODILAC",
+            filename=file_name,
+            sys_override=fusion_sys,
+            tip_bloka=tip_bloka,
+        )
+        if prov == "CONTENT_FILTER":
+            if dubina < dub_max and len(grupa) >= 2 and len(tekst_grupe) >= min_zn:
+                pola = (len(grupa) + 1) // 2
+                r1 = await _obradi(grupa[:pola], ozn + ".a", dubina + 1)
+                if r1 is None:
+                    return None
+                r2 = await _obradi(grupa[pola:], ozn + ".b", dubina + 1)
+                if r2 is None:
+                    return None
+                return r1 + r2
+            stat["mark"] += 1
+            orig = tekst_grupe.replace("--", "- -")
+            return [f"[[MANUAL: chunk {chunk_idx}, dio {ozn}]]<!-- EN: {orig} -->"]
+        if not raw:
+            return None
+        tx = (_smart_extract(raw) or "").strip()
+        if not tx:
+            return None
+        mt = re.match(
+            r"^\s*<(%s)\b[^>]*>(.*)</\1>\s*$" % re.escape(tag.name), tx, re.S | re.I
+        )
+        if mt:
+            tx = mt.group(2).strip()
+        stat["ok"] += 1
+        return [tx]
+
+    pola = (len(recenice) + 1) // 2
+    r1 = await _obradi(recenice[:pola], f"{oznaka}.a", 1)
+    if r1 is None:
+        return None, -1
+    r2 = await _obradi(recenice[pola:], f"{oznaka}.b", 1)
+    if r2 is None:
+        return None, -1
+    self.log(
+        f"[{file_name}] Blok {chunk_idx} dio {oznaka}: 🔪 F09 rekurzija — "
+        f"{len(recenice)} rečenica, {stat['poziva']} poziva, "
+        f"✅ {stat['ok']} prevedeno, ⛔ {stat['mark']} markirano",
+        "tech",
+    )
+    with contextlib.suppress(Exception):
+        from network.http_client import _f09_audit
+
+        _f09_audit(
+            "rekurzija", "", html_s,
+            recenica=len(recenice), poziva=stat["poziva"],
+            prevedeno=stat["ok"], markirano=stat["mark"],
+        )
+    return f"{otvori}{' '.join(r1 + r2)}{zatvori}", stat["mark"]
+
+
 async def _posalji_po_paragrafima(
     self, chunk, chunk_idx, file_name, fusion_sys, tip_bloka
 ):
@@ -1252,6 +1375,17 @@ async def _posalji_po_paragrafima(
             sys_override=fusion_sys,
             tip_bloka=tip_bloka,
         )
+        if prov == "CONTENT_FILTER" and not plain and ime in _F09_REK_TAGOVI:
+            # F09: umjesto markiranja CIJELOG odlomka — rekurzija po rečenicama
+            rek_html, rek_mark = await _f09_rekurzivno(
+                self, html_s, chunk_idx, file_name, fusion_sys, tip_bloka, f"{n}"
+            )
+            if rek_mark == -1:
+                return None, -1
+            if rek_html:
+                rezultati.append(rek_html)
+                markirano += rek_mark
+                continue
         if prov == "CONTENT_FILTER":
             orig = html_s.replace("--", "- -")
             if plain:
@@ -2454,24 +2588,116 @@ async def process_chunk_with_retry(
             )
 
     # ── V1 fallback ──────────────────────────────────────────────────────────
+    _f11_razlozi = []  # F11: razlog svakog neuspjelog pokušaja
+    _f11_backoff = float(_os.environ.get("BOOKLYFI_F11_BACKOFF_S", "15"))
     for attempt in range(max_retries):
         result, engine = await process_chunk_with_ai(
             self, chunk, prev_ctx, next_ctx, chunk_idx, file_name
         )
         if result is not None:
+            if _f11_razlozi:
+                self.log(
+                    f"[{file_name}] Blok {chunk_idx}: ✅ uspio u pokušaju {attempt + 1} "
+                    f"(prije: {', '.join(_f11_razlozi)})",
+                    "tech",
+                )
             return result, engine
+        _f11_razlozi.append(str(engine or "NONE"))
+        if engine == "QUOTA_STOP":
+            return None, "QUOTA_STOP"  # F11: kvota — bez markera, worker zaustavlja knjigu
         self.log(
-            f"⚠️ Blok {chunk_idx} nije obrađen (pokušaj {attempt + 1}/{max_retries})",
+            f"⚠️ [{file_name}] Blok {chunk_idx} nije obrađen (pokušaj {attempt + 1}/{max_retries}) "
+            f"— razlog: {engine}",
             "warning",
         )
         if attempt < max_retries - 1:
-            await asyncio.sleep(2)
+            # F11: provider/mreža -> čekaj da cooldown prođe; validator (EN_REC/TRUNCATED…) -> 2s
+            if engine in (None, "N/A", "ALL_FAILED", "NONE"):
+                _cekaj = _f11_backoff * (attempt + 1)
+                self.log(
+                    f"⏳ [{file_name}] Blok {chunk_idx}: provider/mreža ({engine}) — čekam {_cekaj:.0f}s",
+                    "info",
+                )
+                await asyncio.sleep(_cekaj)
+            else:
+                await asyncio.sleep(2)
             self.log("🔄 Pokušavam sa drugim modelom...", "info")
 
     self.log(
-        f"❌ Blok {chunk_idx} nije obrađen ni nakon {max_retries} pokušaja — upisujem NEPREVEDENO marker",
+        f"❌ [{file_name}] Blok {chunk_idx} nije obrađen ni nakon {max_retries} pokušaja "
+        f"(razlozi: {', '.join(_f11_razlozi)})",
         "error",
     )
+    with contextlib.suppress(Exception):
+        from network.http_client import _f09_audit as _f11_audit
+
+        _f11_audit(
+            "neprevedeno", "", chunk,
+            fajl=file_name, blok=chunk_idx, razlozi=",".join(_f11_razlozi),
+        )
+
+    # F11: SPAS po odlomcima — svaki odlomak zasebno (manji ulaz, nema validatora cijelog bloka)
+    if _os.environ.get("BOOKLYFI_F11_SPAS_ODLOMCI", "1") != "0" and not getattr(
+        self, "kvota_stop", False
+    ):
+        try:
+            _f11_tip = detektuj_tip_bloka(chunk)
+            _f11_sys = self._get_prevodilac_prompt(
+                glosar_chunk=self._extract_relevant_glossary(chunk),
+                prev_kraj=prev_ctx,
+                tip_bloka=_f11_tip,
+            )
+            _f11_sys += _next_ctx_blok(next_ctx)
+            self.log(
+                f"🛟 [{file_name}] Blok {chunk_idx}: F11 spas — prevodim odlomak po odlomak",
+                "warning",
+            )
+            _f11_txt, _f11_mark = await _posalji_po_paragrafima(
+                self, chunk, chunk_idx, file_name, _f11_sys, _f11_tip
+            )
+            if (
+                _f11_txt
+                and _f11_mark >= 0
+                and len(_f11_txt.strip()) > 20
+                and not _prevod_je_en_original(_f11_txt, chunk)
+            ):
+                _chk_write(self, file_name, chunk_idx, _f11_txt, chunk_for_hash=chunk)
+                _f11_stem = f"{file_name}_blok_{chunk_idx}"
+                if not hasattr(self, "_quality_scores"):
+                    self._quality_scores = {}
+                if "quality_scores" not in self.shared_stats:
+                    self.shared_stats["quality_scores"] = {}
+                self._quality_scores[_f11_stem] = 5.0
+                self.shared_stats["quality_scores"][_f11_stem] = 5.0
+                _hr_oznaci(
+                    self, file_name, chunk_idx,
+                    f"spašeno po odlomcima (bez lekture; razlozi: {','.join(_f11_razlozi)}"
+                    f"{'; MANUAL: ' + str(_f11_mark) if _f11_mark else ''})",
+                    5.0, _f11_txt,
+                )
+                with contextlib.suppress(Exception):
+                    from network.http_client import _f09_audit as _f11_audit2
+
+                    _f11_audit2(
+                        "neprevedeno_spaseno", "", chunk,
+                        fajl=file_name, blok=chunk_idx, manual=_f11_mark,
+                    )
+                self.log(
+                    f"✅ [{file_name}] Blok {chunk_idx}: F11 spas uspio"
+                    f"{f' ({_f11_mark} odlomak/a MANUAL)' if _f11_mark else ''}",
+                    "warning",
+                )
+                return _f11_txt, f"F11-ODLOMCI/{_f11_mark}mark"
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: F11 spas nije uspio "
+                f"({'mreža/provider' if _f11_mark == -1 else 'nema odlomaka'})",
+                "warning",
+            )
+        except Exception as _f11_e:
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: F11 spas greška: {type(_f11_e).__name__}: {_f11_e}",
+                "warning",
+            )
     # 2026-11-02: PREVODILAC fallback kad LEKTOR padne (apendiksi, TOC)
     _fb_stem = f"{file_name}_blok_{chunk_idx}"
     try:
@@ -2507,7 +2733,10 @@ async def process_chunk_with_retry(
             "warning",
         )
 
-    _marker = f"<p>[[NEPREVEDENO: blok {chunk_idx}]]</p>"
+    _marker = (
+        f"<p>[[NEPREVEDENO: blok {chunk_idx}]]</p>"
+        f"<!-- F11 razlozi: {','.join(_f11_razlozi)} -->"
+    )
     try:
         _chk_write(self, file_name, chunk_idx, _marker, chunk_for_hash=chunk)
     except Exception as _e:
@@ -2519,7 +2748,10 @@ async def process_chunk_with_retry(
         self.shared_stats["quality_scores"] = {}
     self._quality_scores[_stem] = 1.0
     self.shared_stats["quality_scores"][_stem] = 1.0
-    _hr_oznaci(self, file_name, chunk_idx, "neprevedeno (marker)", 1.0, chunk)
+    _hr_oznaci(
+        self, file_name, chunk_idx,
+        f"neprevedeno (marker; razlozi: {','.join(_f11_razlozi)})", 1.0, chunk,
+    )
     return _marker, "NEPREVEDENO-MARKER"
 
 

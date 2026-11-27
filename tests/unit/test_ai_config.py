@@ -21,7 +21,9 @@ def test_samo_aktivni_provideri_u_prioritetima():
     for role, lista in PROVIDER_PRIORITY.items():
         assert lista, role
         assert set(lista) <= set(AKTIVNI_PROVIDERI), role
-        assert "GEMMA" not in lista
+        # F09: GEMMA je ponovo aktivna (zadnja u lancu) — mora biti ZADNJA
+        if "GEMMA" in lista:
+            assert lista[-1] == "GEMMA", role
 
 
 def test_morfo_validator_uses_high_quota_google_model():

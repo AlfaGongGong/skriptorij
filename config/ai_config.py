@@ -16,7 +16,7 @@ import os as _os_akt
 
 AKTIVNI_PROVIDERI = tuple(
     p.strip().upper()
-    for p in _os_akt.environ.get("BOOKLYFI_AKTIVNI_PROVIDERI", "GEMINI,GROQ").split(",")
+    for p in _os_akt.environ.get("BOOKLYFI_AKTIVNI_PROVIDERI", "GEMINI,GROQ,GEMMA").split(",")  # F09: GEMMA vraćena
     if p.strip()
 )
 

@@ -344,7 +344,7 @@ class FleetManager:
             if _gemma_list:
                 # GEMMA ima svoj pool — koristi samo njega
                 raw["GEMMA"] = _gemma_list
-                logger.debug(
+                logger.info(  # F10
                     "[FleetManager] GEMMA pool: %d vlastitih ključeva (odvojeno od GEMINI %d)",
                     len(_gemma_list),
                     len(_gemini_list),
@@ -352,8 +352,9 @@ class FleetManager:
             else:
                 # Backward compat: GEMMA nema svoje ključeve → dijeli GEMINI
                 raw["GEMMA"] = list(_gemini_list)
-                logger.debug(
-                    "[FleetManager] GEMMA pool: %d ključeva (naslijeđeno od GEMINI)",
+                logger.info(  # F10: vidljivo pri startu
+                    "[FleetManager] GEMMA pool: %d ključeva (dijeli GEMINI ključeve; "
+                    "per-key semafor sprječava istovremeno korištenje)",
                     len(_gemini_list),
                 )
 

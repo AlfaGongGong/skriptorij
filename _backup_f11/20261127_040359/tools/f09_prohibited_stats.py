@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""F09: statistika PROHIBITED_CONTENT / Gemma događaja iz logs/f09_prohibited.jsonl.
+
+Upotreba:
+    python3 tools/f09_prohibited_stats.py            # sve
+    python3 tools/f09_prohibited_stats.py --danas    # samo današnji
+"""
+import json
+import sys
+from collections import Counter, defaultdict
+from datetime import date
+from pathlib import Path
+
+PUT = Path(__file__).resolve().parent.parent / "logs" / "f09_prohibited.jsonl"
+
+
+def _bar(v, mx, w=28):
+    f = int(w * v / mx) if mx else 0
+    return "█" * f + "░" * (w - f)
+
+
+def main():
+    if not PUT.exists():
+        print(f"Nema loga: {PUT}")
+        return
+    danas = "--danas" in sys.argv
+    pref = date.today().isoformat()
+    c = Counter()
+    po_modelu = defaultdict(Counter)
+    po_ar = defaultdict(Counter)
+    rek = Counter()
+    for linija in PUT.read_text("utf-8").splitlines():
+        try:
+            z = json.loads(linija)
+        except Exception:
+            continue
+        if danas and not z.get("ts", "").startswith(pref):
+            continue
+        d = z.get("dogadjaj", "?")
+        c[d] += 1
+        po_modelu[z.get("model") or "-"][d] += 1
+        po_ar[z.get("anti_refusal", "?")][d] += 1
+        if d == "rekurzija":
+            for k in ("recenica", "poziva", "prevedeno", "markirano"):
+                rek[k] += int(z.get(k, 0) or 0)
+
+    if not c:
+        print("Nema događaja.")
+        return
+    mx = max(c.values())
+    print(f"\n═══ F09 PROHIBITED / GEMMA statistika {'(danas)' if danas else ''} ═══")
+    for d, v in c.most_common():
+        print(f"  {d:<28} {v:>6}  {_bar(v, mx)}")
+
+    gp = c.get("gemini_prohibited", 0)
+    if gp:
+        spaseno = sum(c.get(k, 0) for k in (
+            "kontekst_ok", "fallback_gemma_ok", "fallback_groq_ok", "fallback_mistral_ok"))
+        print(f"\n  Gemini PROHIBITED: {gp} | spašeno fallbackom: {spaseno} "
+              f"({100 * spaseno / gp:.1f}%) | svi pali: {c.get('svi_fallbackovi_pali', 0)}")
+        if c.get("kontekst_ok", 0) == 0 and gp >= 20:
+            print("  ⚠️  'kontekst' fallback nije spasio NIŠTA — razmisli o BOOKLYFI_PROHIBITED_KONTEKST=0")
+
+    g_ok = c.get("gemma_ok", 0)
+    g_fail = c.get("gemma_max_tokens_odustao", 0) + c.get("gemma_budzet_istekao", 0)
+    if g_ok or g_fail:
+        print(f"\n  Gemma: ✅ {g_ok} | ❌ MAX_TOKENS/budžet {g_fail}"
+              f" | thinking podržan: {c.get('gemma_thinking_podrzan', 0)}"
+              f" / nepodržan: {c.get('gemma_thinking_nepodrzan', 0)}")
+
+    if rek:
+        print(f"\n  Rekurzija: {c['rekurzija']} odlomaka, {rek['recenica']} rečenica, "
+              f"{rek['poziva']} poziva, ✅ {rek['prevedeno']} prevedeno, ⛔ {rek['markirano']} markirano")
+
+    print("\n  Po anti_refusal modu (A/B):")
+    for ar, cc in sorted(po_ar.items()):
+        print(f"    BOOKLYFI_ANTI_REFUSAL={ar}: gemini_prohibited={cc.get('gemini_prohibited', 0)}, "
+              f"gemma_ok={cc.get('gemma_ok', 0)}")
+
+    print("\n  Po modelu:")
+    for m, cc in sorted(po_modelu.items()):
+        print(f"    {m:<28} " + ", ".join(f"{k}={v}" for k, v in cc.most_common()))
+    print()
+
+
+if __name__ == "__main__":
+    main()

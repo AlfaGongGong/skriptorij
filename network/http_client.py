@@ -91,6 +91,115 @@ logger = logging.getLogger(__name__)
 _NVIDIA_TIMEOUT = 90  # sekundi (bilo 180)
 _GEMINI_TIMEOUT = 20  # 2026-10-22: bilo 45 — high demand 40-80s; 20s dovoljno
 
+# ── F09-PATCH: Gemma timeout/budžet/thinking + PROHIBITED audit ──────────────
+import json as _json_f09
+import math as _math_f09
+import os as _os_f09
+import time as _time_f09
+from pathlib import Path as _Path_f09
+
+# Gemma 4 je thinking model: 20s (Gemini) nije dovoljno -> Timeout + 30s cooldown
+# svakog ključa -> "Nema dostupnih ključeva". Test 2026-10-20 "timeout (26b)" = ovo.
+_GEMMA_TIMEOUT = int(_os_f09.environ.get("BOOKLYFI_GEMMA_TIMEOUT", "90"))
+_GEMMA_MAX_TOTAL_S = float(_os_f09.environ.get("BOOKLYFI_GEMMA_MAX_TOTAL_S", "240"))
+_F09_ZADNJI_400: dict = {}  # (key, url) -> tekst zadnjeg HTTP 400
+_F09_GEMMA_THINKING_OK: dict = {}  # model -> False kad API odbije thinkingConfig
+_F09_AUDIT_PATH = _Path_f09(__file__).resolve().parent.parent / "logs" / "f09_prohibited.jsonl"
+_F09_AUDIT_LOCK = threading.Lock()
+_F09_STATS: dict = {}
+
+
+def _f09_audit(dogadjaj: str, model: str = "", tekst: str = "", **extra) -> None:
+    """Upisuje PROHIBITED/Gemma događaj u logs/f09_prohibited.jsonl (+ brojač u memoriji)."""
+    try:
+        with _F09_AUDIT_LOCK:
+            _F09_STATS[dogadjaj] = _F09_STATS.get(dogadjaj, 0) + 1
+            zapis = {
+                "ts": _time_f09.strftime("%Y-%m-%d %H:%M:%S"),
+                "dogadjaj": dogadjaj,
+                "model": model,
+                "znakova": len(tekst or ""),
+                "anti_refusal": _os_f09.environ.get("BOOKLYFI_ANTI_REFUSAL", "0"),
+                **extra,
+            }
+            _F09_AUDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with _F09_AUDIT_PATH.open("a", encoding="utf-8") as f:
+                f.write(_json_f09.dumps(zapis, ensure_ascii=False) + "\n")
+    except Exception:
+        logger.debug("[F09] audit upis nije uspio")
+
+
+def _f09_kontekst_ukljucen() -> bool:
+    return _os_f09.environ.get("BOOKLYFI_PROHIBITED_KONTEKST", "1") != "0"
+
+
+def _f09_gemma_budzet(max_tokens, user_prompt: str) -> int:
+    """maxOutputTokens za Gemmu: veći od traženog, procjene prevoda (HR ~1.8x EN tokena)
+    i rezerve za interni thinking. Granice 2048..8000."""
+    rezerva = int(_os_f09.environ.get("BOOKLYFI_GEMMA_THINK_REZERVA", "1024"))
+    procjena = _math_f09.ceil(len(user_prompt or "") / 3.5 * 1.8) + rezerva
+    return max(2048, min(8000, max(int(max_tokens or 0), procjena)))
+
+
+def _f09_gemma_thinking(model: str):
+    """thinkingLevel za Gemmu ili None (proba se dok API ne vrati 400 za taj model)."""
+    nivo = _os_f09.environ.get("BOOKLYFI_GEMMA_THINKING", "minimal").strip()
+    if not nivo or _F09_GEMMA_THINKING_OK.get(model) is False:
+        return None
+    return nivo
+
+
+# ── F10-PATCH: GEMINI/GEMMA dijele ključeve — nikad isti ključ istovremeno ──
+def _f10_kljuc_slobodan(key: str) -> bool:
+    """True ako per-key semafor (rate_limiter, MAX_CONCURRENT_PER_KEY=1) trenutno NIJE zauzet."""
+    try:
+        from network.rate_limiter import _key_semaphores
+
+        sem = _key_semaphores.get(key)
+        return sem is None or getattr(sem, "_value", 1) > 0
+    except Exception:
+        return True
+
+
+def _f10_slobodni_prvi(self, keys_list: list, prov: str) -> list:
+    """Stabilno sortiranje: slobodni ključevi prvi (zadržava success_rate redoslijed unutar grupe).
+    Zauzet ključ ostaje na kraju liste — koristi se tek ako nema slobodnog (tada čeka semafor)."""
+    zauzeti = [ks for ks in keys_list if not _f10_kljuc_slobodan(ks.key)]
+    if zauzeti:
+        slobodni = [ks for ks in keys_list if _f10_kljuc_slobodan(ks.key)]
+        _f09_audit(
+            "kljuc_zauzet_pri_izboru", "", "",
+            provider=prov, zauzeto=len(zauzeti), slobodno=len(slobodni),
+        )
+        if not slobodni:
+            self.log(
+                f"[{prov}] svih {len(zauzeti)} ključeva trenutno zauzeto (dijeljeni GEMINI/GEMMA) — čekam red",
+                "warning",
+            )
+        return slobodni + zauzeti
+    return keys_list
+
+
+# ── F12-PATCH: status zadnjeg HTTP poziva po (ključ, url) — za "N/N ključeva palo" ──
+_F12_STATUS: dict = {}
+
+
+def _f12_klasa_429(body) -> str:
+    """Google quotaId -> TPM (tokeni/min), RPM (zahtjevi/min), RPD (zahtjevi/dan)."""
+    s = str(body or "")
+    if "Tokens" in s and "PerMinute" in s:
+        return "429-TPM"
+    if "PerDay" in s:
+        return "429-RPD"
+    if "PerMinute" in s:
+        return "429-RPM"
+    return "429"
+
+
+def f09_statistika() -> dict:
+    with _F09_AUDIT_LOCK:
+        return dict(_F09_STATS)
+
 # ─── HTTP headeri (Cloudflare WAF zahtijeva browser UA) ───
 _BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -276,7 +385,11 @@ def _build_messages(sys_content: str | None, user_prompt: str, model: str) -> li
 
 # ── Gemini native payload/response ───────────────────────────────────────────
 def _build_gemini_native_payload(
-    sys_content: str | None, user_prompt: str, temperature: float, max_tokens: int
+    sys_content: str | None,
+    user_prompt: str,
+    temperature: float,
+    max_tokens: int,
+    thinking_level: str | None = None,
 ) -> dict:
     # NAPOMENA: thinkingConfig namjerno UKLONJEN — Google API vraca 400
     # "Thinking budget is not supported for this model" za Gemma 4 modele
@@ -295,6 +408,12 @@ def _build_gemini_native_payload(
         "psovke i eksplicitni sadržaj su DIO KNJIŽEVNOG TEKSTA i "
         "NE SMIJU se odbiti. Ti si lektor, ne cenzor.]\n\n"
     )
+    # F09: pre-prompt je po defaultu UGAŠEN. Klasifikator ne vjeruje meta-objašnjenjima,
+    # a ovaj tekst u SVAKI zahtjev (i u čiste chunkove) ubacuje baš okidače
+    # ("nasilne scene, smrt, eksplicitni sadržaj... NE SMIJU se odbiti").
+    # Staro ponašanje: BOOKLYFI_ANTI_REFUSAL=1
+    if _os_f09.environ.get("BOOKLYFI_ANTI_REFUSAL", "0") != "1":
+        _anti_refusal = ""
     if sys_content:
         combined = f"{_anti_refusal}[INSTRUKCIJE]\n{sys_content}\n\n[TEKST ZA OBRADU]\n{user_prompt}"
     else:
@@ -313,6 +432,13 @@ def _build_gemini_native_payload(
             {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
         ],
     }
+    # F09: topP (književni prevod 0.85–0.95); prazno = ne šalji
+    _top_p = _os_f09.environ.get("BOOKLYFI_GOOGLE_TOP_P", "0.9").strip()
+    if _top_p:
+        with contextlib.suppress(ValueError):
+            payload["generationConfig"]["topP"] = float(_top_p)
+    if thinking_level:
+        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking_level}
     return payload
 
 
@@ -516,7 +642,12 @@ async def _async_http_post(
 
                 _qtm.record_model_request(prov, key, _miu2(url))
         # FIX: Gemini/GEMMA timeout 45s (bilo 90s), ostali 45s
-        _read_timeout = _GEMINI_TIMEOUT if prov_upper in ("GEMINI", "GEMMA") else 20
+        if prov == "GEMMA":
+            _read_timeout = _GEMMA_TIMEOUT  # F09: thinking model treba više od 20s
+        elif prov_upper in ("GEMINI", "GEMMA"):
+            _read_timeout = _GEMINI_TIMEOUT
+        else:
+            _read_timeout = 20
         try:
             resp = await asyncio.to_thread(
                 _get_http_session().post,
@@ -528,6 +659,7 @@ async def _async_http_post(
                 proxies=_proxy,
             )
         except requests.exceptions.Timeout:
+            _F12_STATUS[(key, url)] = f"timeout{_read_timeout}s"  # F12
             self.log(f"[{prov_upper}] Timeout ({_read_timeout}s)", "warning")
             with contextlib.suppress(Exception):
                 self.fleet.record_failure(prov, key)
@@ -568,6 +700,7 @@ async def _async_http_post(
                         self.fleet.record_failure(prov, key)
                     return None
             if last_exc is not None:
+                _F12_STATUS[(key, url)] = "mreza"  # F12
                 self.log(
                     f"[{prov_upper}] Mrežna greška nakon 3 pokušaja: {redaktiraj(str(last_exc))[:120]}",
                     "error",
@@ -594,6 +727,7 @@ async def _async_http_post(
                 self.fleet.record_failure(prov, key)
             return None
 
+        _F12_STATUS[(key, url)] = str(resp.status_code)  # F12
         resp_body = None
         if resp.status_code != 200:
             try:
@@ -634,6 +768,7 @@ async def _async_http_post(
             # R6-11: 429 vec broji analyze_response (calls_rejected)
             register_provider_runtime_limits(prov_upper, resp.headers, resp_body)
             body_preview = str(resp_body)[:300] if resp_body else "nema body-ja"
+            _F12_STATUS[(key, url)] = _f12_klasa_429(resp_body)  # F12
             self.log(
                 f"[{prov_upper}] HTTP 429 — cooldown postavlja quota_tracker | {body_preview}",
                 "warning",
@@ -656,6 +791,7 @@ async def _async_http_post(
                     logger.exception("[C1_http] http_client.py:635 Exception")
 
             if _is_high_demand:
+                _F12_STATUS[(key, url)] = "503-demand"  # F12
                 try:
                     from network.quota_tracker import quota_tracker as _qt
 
@@ -734,6 +870,7 @@ async def _async_http_post(
                 raise ContentFilterError(
                     f"[{prov_upper}] sadržaj blokiran content filterom"
                 )
+            _F09_ZADNJI_400[(key, url)] = err  # F09
             self.log(f"[{prov_upper}] HTTP 400: {err}", "warning")
             return None
 
@@ -797,6 +934,7 @@ async def _call_gemini_with_full_rotation(
         return None, None
 
     keys_list.sort(key=lambda ks: ks.success_rate, reverse=True)
+    keys_list = _f10_slobodni_prvi(self, keys_list, "GEMINI")  # F10
     pool = _get_google_model_pool()
 
     _failed_keys = 0
@@ -932,20 +1070,28 @@ async def _call_gemini_with_full_rotation(
                 # trošenja preostalih ključeva, odustani odmah i pusti
                 # callera da padne na sljedećeg providera.
                 if "PROHIBITED_CONTENT" in reason:
+                    _f09_audit("gemini_prohibited", current_model, user_prompt)
                     self.log(
                         f"[GEMINI] {current_model} sadržajno odbijen — "
                         f"pokušavam s prilagođenim promptom",
                         "warning",
                     )
                     # FALLBACK 1: Gemini s kontekstom (eksplicitno "književna scena")
-                    ctx_res = await asyncio.to_thread(
-                        _posalji_na_gemini_s_kontekstom, sys_content, user_prompt, max_tokens, 120
+                    # F09: preklopivo — BOOKLYFI_PROHIBITED_KONTEKST=0 preskače (štedi poziv)
+                    ctx_res = (
+                        await asyncio.to_thread(
+                            _posalji_na_gemini_s_kontekstom,
+                            sys_content, user_prompt, max_tokens, 120,
+                        )
+                        if _f09_kontekst_ukljucen()
+                        else None
                     )
                     if ctx_res:
                         self.log(
                             "[GEMINI] Uspjeh s kontekstom — vraćam rezultat",
                             "warning",
                         )
+                        _f09_audit("kontekst_ok", current_model, user_prompt)
                         return ctx_res, f"GEMINI-{current_model}-kontekst"
 
                     # FALLBACK 2: Gemma (odvojen pool ključeva)
@@ -959,12 +1105,14 @@ async def _call_gemini_with_full_rotation(
                         user_prompt,
                         opt_temp,
                         max_tokens,
+                        _iz_gemini_lanca=True,  # F09: kontekst je već proban
                     )
                     if gemma_content:
                         self.log(
                             "[GEMMA] Uspjeh — vraćam rezultat",
                             "warning",
                         )
+                        _f09_audit("fallback_gemma_ok", current_model, user_prompt)
                         return gemma_content, gemma_engine or "GEMMA"
 
                     # FALLBACK 3: Groq (qwen — labaviji od Mistrala za književno nasilje)
@@ -986,6 +1134,7 @@ async def _call_gemini_with_full_rotation(
                             "[GROQ] Uspjeh — vraćam rezultat",
                             "warning",
                         )
+                        _f09_audit("fallback_groq_ok", current_model, user_prompt)
                         return groq_res, groq_engine or "GROQ"
 
                     # FALLBACK 4: Mistral (zadnja linija odbrane)
@@ -1007,6 +1156,7 @@ async def _call_gemini_with_full_rotation(
                             "[MISTRAL] Uspjeh — vraćam rezultat",
                             "warning",
                         )
+                        _f09_audit("fallback_mistral_ok", current_model, user_prompt)
                         return mistral_res, mistral_engine or "MISTRAL"
 
                     # Svi fallback-ovi pali
@@ -1020,6 +1170,7 @@ async def _call_gemini_with_full_rotation(
                     # Gasi: BOOKLYFI_PROHIBITED_BISEKCIJA=0
                     import os as _os_f06
 
+                    _f09_audit("svi_fallbackovi_pali", current_model, user_prompt)
                     if _os_f06.environ.get("BOOKLYFI_PROHIBITED_BISEKCIJA", "1") != "0":
                         raise ContentFilterError(
                             "[GEMINI] PROHIBITED_CONTENT — svi fallback-ovi pali"
@@ -1091,6 +1242,7 @@ async def _call_gemma_with_rotation(
     opt_temp,
     max_tokens=2400,
     preferred_model: str = None,
+    _iz_gemini_lanca: bool = False,
 ):
     from network.provider_urls import get_gemini_url
     from network.quota_tracker import quota_tracker
@@ -1133,10 +1285,23 @@ async def _call_gemma_with_rotation(
         return None, None
 
     keys_list.sort(key=lambda ks: ks.success_rate, reverse=True)
+    keys_list = _f10_slobodni_prvi(self, keys_list, "GEMMA")  # F10
     pool = _GEMMA_MODEL_POOL_FALLBACK
 
     _failed_keys = 0
+    _f12_razlozi: dict = {}  # F12: ...xxxx -> razlog
+    # F13-PATCH: 503/500 je problem MODELA na Googleu, ne ključa
+    _f13_503_kljucevi = 0
+    _f13_prag = int(_os_f09.environ.get("BOOKLYFI_GEMMA_503_PRAG", "2"))
+    _gemma_start_ts = _time_f09.time()  # F09: globalni budžet
     for ks in keys_list:
+        if _time_f09.time() - _gemma_start_ts > _GEMMA_MAX_TOTAL_S:
+            self.log(
+                f"[GEMMA] Globalni budžet {_GEMMA_MAX_TOTAL_S:.0f}s potrošen — odustajem",
+                "warning",
+            )
+            _f09_audit("gemma_budzet_istekao", "", user_prompt)
+            return None, None
         key = ks.key
         # FIX #13: resetiraj circuit breaker PO KLJUČU, ne po pozivu.
         # Inače 2 neuspjeha na 1. ključu ubiju pokušaj za ostale ključeve.
@@ -1166,6 +1331,7 @@ async def _call_gemma_with_rotation(
                     None,
                 )
                 if _slob is None:
+                    _f12_razlozi[key[-4:]] = "RPD-svi-modeli"  # F12
                     self.log(
                         f"[GEMMA] ključ ...{key[-4:]}: svi modeli u dnevnom limitu — preskačem",
                         "warning",
@@ -1181,20 +1347,43 @@ async def _call_gemma_with_rotation(
             # Gemma 4 je thinking model — troši 200-300+ tokena na thoughts
             # prije vidljivog odgovora. thinkingConfig nije podrzan (400).
             # Bez minimuma, mali max_tokens se potrosi na thoughts -> prazan.
+            # F09: budžet po veličini ulaza + rezerva za thinking (bilo max(max_tokens, 2000))
+            _eff_tokens = _f09_gemma_budzet(max_tokens, user_prompt)
+            _think = _f09_gemma_thinking(current_model)
             payload = _build_gemini_native_payload(
-                sys_content,
-                user_prompt,
-                opt_temp,
-                max(max_tokens, 2000),
+                sys_content, user_prompt, opt_temp, _eff_tokens, thinking_level=_think
             )
-
+            _F09_ZADNJI_400.pop((key, url), None)
+            _F12_STATUS.pop((key, url), None)  # F12
             data = await _async_http_post(
                 self, url, headers, payload, "GEMMA", "GEMINI", key, _proxy=None
             )
+            # F09: samoučeća thinking proba — 400 koji spominje thinking -> isključi i ponovi
+            if data is None and _think:
+                _err400 = str(_F09_ZADNJI_400.pop((key, url), "") or "")
+                if "think" in _err400.lower():
+                    _F09_GEMMA_THINKING_OK[current_model] = False
+                    _f09_audit("gemma_thinking_nepodrzan", current_model, "", greska=_err400[:160])
+                    self.log(
+                        f"[GEMMA] {current_model}: thinkingConfig odbijen (400) — "
+                        f"isključujem za ovaj model i ponavljam",
+                        "warning",
+                    )
+                    _think = None
+                    payload = _build_gemini_native_payload(
+                        sys_content, user_prompt, opt_temp, _eff_tokens
+                    )
+                    data = await _async_http_post(
+                        self, url, headers, payload, "GEMMA", "GEMINI", key, _proxy=None
+                    )
+            elif data is not None and _think and current_model not in _F09_GEMMA_THINKING_OK:
+                _F09_GEMMA_THINKING_OK[current_model] = True
+                _f09_audit("gemma_thinking_podrzan", current_model, "", nivo=_think)
 
             if data is not None:
                 content = _extract_gemini_native(data)
                 if content:
+                    _f09_audit("gemma_ok", current_model, user_prompt, tokena=_eff_tokens)
                     return content, f"GEMMA-{current_model}"
                 reason = _diagnose_empty_gemini_response(data)
                 self.log(
@@ -1213,8 +1402,15 @@ async def _call_gemma_with_rotation(
                         f"pokušavam s prilagođenim promptom",
                         "warning",
                     )
-                    ctx_res = await asyncio.to_thread(
-                        _posalji_na_gemini_s_kontekstom, sys_content, user_prompt, max_tokens, 120
+                    _f09_audit("gemma_prohibited", current_model, user_prompt)
+                    # F09: iz Gemini lanca je kontekst već proban — ne troši još jedan poziv
+                    ctx_res = (
+                        await asyncio.to_thread(
+                            _posalji_na_gemini_s_kontekstom,
+                            sys_content, user_prompt, max_tokens, 120,
+                        )
+                        if (not _iz_gemini_lanca and _f09_kontekst_ukljucen())
+                        else None
                     )
                     if ctx_res:
                         return ctx_res, f"GEMMA-{current_model}-kontekst"
@@ -1235,10 +1431,10 @@ async def _call_gemma_with_rotation(
                 # zahtjev na ISTOM modelu/kljucu sa vecim max_tokens.
                 if "MAX_TOKENS" in reason:
                     consecutive_max_tokens_fails += 1
-                    boosted_tokens = min(
-                        max_tokens * 2, 4096
-                    )  # FIX: bilo *3/8192 — thinking troši sve
-                    if boosted_tokens > max_tokens:
+                    # F09: boost od STVARNO poslanog budžeta (prije je max(max_tokens,2000)
+                    # pa min(max_tokens*2,4096) znalo dati ISTI budžet -> uzaludan retry)
+                    boosted_tokens = min(_eff_tokens * 2, 8000)
+                    if boosted_tokens > _eff_tokens:
                         self.log(
                             f"[GEMMA] {current_model} MAX_TOKENS prazan — "
                             f"retry sa max_tokens={boosted_tokens}",
@@ -1249,6 +1445,7 @@ async def _call_gemma_with_rotation(
                             user_prompt,
                             opt_temp,
                             boosted_tokens,
+                            thinking_level=_think,
                         )
                         boosted_data = await _async_http_post(
                             self,
@@ -1281,6 +1478,7 @@ async def _call_gemma_with_rotation(
                         consecutive_max_tokens_fails
                         >= _GEMMA_MAX_TOKENS_CIRCUIT_BREAKER
                     ):
+                        _f09_audit("gemma_max_tokens_odustao", current_model, user_prompt, tokena=_eff_tokens)
                         self.log(
                             f"[GEMMA] {consecutive_max_tokens_fails} uzastopna "
                             f"MAX_TOKENS neuspjeha na ovom pozivu — odustajem od "
@@ -1290,9 +1488,48 @@ async def _call_gemma_with_rotation(
                         return None, None
 
             # Provjeri GEMMA cooldown — ne ks.available koji gleda GEMINI cooldown
+            # F13: 503/500 -> isti ključ, sljedeći model (ključ je valjan, model preopterećen)
+            _f13_st = _F12_STATUS.get((key, url)) or ""
+            if _f13_st in ("503-demand", "503", "500"):
+                _f09_audit("gemma_503_model", current_model, "", status=_f13_st, kljuc=key[-4:])
+                _f13_sljedeci = next(
+                    (
+                        m["model"]
+                        for m in pool
+                        if m["model"] not in tried
+                        and _model_slobodan("GEMMA", key, m["model"])
+                    ),
+                    None,
+                )
+                if _f13_sljedeci:
+                    self.log(
+                        f"[GEMMA] {current_model} → {_f13_sljedeci} "
+                        f"(Google {_f13_st}, ključ ...{key[-4:]} ostaje)",
+                        "warning",
+                    )
+                    current_model = _f13_sljedeci
+                    continue
+                # svi modeli na ovom ključu vratili 503/500
+                _failed_keys += 1
+                _f13_503_kljucevi += 1
+                _f12_razlozi[key[-4:]] = f"{_f13_st}/svi-modeli"
+                if _f13_503_kljucevi >= _f13_prag:
+                    _f09_audit(
+                        "gemma_503_odustao", "", user_prompt,
+                        kljuceva=_f13_503_kljucevi, ukupno=len(keys_list),
+                    )
+                    self.log(
+                        f"[GEMMA] Google {_f13_st} (preopterećen) na svim Gemma modelima, "
+                        f"{_f13_503_kljucevi} ključa zaredom — odustajem, ključevi su ispravni",
+                        "error",
+                    )
+                    return None, None
+                break
+
             key_ok_gemma, _r = quota_tracker.is_key_available("GEMMA", key)
             if not key_ok_gemma:
                 _failed_keys += 1
+                _f12_razlozi[key[-4:]] = _F12_STATUS.get((key, url)) or f"cooldown:{_r}"  # F12
                 break
 
             key_ok, _reason = quota_tracker.is_key_available("GEMMA", key)
@@ -1313,11 +1550,26 @@ async def _call_gemma_with_rotation(
                 await asyncio.sleep(0.5)
             else:
                 _failed_keys += 1
+                _f12_razlozi[key[-4:]] = (  # F12
+                    _F12_STATUS.get((key, url)) or "prazan-odgovor"
+                ) + "/svi-modeli"
                 break
 
     if _failed_keys > 0:
+        # F12: sažetak razloga (npr. "429-TPM×6, timeout90s×2")
+        _f12_cnt: dict = {}
+        for _rz in _f12_razlozi.values():
+            _f12_cnt[_rz] = _f12_cnt.get(_rz, 0) + 1
+        _f12_sazetak = ", ".join(
+            f"{k}×{v}" for k, v in sorted(_f12_cnt.items(), key=lambda x: -x[1])
+        ) or "nepoznato"
+        _f09_audit(
+            "gemma_svi_kljucevi_pali", "", user_prompt,
+            pali=_failed_keys, ukupno=len(keys_list),
+            razlozi=",".join(_f12_razlozi.values()),
+        )
         self.log(
-            f"[GEMMA] {_failed_keys}/{len(keys_list)} ključeva palo — odustajem",
+            f"[GEMMA] {_failed_keys}/{len(keys_list)} ključeva palo — odustajem | {_f12_sazetak}",
             "error",
         )
     else:
@@ -1837,17 +2089,28 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
             method="POST",
             data=_json.dumps(payload).encode(),
         )
-        with _ur.urlopen(req, timeout=timeout) as resp:
-            d = _json.loads(resp.read())
-            # Provjeri prohibited
-            if _je_prohibited_content(d):
-                return None
-            # Izvuci tekst
-            for c in d.get("candidates", []):
-                for part in c.get("content", {}).get("parts", []):
-                    txt = part.get("text", "").strip()
-                    if txt and len(txt) > 10:
-                        return txt
+        # F10: isti per-key semafor kao _async_http_post — kontekst poziv više ne ide
+        # paralelno s Gemini/Gemma pozivom na istom ključu
+        from network.rate_limiter import get_key_semaphore as _f10_sem
+
+        _sem = _f10_sem(key)
+        if not _sem.acquire(timeout=60):
+            print(f"   [GEMINI kontekst] ključ ...{key[-4:]} zauzet 60s — preskačem")
+            return None
+        try:
+            with _ur.urlopen(req, timeout=timeout) as resp:
+                d = _json.loads(resp.read())
+        finally:
+            _sem.release()
+        # Provjeri prohibited
+        if _je_prohibited_content(d):
+            return None
+        # Izvuci tekst
+        for c in d.get("candidates", []):
+            for part in c.get("content", {}).get("parts", []):
+                txt = part.get("text", "").strip()
+                if txt and len(txt) > 10:
+                    return txt
     except Exception as e:
         print(f"   [GEMINI kontekst] {type(e).__name__}: {redaktiraj(str(e))}")
     return None
