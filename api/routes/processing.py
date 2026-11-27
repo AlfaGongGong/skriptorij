@@ -1342,12 +1342,9 @@ def _p26_knjiga():
     # L3: engine objavljuje tocnu _skr_ mapu; ime iz current_file/book_name je nepouzdano
     _sd = SHARED_STATS.get("skr_dir", "")
     if _sd and str(Path(_sd).name).startswith("_skr_"):
-        try:
-            if (Path(_sd) / "checkpoints" / "quality_verifier.json").exists():
-                return re.sub(r"[^a-zA-Z0-9_-]", "", Path(_sd).name[len("_skr_"):])
-        except OSError:
-            pass
-        return _p26_zadnja_knjiga()
+        # aktivna knjiga je uvijek ta koja se obraduje, cak i dok jos nema verifikatora
+        # (inace revizija prikaze zadnju zavrsenu knjigu); kartice tada vrate 404 s porukom
+        return re.sub(r"[^a-zA-Z0-9_-]", "", Path(_sd).name[len("_skr_"):])
     book = SHARED_STATS.get("current_file", "")
     if str(book).lower().endswith((".html", ".xhtml", ".htm")):
         # current_file je ponekad ime poglavlja, ne knjige

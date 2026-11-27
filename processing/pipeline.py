@@ -244,7 +244,7 @@ def _chk_read(
             tekst = _ocisti_json_wrapper(tekst)
 
         tekst = _ocisti_json_wrapper(tekst)
-        if len(tekst) <= 10 or _je_placeholder(tekst):
+        if len(tekst) <= 10 or _je_placeholder(tekst) or "[[NEPREVEDENO" in tekst:
             return None
         # F11-NEPREVEDENO: marker nije prijevod — sljedeće pokretanje blok prevodi ponovo
         if "[[NEPREVEDENO" in tekst and _os.environ.get("BOOKLYFI_F11_RETRY_MARKER", "1") != "0":
