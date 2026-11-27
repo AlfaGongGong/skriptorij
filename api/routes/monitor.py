@@ -13,6 +13,51 @@ from config.settings import SHARED_STATS
 bp = Blueprint("monitor", __name__)
 
 
+def _do_reseta(now, ponoc_utc):
+    """F17: dnevna kvota Googlea resetira se u ponoć PACIFIC (ne UTC)."""
+    try:
+        from network.quota_tracker import sekundi_do_reseta
+
+        return sekundi_do_reseta(now)
+    except Exception:
+        return ponoc_utc - now
+
+
+def _modeli_kljuca(qt, prov, key):
+    """F17: poziva danas (Pacific dan) i cooldown po modelu za jedan ključ."""
+    out = []
+    if not qt:
+        return out
+    try:
+        from network.quota_tracker import dan_kvote
+
+        dan = dan_kvote()
+        pq = qt._providers.get(prov)
+        if pq is None:
+            return out
+        with pq._lock:
+            kq = pq._keys.get(key)
+        if kq is None:
+            return out
+        now = time.time()
+        with kq._lock:
+            rpd = {mm: int(e.get("n", 0)) for mm, e in kq._model_rpd.items() if e.get("dan") == dan}
+            cds = {mm: (u, r) for mm, (u, r) in kq._model_cd.items() if u > now}
+        for mm in sorted(set(rpd) | set(cds)):
+            u, r = cds.get(mm, (0.0, ""))
+            out.append(
+                {
+                    "model": mm,
+                    "n": rpd.get(mm, 0),
+                    "cd_left": round(max(0.0, u - now), 1),
+                    "cd_reason": r or None,
+                }
+            )
+    except Exception:
+        logger.debug("[F17] _modeli_kljuca Exception")
+    return out
+
+
 def _fleet():
     from api_fleet import get_active_fleet
 
@@ -49,7 +94,7 @@ def status():
     out = {
         "utc": utc.strftime("%H:%M:%S"),
         "ts": now,
-        "reset_in_s": ponoc - now,
+        "reset_in_s": _do_reseta(now, ponoc),
         "providers": {},
     }
 
@@ -87,6 +132,7 @@ def status():
                     kd["qt_reason"] = None if ok else reason
                 except Exception:
                     logger.debug("[C3_fallback] monitor.py:87 Exception")
+            kd["modeli"] = _modeli_kljuca(qt, pu, k)
             pd["keys"].append(kd)
         pd["n_total"] = len(pd["keys"])
         pd["n_available"] = sum(1 for x in pd["keys"] if x.get("available"))

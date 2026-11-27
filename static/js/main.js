@@ -4209,6 +4209,19 @@ document.addEventListener("DOMContentLoaded", function() {
             h += `<span style="color:var(--tx-3);font-size:.7rem">${p.model||""}</span>`;
             h += `<span style="font-size:.75rem">${ok}/${tot} <span style="color:var(--tx-3)">${lim}</span></span>`;
             h += `</div>`;
+            // F17: sažetak po modelu (poziva danas, blokirano na koliko ključeva)
+            const agg = {};
+            for (const k of (p.keys||[])) {
+                for (const mo of (k.modeli||[])) {
+                    const a = agg[mo.model] || (agg[mo.model] = {n: 0, blok: 0, kljuceva: 0});
+                    a.n += mo.n; a.kljuceva += 1;
+                    if (mo.cd_left > 0) a.blok += 1;
+                }
+            }
+            const aggH = Object.entries(agg).sort((x, y) => y[1].n - x[1].n).map(([mo, a]) =>
+                `<div style="display:flex;justify-content:space-between"><span>${mo}</span><span>${a.n} poziva · ${a.blok > 0 ? "⛔ " : ""}${a.blok}/${a.kljuceva} ključeva blokirano</span></div>`
+            ).join("");
+            if (aggH) h += `<div style="font-size:.7rem;color:var(--tx-2);margin-bottom:6px">${aggH}</div>`;
             h += `<table style="width:100%;font-size:.72rem;font-family:monospace;border-collapse:collapse">`;
             h += `<tr style="color:var(--tx-3);text-align:left"><th></th><th>ključ</th><th>usr</th><th>ok/fail</th><th>zadnji</th><th>CD</th><th></th></tr>`;
             for (const k of (p.keys||[])) {
@@ -4228,6 +4241,14 @@ document.addEventListener("DOMContentLoaded", function() {
                 h += `<td style="text-align:right"${rs}>${cd}</td>`;
                 h += `<td style="text-align:right"><button class="btn btn-sm" style="padding:1px 5px;font-size:.65rem" onclick="window._monReset('${prov}','${k.key.split("…")[0]}')">↻</button></td>`;
                 h += `</tr>`;
+                if ((k.modeli||[]).length) {  // F17: poziva danas po modelu + cooldown modela
+                    const ms = k.modeli.map(mo => {
+                        const blok = mo.cd_left > 0
+                            ? ` <span style="color:#f33" title="${mo.cd_reason||""}">⛔${fmt(mo.cd_left)}</span>` : "";
+                        return `<span style="margin-right:10px">${mo.model} <b>${mo.n}</b>${blok}</span>`;
+                    }).join("");
+                    h += `<tr><td></td><td colspan="6" style="color:var(--tx-3);font-size:.66rem;padding-bottom:5px">${ms}</td></tr>`;
+                }
             }
             h += `</table></div>`;
         }
