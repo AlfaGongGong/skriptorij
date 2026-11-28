@@ -1192,7 +1192,7 @@ def _ocisti_fffc(soup):
 
 _NASLOV_LOS_RX = re.compile(
     r"(?i)(\bsplit[\s_\-]*\d+|\bpart\d{3,}|\bdummy\b|\bindex[\s_\-]*\d+"
-    r"|\.x?html?$|neprevedeno|^\[\[|^onbekend$|^untitled$|^unknown$)"
+    r"|\.x?html?$|neprevedeno|^\[\[|^onbekend$|^untitled$|^unknown$|^[^\W\d_]+\d+(?:[\s_\-]+\d+)?$)"
 )
 _NASLOV_BROJ_RX = re.compile(r"^(\d{1,3}|[IVXLC]{1,7})\.?$")
 _NASLOV_BROJ_RIJEC_RX = re.compile(

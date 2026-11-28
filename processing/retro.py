@@ -489,7 +489,7 @@ async def retroaktivna_relektura_v10(
             [
                 f
                 for f in self.work_dir.rglob("*")
-                if f.suffix.lower() in {".html", ".htm", ".xhtml", ".xml"}
+                if f.suffix.lower() in {".html", ".htm", ".xhtml"}
                 and "checkpoints" not in f.parts
             ],
             key=natural_sort_key,

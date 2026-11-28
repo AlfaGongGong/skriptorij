@@ -97,7 +97,10 @@ def apply_dropcap_and_toc(self, soup, html_file, samo_dropcap=False):
 
     # ── 2. Prva rečenica iz prvog <p> ─────────────────────────────────────
     if not title:
-        first_p = soup.find("p")
+        first_p = next(
+            (_x for _x in soup.find_all("p", limit=8) if len(_x.get_text(strip=True)) >= 20),
+            None,
+        )
         if first_p:
             para = first_p.get_text(strip=True)
             if len(para) >= 20:
