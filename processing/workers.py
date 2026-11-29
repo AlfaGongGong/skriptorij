@@ -1221,7 +1221,15 @@ def _ocisti_anti_patterne(tekst: str, model_ime: str) -> str:
 
     for pattern in patterne:
         try:
-            ocisceno = re.sub(pattern, "", ocisceno, flags=re.IGNORECASE | re.MULTILINE)
+            if "```" in pattern:
+                ocisceno = re.sub(pattern, "", ocisceno, flags=re.IGNORECASE | re.MULTILINE)
+            else:
+                # F11: meta-uvod se uklanja samo kao PRVA linija koja zavrsava dvotockom;
+                # tekst prijevoda ("Naravno, rekao je.") se ne dira
+                prva, sep, ostatak = ocisceno.lstrip().partition("\n")
+                if (sep and prva.rstrip().endswith(":") and len(prva) <= 160
+                        and re.search(pattern, prva, flags=re.IGNORECASE)):
+                    ocisceno = ostatak
         except re.error as e:
             logger.warning(f"Anti-pattern regex greška ({pattern}): {e}")
 

@@ -658,8 +658,22 @@ _ALIASI = {
     "gemma3_27b": "gemma",
 }
 for _old, _new in _ALIASI.items():
-    if _new and _new in PROFILI:
+    # F11/R10b-1,2: alias NE smije prepisati vlastiti profil (npr. blacklist gemma3_27b)
+    if _new and _new in PROFILI and _old not in PROFILI:
         PROFILI[_old] = PROFILI[_new]
+
+
+def _anti_pattern_siguran(pattern: str) -> bool:
+    """F11/R10b-3: smiju ostati samo uzorci na POCETKU odgovora (meta-uvod) i markdown ograde.
+    Obicne rijeci (video, sreo, ...) i fraze usred teksta se nikad ne brisu iz prijevoda."""
+    import re as _re_f11
+
+    s = _re_f11.sub(r"^\(\?[a-z]+\)", "", str(pattern))
+    return s.startswith("^") or "```" in s
+
+
+for _p_f11 in {id(_x): _x for _x in PROFILI.values()}.values():
+    _p_f11.anti_patterne = [_a for _a in _p_f11.anti_patterne if _anti_pattern_siguran(_a)]
 
 
 def _provider_fallback_profil(ime: str) -> ModelProfile | None:
@@ -681,16 +695,19 @@ def _provider_fallback_profil(ime: str) -> ModelProfile | None:
 
 def get_profil(ime: str) -> ModelProfile | None:
     """Vraća ModelProfile za dati identifikator. None ako nije pronađen."""
-    return PROFILI.get(ime)
+    return PROFILI.get(ime) or _provider_fallback_profil(ime)
 
 
 def get_profili_za_ulogu(uloga: str) -> list[ModelProfile]:
     """Vraća sve profile koji podržavaju danu ulogu (nisu blacklisted)."""
-    return [
-        p
-        for p in PROFILI.values()
-        if uloga in p.preferred_roles and uloga not in p.blacklisted_roles
-    ]
+    vidjeni, out = set(), []
+    for p in PROFILI.values():
+        if id(p) in vidjeni:
+            continue
+        vidjeni.add(id(p))
+        if uloga in p.preferred_roles and uloga not in p.blacklisted_roles:
+            out.append(p)
+    return out
 
 
 def get_anti_patterne(ime: str) -> list[str]:
