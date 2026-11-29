@@ -22,6 +22,42 @@ from config.settings import CHECKPOINT_BASE_DIR, OUTPUT_DIR
 from utils.logging import add_audit
 
 
+def _f10_skr_po_imenu(name, base_dir):
+    """F10/R7-1: _skr_ folder iste knjige po SKUPU rijeci imena (autor i naslov mogu biti
+    zamijenjeni) ili jedini folder ciji su svi tokeni u imenu (>=3 tokena, >=60% imena).
+    Prefiks imena (isti autor) vise ne vrijedi. Vise kandidata = nijedan."""
+    tok_n = {t for t in str(name).lower().split("_") if t}
+    if not tok_n:
+        return None
+    kand = []
+    for k in Path(base_dir).glob("_skr_*"):
+        tok_k = {t for t in k.name[len("_skr_"):].lower().split("_") if t}
+        if len(tok_k) < 3:
+            continue
+        if not (tok_k == tok_n or (tok_k <= tok_n and len(tok_k) >= 0.6 * len(tok_n))):
+            continue
+        ckpt, txt = k / "checkpoints", k / "text"
+        if (ckpt.exists() and any(ckpt.glob("*.chk"))
+                and ((txt.exists() and any(txt.glob("*.*html"))) or any(k.glob("*.*html")))):
+            kand.append(k)
+    return kand[0] if len(kand) == 1 else None
+
+
+def _f10_kanon_ids(book_path, clean=None):
+    """F10/R7-12: jedan id knjige (clean_book_name) na prvom mjestu; stara imena (bez
+    PREVEDENO/STYLED, sirovo ime) samo za citanje starih kanona."""
+    raw = Path(book_path).stem
+    bez = re.sub(r"^(?:PREVEDENO_)+", "", raw, flags=re.IGNORECASE)
+    bez = re.sub(r"(?:_PREVEDENO|_STYLED)+$", "", bez, flags=re.IGNORECASE)
+    if not clean:
+        clean = re.sub(r"[^a-zA-Z0-9_\-]", "", bez)
+    out = []
+    for x in (clean, bez, raw):
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
 class SkriptorijAllInOne:
     GLOSAR_UPDATE_INTERVAL = 5
     BATCH_SIZE = 1
@@ -84,19 +120,10 @@ class SkriptorijAllInOne:
                 return _default_work_dir
 
             name = self.clean_book_name
-            # 2. Prefix fuzzy
-            for kljuc_len in (30, 25, 20, 15, 10):
-                kljuc = name[:kljuc_len]
-                if len(kljuc) < 20:
-                    continue
-                for k in CHECKPOINT_BASE_DIR.glob(f"_skr_*{kljuc}*"):
-                    ckpt_k = k / "checkpoints"
-                    txt_k = k / "text"
-                    if (
-                        ckpt_k.exists() and any(ckpt_k.glob("*.chk"))
-                        and ((txt_k.exists() and any(txt_k.glob("*.*html"))) or any(k.glob("*.*html")))
-                    ):
-                        return k
+            # 2. (F10/R7-1) isti skup rijeci imena; prefiks (isti autor) vise ne vrijedi
+            _f10 = _f10_skr_po_imenu(name, CHECKPOINT_BASE_DIR)
+            if _f10 is not None:
+                return _f10
 
             # 3. md5 iz imena (suffix fuzzy ukinut: zajednicki "Anna_s_Archive"
             #    spajao razlicite knjige u isti _skr_)
@@ -149,10 +176,12 @@ class SkriptorijAllInOne:
             logger.debug("[C3_fallback] engine.py:149 Exception")
         self.knjiga_analizirana = False
         self.glosar_tekst = ""
-        with contextlib.suppress(Exception):
-            self._auto_generiraj_kanon()
-        with contextlib.suppress(Exception):
-            self._dopuni_uloge_kanon()
+        for _korak_k in (self._auto_generiraj_kanon, self._dopuni_uloge_kanon):
+            try:
+                _korak_k()
+            except Exception as _e_k:
+                logger.warning("[F10] %s: %s: %s", _korak_k.__name__, type(_e_k).__name__, _e_k)
+                self.log("⚠ Kanon: " + _korak_k.__name__ + " nije uspio (" + type(_e_k).__name__ + ")", "warning")
         # F0.20: popuni glosar_tekst iz kanona nakon generisanja
         with contextlib.suppress(Exception):
             self.glosar_tekst = self._build_glosar_tekst()
@@ -345,6 +374,9 @@ class SkriptorijAllInOne:
     # GLOSAR & KONTEKST
     # =========================================================================
 
+    def _kanon_ids(self):
+        return _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None))
+
     def _ucitaj_kanon_glosar(self):
         """Ucitaj glosar iz data/kanon/knjige/<knjiga_id>.json.
 
@@ -365,10 +397,13 @@ class SkriptorijAllInOne:
                 _P(_kanon_zrcalo_cfg()),
             ]
             kanon_path = None
-            for _kd in _kanon_dirs:
-                _kp = _kd / (knjiga_id + ".json")
-                if _kp.exists():
-                    kanon_path = _kp
+            for _kid in _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None)):
+                for _kd in _kanon_dirs:
+                    _kp = _kd / (_kid + ".json")
+                    if _kp.exists():
+                        kanon_path = _kp
+                        break
+                if kanon_path is not None:
                     break
 
             # Skupi termine: auto-generisani kanon + twp_names.json (Abercrombie)
@@ -452,10 +487,11 @@ class SkriptorijAllInOne:
         except ImportError:
             return False
 
-        knjiga_id = _P(self.book_path).stem
+        _ids_f10 = _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None))
+        knjiga_id = _ids_f10[0]
         kanon_path = _P(_kanon_dir_cfg()) / (knjiga_id + ".json")
 
-        if kanon_path.exists():
+        if any((_P(_kanon_dir_cfg()) / (_k + ".json")).exists() for _k in _ids_f10):
             return True
 
         self.log("Kanon ne postoji — generiram automatski...", "system")
@@ -623,6 +659,10 @@ class SkriptorijAllInOne:
                 "potvrdjeno": bool(r.get("kategorija")),
             }
 
+        if not glosar["termini"]:
+            self.log("Kanon: 0 termina, prazan kanon se ne sprema (pokusat cu ponovo idući put)", "warning")
+            return False
+
         kanon_path.parent.mkdir(parents=True, exist_ok=True)
         from utils.file_utils import atomic_write_text as _awt
 
@@ -656,7 +696,11 @@ class SkriptorijAllInOne:
         if _os.environ.get("BOOKLYFI_ULOGE", "1") == "0":
             return False
         kd = _P(_os.environ.get("BOOKLYFI_KANON_DIR", str(_kanon_dir_cfg())))
-        kp = kd / (_P(self.book_path).stem + ".json")
+        _ids_u = _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None))
+        kp = next(
+            (kd / (_k + ".json") for _k in _ids_u if (kd / (_k + ".json")).exists()),
+            kd / (_ids_u[0] + ".json"),
+        )
         if not kp.exists():
             return False
         data = json.loads(kp.read_text(encoding="utf-8"))
