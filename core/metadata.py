@@ -164,25 +164,48 @@ def standardizuj_metapodatke(
     metadata.append(new_lang)
     stats["language_set"] = True
 
-    # ─── 4. dc:identifier — čist UUID ────────────────────
+    # ─── 4. dc:identifier — F12: zadrži sve ID-eve, osiguraj urn:uuid i ispravan unique-identifier ──
+    package = soup.find("package")
     id_tags = metadata.find_all("dc:identifier")
-    # Zadrži samo prvi, obriši ostale
-    if id_tags:
-        # Provjeri da li je prvi urn:uuid
-        prvi = id_tags[0]
-        prvi_text = prvi.get_text(strip=True)
-        if not prvi_text.startswith("urn:uuid:"):
-            new_uuid = f"urn:uuid:{uuid.uuid4()}"
-            prvi.string = new_uuid
-            prvi["id"] = "booklyfi-uid"
-            stats["identifier_set"] = True
-        # Obriši ostale
-        for id_tag in id_tags[1:]:
+
+    def _je_uuid(tag) -> bool:
+        return tag.get_text(strip=True).lower().startswith("urn:uuid:")
+
+    # točni duplikati (isti tekst): ostaje prvi; različiti ID-evi (ISBN i sl.) se NE brišu
+    _vidjeno = set()
+    for id_tag in list(id_tags):
+        _t = id_tag.get_text(strip=True)
+        if _t in _vidjeno:
             id_tag.decompose()
-    else:
-        new_tag = soup.new_tag("dc:identifier", id="booklyfi-uid")
-        new_tag.string = f"urn:uuid:{uuid.uuid4()}"
-        metadata.append(new_tag)
+            stats["identifier_set"] = True
+        else:
+            _vidjeno.add(_t)
+    id_tags = metadata.find_all("dc:identifier")
+
+    uuid_tag = next((t for t in id_tags if _je_uuid(t)), None)
+    if uuid_tag is None:
+        # stabilan UUID iz hasha izvornog EPUB-a (ako ga nema, slučajni)
+        _h = _hash_fajla(epub_path) if epub_path else ""
+        if _h:
+            _val = str(uuid.uuid5(uuid.NAMESPACE_URL, "booklyfi:" + _h))
+        else:
+            _val = str(uuid.uuid4())
+        uuid_tag = soup.new_tag("dc:identifier")
+        uuid_tag.string = f"urn:uuid:{_val}"
+        if id_tags:
+            id_tags[0].insert_before(uuid_tag)
+        else:
+            metadata.append(uuid_tag)
+        stats["identifier_set"] = True
+    if not uuid_tag.get("id"):
+        _uid = "booklyfi-uid"
+        if soup.find(attrs={"id": _uid}) is not None:
+            _uid = "booklyfi-uid-" + uuid.uuid4().hex[:8]
+        uuid_tag["id"] = _uid
+        stats["identifier_set"] = True
+    # package@unique-identifier mora pokazivati na postojeći dc:identifier
+    if package is not None and package.get("unique-identifier") != uuid_tag["id"]:
+        package["unique-identifier"] = uuid_tag["id"]
         stats["identifier_set"] = True
 
     # ─── 5. dc:date — godina originala ────────────────────
