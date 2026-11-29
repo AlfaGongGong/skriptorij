@@ -1799,6 +1799,7 @@ def _div_iz_inline(soup):
 # Prepoznaje se po tekstu ("VII. Naslov", bez obzira na oznaku) i po redoslijedu (broj = prethodni + 1).
 _ROM_NASLOV_RX = re.compile(r"^([IVXLC]{1,7})(?:\.\s*|\s*[\u2013\u2014\-:]\s*|\s+)(\S.{1,78})$")
 _ROM_SAM_RX = re.compile(r"^([IVXLC]{1,7})\.?$")
+_ORN_RIM_RX = re.compile(r"^[\u2726\u2727\u2736]\s*([IVXLC]{1,7})\s*[\u2726\u2727\u2736]$")
 _KRAJ_NASLOVA_RX = re.compile(r'[.\u2026,;:"\u201d\u201c\u00bb\u00ab)\u2019]$')
 _BLOK_TAGOVI = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "div"]
 _BLOK_DIJETE = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote"]
@@ -1897,10 +1898,21 @@ def _analiziraj_poglavlje(html_text):
             own, own_i = _rim_u_int(ms.group(1)), i + 1
             break
     cand = None
-    if own is not None:
-        pred = sum(len(t) for t in tx[: own_i + 1])
-        for i in range(own_i + 1, len(bl)):
-            if pred >= 300:
+    pred = sum(len(t) for t in tx[: own_i + 1]) if own is not None else 0
+    for i in range(own_i + 1 if own is not None else 0, len(bl)):
+        if pred >= 300:
+            # oblik "✦ VII ✦" + naslov velikim slovima (sirovo umetnuto poglavlje)
+            mo = _ORN_RIM_RX.match(tx[i])
+            if (mo and i + 1 < len(bl) and _je_naslovni_tekst(tx[i + 1])
+                    and not _je_broj_naslova(tx[i + 1])):
+                n_o = _rim_u_int(mo.group(1))
+                if n_o >= 2 and (own is None or n_o == own + 1):
+                    nas = tx[i + 1]
+                    if nas.isupper():
+                        nas = nas.capitalize()
+                    cand = (i, n_o, mo.group(1) + ". " + nas, True)
+                    break
+            if own is not None:
                 r = _rim_naslov(tx[i])
                 if r and r[0] == own + 1:
                     cand = (i, r[0], r[1], False)
@@ -1910,7 +1922,7 @@ def _analiziraj_poglavlje(html_text):
                         and _je_naslovni_tekst(tx[i + 1]) and not _je_broj_naslova(tx[i + 1])):
                     cand = (i, own + 1, ms.group(1) + ". " + tx[i + 1], True)
                     break
-            pred += len(tx[i])
+        pred += len(tx[i])
     return soup, own, cand, promj, tx
 
 
