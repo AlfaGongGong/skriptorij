@@ -64,6 +64,15 @@ _REPLIKA_EN = ("\u2014", "\u2013", "-", '"', "\u201c", "\u2018", "'")
 _REPLIKA_HR = ("\u2014", "\u2013", "-", '"', "\u201e", "\u201c", "\u00bb", "'")
 
 
+_TISUCE_RX = re.compile(r"(?<![\d.,])\d{1,3}(?:[,.\u0020\u00a0\u202f\u2009]\d{3}(?!\d))+")
+_TIS_SEP_RX = re.compile(r"[,.\u0020\u00a0\u202f\u2009]")
+
+
+def skini_tisucice(tekst: str) -> str:
+    """F14: 1,000 / 1.000 / 1 000 / 1\u00a0000 -> 1000 (grupe od tocno tri znamenke)."""
+    return _TISUCE_RX.sub(lambda m: _TIS_SEP_RX.sub("", m.group()), tekst or "")
+
+
 def _plain(h: str) -> str:
     return _html.unescape(_TAG.sub(" ", h or ""))
 
@@ -73,7 +82,8 @@ def _paragrafi(h: str):
 
 
 def _brojevi(plain: str) -> set:
-    t = re.sub(r"(?<=\d)[.,](?=\d)", "", plain)
+    t = skini_tisucice(plain)
+    t = re.sub(r"(?<=\d)[.,](?=\d)", "", t)
     return set(re.findall(r"\d+", t))
 
 

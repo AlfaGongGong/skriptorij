@@ -6,11 +6,13 @@ Cista funkcija: bez AI poziva, bez mijenjanja postojeceg koda.
 """
 
 import html
+import logging
 import re
 from collections import Counter
 
 from core.kalkovi.ekavizmi import EKAVIZMI
 from core.quality import _ekstrahuj_cist_tekst
+from core.strukturna_kapija import skini_tisucice
 from core.text_utils import _detektuj_en_ostatke
 
 # Pasusi kraci od ovoga se ne broje kao duplikati ("Da." u dijalogu je normalno)
@@ -77,7 +79,8 @@ def _nule() -> dict:
 def _cist(tekst) -> str:
     try:
         return _ekstrahuj_cist_tekst(tekst) or ""
-    except Exception:
+    except Exception as e:
+        logging.warning("[metrics] ekstrakcija teksta nije uspjela: %r", e)
         return ""
 
 
@@ -190,11 +193,15 @@ def _navodnici_greske(tekst: str) -> int:
     n = 0
     # ASCII "..." — paran broj (svaki otvoreni ima zatvoreni)
     n += tekst.count('"') % 2
-    # „...“ (njemacki) — otv mora biti == zatv
-    n += abs(tekst.count("\u201e") - tekst.count("\u201c"))
-    # ”...” (francuski, samo zatvoreni) — samo ako nema „
-    if tekst.count("\u201e") == 0:
-        n += abs(tekst.count("\u201c") - tekst.count("\u201d"))
+    # „...” / „...“ (hrvatski/njemacki) — svaki otvarac ima zatvarac ” ili “
+    o_nj = tekst.count("\u201e")
+    z_a = tekst.count("\u201c")
+    z_b = tekst.count("\u201d")
+    if o_nj:
+        n += abs(o_nj - (z_a + z_b))
+    else:
+        # “...” (engleski) — otv mora biti == zatv
+        n += abs(z_a - z_b)
     # «...» — paran
     n += abs(tekst.count("\u00ab") - tekst.count("\u00bb"))
     # ‘...’ — paran
@@ -297,12 +304,16 @@ def classify_metrics(metrics: dict) -> str:
 # T3a — check_accuracy: determinističke provere tačnosti prevoda
 # ═══════════════════════════════════════════════════════════════
 
-_BROJ_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_BROJ_RE = re.compile(
+    r"(?<![\d.,])\d{1,3}(?:[,.\u0020\u00a0\u202f\u2009]\d{3}(?!\d))+|\d+(?:[.,]\d+)*"
+)
 _KONTEKST_BROJ = 15  # znakova sa svake strane broja (~30 ukupno)
 
 
 def _normalizuj_broj(broj: str) -> str:
-    return broj.replace(",", ".")
+    """1,000 / 1.000 / 1 000 / 1000 su isti broj; 3,5 i 3.5 su isti decimalni broj."""
+    g = skini_tisucice(broj)
+    return g if g != broj else broj.replace(",", ".")
 
 
 def _nadji_brojeve(tekst: str) -> list:
@@ -391,6 +402,23 @@ def _plain_za_provjeru(html_tekst: str) -> str:
     return _html.unescape(t).strip()
 
 
+def _ime_u_tekstu(ime, tekst_low: str) -> bool:
+    """F14: ime (i viserjecno) pronadjeno po korijenu rijeci, pa padezni oblici prolaze (Ana -> Anu)."""
+    rijeci = [w for w in re.split(r"\s+", str(ime).lower().strip()) if w]
+    if not rijeci:
+        return False
+    for w in rijeci:
+        if len(w) <= 2:
+            stem = w
+        elif len(w) == 3:
+            stem = w[:2]
+        else:
+            stem = w[: max(3, len(w) - 2)]
+        if not re.search(r"(?<!\w)" + re.escape(stem), tekst_low):
+            return False
+    return True
+
+
 def check_accuracy(hr_text: str, en_text: str, glossary: dict) -> dict:
     """
     Deterministička provera tačnosti prevoda za jedan blok.
@@ -404,14 +432,14 @@ def check_accuracy(hr_text: str, en_text: str, glossary: dict) -> dict:
           ]
         }
 
-    Provere:
+    Provere (sve implementirane):
       - brojevi_razlika (T3a) — brojevi u HR moraju biti isti kao u EN
-      - rečenice_manjak (T3b)  — TODO
-      - tagovi_razlika  (T3b)  — TODO
-      - imena_nedostaju (T3c)  — TODO
-      - en_ostaci       (T3c)  — TODO
-      - duplikati       (T3d)  — TODO
-      - prazni_pasus    (T3d)  — TODO
+      - rečenice_manjak (T3b) — odnos broja rečenica HR/EN izvan 0.75-1.35
+      - tagovi_razlika  (T3b) — broj <em> i <br> HR vs EN
+      - imena_nedostaju (T3c) — glosarska imena u EN, a nema ih u HR (po korijenu)
+      - en_ostaci       (T3c) — engleske stop-riječi u HR tekstu
+      - duplikati       (T3d) — isti pasus ponovljen
+      - prazni_pasus    (T3d) — prazni <p> u HR koji ih u EN nema
     """
     issues = []
 
@@ -477,11 +505,12 @@ def check_accuracy(hr_text: str, en_text: str, glossary: dict) -> dict:
         nedost_en = []
         nedost_hr = []
         en_frag = ""
+        hr_low = hr_text.lower()
         for en_ime, hr_ime in glossary.items():
             en_m = re.search(r'\b' + re.escape(en_ime) + r'\b', en_text)
             if not en_m:
                 continue
-            if hr_ime in hr_text or en_ime in hr_text:
+            if _ime_u_tekstu(hr_ime, hr_low) or _ime_u_tekstu(en_ime, hr_low):
                 continue
             if not nedost_en:
                 od = max(0, en_m.start() - _KONTEKST_BROJ)
