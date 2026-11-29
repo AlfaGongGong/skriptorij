@@ -1795,6 +1795,228 @@ def _div_iz_inline(soup):
     return n
 
 
+# L72: poglavlja zalijepljena u isti dokument (naslov nije h1/h2) -> samostalna poglavlja.
+# Prepoznaje se po tekstu ("VII. Naslov", bez obzira na oznaku) i po redoslijedu (broj = prethodni + 1).
+_ROM_NASLOV_RX = re.compile(r"^([IVXLC]{1,7})(?:\.\s*|\s*[\u2013\u2014\-:]\s*|\s+)(\S.{1,78})$")
+_ROM_SAM_RX = re.compile(r"^([IVXLC]{1,7})\.?$")
+_KRAJ_NASLOVA_RX = re.compile(r'[.\u2026,;:"\u201d\u201c\u00bb\u00ab)\u2019]$')
+_BLOK_TAGOVI = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "div"]
+_BLOK_DIJETE = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote"]
+
+
+def _rim_u_int(s):
+    v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+    t = pr = 0
+    for ch in reversed(s):
+        x = v[ch]
+        if x < pr:
+            t -= x
+        else:
+            t += x
+            pr = x
+    return t
+
+
+def _tekst_bloka(e):
+    from bs4 import NavigableString as _NS72
+
+    dijelovi = []
+    for d in e.descendants:
+        if type(d) is _NS72:
+            dijelovi.append(str(d))
+        elif getattr(d, "name", None) == "br":
+            dijelovi.append(" ")
+    return re.sub(r"\s+", " ", "".join(dijelovi).replace("\u00a0", " ").replace("\ufffc", "")).strip()
+
+
+def _rim_naslov(t):
+    t = re.sub(r"\s+", " ", (t or "").replace("\u00a0", " ")).strip()
+    if not t or len(t) > 80:
+        return None
+    m = _ROM_NASLOV_RX.match(t)
+    if not m:
+        return None
+    naslov = m.group(2).strip()
+    if len(t.split()) > 11 or not naslov[:1].isupper() or _KRAJ_NASLOVA_RX.search(naslov):
+        return None
+    return _rim_u_int(m.group(1)), m.group(1) + ". " + naslov
+
+
+def _listni_blokovi(body):
+    return [e for e in body.find_all(_BLOK_TAGOVI) if not e.find(_BLOK_DIJETE)]
+
+
+def _u_obican_p(el, tekst):
+    el.name = "p"
+    el.attrs = {}
+    el.clear()
+    el.append(tekst)
+
+
+def _odrezi_od(el):
+    node, prvi = el, True
+    while node is not None and getattr(node, "name", None) not in (None, "body", "[document]"):
+        for sib in list(node.next_siblings):
+            sib.extract()
+        par = node.parent
+        if prvi:
+            node.extract()
+            prvi = False
+        node = par
+
+
+def _odrezi_prije(el):
+    node = el
+    while node is not None and getattr(node, "name", None) not in (None, "body", "[document]"):
+        for sib in list(node.previous_siblings):
+            sib.extract()
+        node = node.parent
+
+
+def _analiziraj_poglavlje(html_text):
+    soup = BeautifulSoup(html_text, "html.parser")
+    body = soup.find("body")
+    if body is None:
+        return None
+    _ukloni_sve(soup)
+    _normalizuj(soup)
+    bl = _listni_blokovi(body)
+    tx = [_tekst_bloka(e) for e in bl]
+    own, own_i, promj = None, -1, False
+    for i in range(min(3, len(bl))):
+        r = _rim_naslov(tx[i])
+        if r:
+            own, own_i = r[0], i
+            if bl[i].name != "p":
+                _u_obican_p(bl[i], r[1])
+                tx[i] = r[1]
+                promj = True
+            break
+        ms = _ROM_SAM_RX.match(tx[i])
+        if ms and i + 1 < len(bl) and _je_naslovni_tekst(tx[i + 1]) and not _je_broj_naslova(tx[i + 1]):
+            own, own_i = _rim_u_int(ms.group(1)), i + 1
+            break
+    cand = None
+    if own is not None:
+        pred = sum(len(t) for t in tx[: own_i + 1])
+        for i in range(own_i + 1, len(bl)):
+            if pred >= 300:
+                r = _rim_naslov(tx[i])
+                if r and r[0] == own + 1:
+                    cand = (i, r[0], r[1], False)
+                    break
+                ms = _ROM_SAM_RX.match(tx[i])
+                if (ms and _rim_u_int(ms.group(1)) == own + 1 and i + 1 < len(bl)
+                        and _je_naslovni_tekst(tx[i + 1]) and not _je_broj_naslova(tx[i + 1])):
+                    cand = (i, own + 1, ms.group(1) + ". " + tx[i + 1], True)
+                    break
+            pred += len(tx[i])
+    return soup, own, cand, promj, tx
+
+
+def _primijeni_podjelu(soup, cand, tx):
+    i, num, tekst, dva = cand
+    html_n = str(soup)
+    s1 = BeautifulSoup(html_n, "html.parser")
+    s2 = BeautifulSoup(html_n, "html.parser")
+    if s1.find("body") is None or s2.find("body") is None:
+        return None
+    b1 = _listni_blokovi(s1.find("body"))
+    b2 = _listni_blokovi(s2.find("body"))
+    if len(b1) != len(tx) or len(b2) != len(tx) or i >= len(b1):
+        return None
+    if _tekst_bloka(b1[i]) != tx[i] or _tekst_bloka(b2[i]) != tx[i]:
+        return None
+    izvor = str(b1[i])[:120]
+    _odrezi_od(b1[i])
+    el2 = b2[i]
+    if dva:
+        b2[i + 1].extract()
+    _u_obican_p(el2, tekst)
+    _odrezi_prije(el2)
+    return str(s1), str(s2), izvor
+
+
+def _kratki_blokovi_dijag(raw, n=10):
+    try:
+        sp = BeautifulSoup(raw, "html.parser")
+        body = sp.find("body") or sp
+        out = []
+        for e in body.find_all(True):
+            if e.name in ("span", "b", "strong", "i", "em", "a", "br", "img", "u", "small", "sup", "sub"):
+                continue
+            if e.find(_BLOK_DIJETE):
+                continue
+            t = _tekst_bloka(e)
+            if 1 <= len(t) <= 70 and not _KRAJ_NASLOVA_RX.search(t):
+                kl = e.get("class") or []
+                out.append("<%s%s> %s" % (e.name, (" ." + ".".join(kl)) if kl else "", t[:50]))
+                if len(out) >= n:
+                    break
+        return out
+    except Exception:
+        return []
+
+
+def _ime_dijela(path, k, zauzeto):
+    base, ext = os.path.splitext(path)
+    n = k
+    while True:
+        c = "%s_d%d%s" % (base, n, ext)
+        if c not in zauzeto:
+            return c
+        n += 1
+
+
+def _razdvoji_zalijepljena(files, poglavlja, log):
+    nova, dijelovi, izmjene = [], [], {}
+    zauzeto = set(files.keys())
+    ref_prev, prev_href, prev_html = None, None, None
+    for p in poglavlja:
+        raw_b = files.get(p["full_path"])
+        if raw_b is None:
+            nova.append(p)
+            continue
+        cur_html = raw_b.decode("utf-8", errors="replace")
+        part = p
+        k = 0
+        while k < 20:
+            res = _analiziraj_poglavlje(cur_html)
+            if res is None:
+                break
+            soup, own, cand, promj, tx = res
+            if k == 0 and own is not None and ref_prev is not None and own - ref_prev in (2, 3):
+                log("   -> DIO?: rupa u brojevima izmedju %s (%s) i %s (%s); kratki blokovi u prethodnom: %s"
+                    % (prev_href, ref_prev, p["href"], own, " | ".join(_kratki_blokovi_dijag(prev_html or ""))), "warning")
+            if own is not None:
+                ref_prev = own
+            pod = _primijeni_podjelu(soup, cand, tx) if cand is not None else None
+            if pod is None:
+                if k == 0 and promj:
+                    izmjene[p["full_path"]] = str(soup).encode("utf-8")
+                break
+            h1_, h2_, izvor = pod
+            izmjene[part["full_path"]] = h1_.encode("utf-8")
+            k += 1
+            novi_full = _ime_dijela(p["full_path"], k, zauzeto | set(izmjene.keys()))
+            zauzeto.add(novi_full)
+            d = os.path.dirname(p["href"])
+            novi_href = (d + "/" if d else "") + os.path.basename(novi_full)
+            novi = {"href": novi_href, "full_path": novi_full, "order": 0, "naslov": None,
+                    "no_heading": False, "pending_broj": None, "_dio_od": p["href"]}
+            izmjene[novi_full] = h2_.encode("utf-8")
+            dijelovi.append((p["href"], novi_href))
+            nova.append(part)
+            part = novi
+            cur_html = h2_
+            ref_prev = cand[1]
+            log("   -> DIO: %s: poglavlje '%s' bilo zalijepljeno, razdvojeno u %s; oznaka u izvoru: %s"
+                % (p["href"], cand[2], novi_href, izvor), "warning")
+        nova.append(part)
+        prev_href, prev_html = part["href"], cur_html
+    return nova, dijelovi, izmjene
+
+
 def run_epub_styler(
     epub_path, output_path=None, fleet=None, log_callback=None, options=None
 ):
@@ -2460,6 +2682,17 @@ def run_epub_styler(
         _log("   -> " + _g20, "error")
         return {"ok": False, "error": _g20}
 
+    # L72: poglavlja zalijepljena u isti dokument (naslov nije h1/h2) -> samostalna poglavlja
+    _dijelovi_novi = []
+    try:
+        _pog72, _dijelovi_novi, _izm72 = _razdvoji_zalijepljena(files, poglavlja, _log)
+        files.update(_izm72)
+        poglavlja = _pog72
+        for _i72, _q72 in enumerate(poglavlja, 1):
+            _q72["order"] = _i72
+    except Exception:
+        _dijelovi_novi = []
+        logger.exception("[L72] razdvajanje zalijepljenih poglavlja")
     _NASLOV_PREVOD.clear()
     for p in poglavlja:
         soup = BeautifulSoup(
@@ -2710,6 +2943,19 @@ def run_epub_styler(
             _nl.string = dc_lang
             _mdl.append(_nl)
 
+    # L72: manifest za razdvojene dijelove poglavlja
+    _dio_ids = {}
+    _h2i = {_h: _i for _i, _h in id_to_href.items()}
+    for _n72, (_par72, _novi72) in enumerate(_dijelovi_novi, 1):
+        _nid72 = "booklyfi-dio-%d" % _n72
+        for _old72 in mtag.find_all("item", id=_nid72):
+            _old72.decompose()
+        _ni72 = opf_soup.new_tag("item")
+        _ni72["id"] = _nid72
+        _ni72["href"] = _novi72
+        _ni72["media-type"] = "application/xhtml+xml"
+        mtag.append(_ni72)
+        _dio_ids.setdefault(_h2i.get(_par72), []).append(_nid72)
     kept_hrefs = {p["href"] for p in poglavlja}
     orig_ids = []
     for ir in stag.find_all("itemref"):
@@ -2755,6 +3001,10 @@ def run_epub_styler(
         ir = opf_soup.new_tag("itemref")
         ir["idref"] = iid
         stag.append(ir)
+        for _nid72 in _dio_ids.get(iid, []):
+            _ir72 = opf_soup.new_tag("itemref")
+            _ir72["idref"] = _nid72
+            stag.append(_ir72)
     if not stag.get("toc"):
         stag["toc"] = "ncx"
     files[opf_path] = str(opf_soup).encode("utf-8")
