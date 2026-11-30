@@ -27,8 +27,11 @@ Korištenje:
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import json
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -419,21 +422,40 @@ def _zapisi_rod_gresku(ime: str, gpr_greska: str, kontekst: str, knjiga: str) ->
 # ── Registar per-knjiga ────────────────────────────────────────────────────────
 
 
+# F15-MARKER
+_ZAUSTAVI_DODATNO = frozenset(
+    {
+        "Tada", "Zatim", "Onda", "Potom", "Tad", "Poslije", "Prije", "Kasnije",
+        "Jednom", "Odjednom", "Najednom", "Zbilja", "Često", "Ponekad",
+        "Uvijek", "Gotovo", "Zapravo", "Doduše", "Jedva", "Tiho", "Polako",
+        "Brzo", "Naglo", "On", "Mi", "Vi", "Oni", "One", "Ja", "Ti", "Još",
+        "Isto", "Sasvim", "Odande", "Odavde", "Odatle", "Danas", "Sutra",
+        "Jučer", "Večeras", "Ujutro", "Navečer", "Noću", "Pritom", "Usto",
+        "Osim", "Čim", "Mada", "Iako", "Premda", "Poput", "Kao", "Inače",
+        "Eto", "Evo", "Gle",
+    }
+)
+_ZAUSTAVI_MALA = frozenset(x.lower() for x in (_ZAUSTAVI | _ZAUSTAVI_DODATNO))
+
+
+def _je_zaustavna(ime: str) -> bool:
+    """F15 (R11b-12): obične riječi koje počinju rečenicu nisu likovi."""
+    return len(ime) < 2 or ime in _ZAUSTAVI or ime.lower() in _ZAUSTAVI_MALA
+
+
 class _RodRegistar:
     """
-    Per-knjiga evidencija lika → rod.
-    Perzistira u REGISTRI_DIR/{knjiga_id}.json.
-    Threadsafe.
+    Per-knjiga evidencija lika -> rod. Perzistira u REGISTRI_DIR/{knjiga_id}.json.
+    Threadsafe (F15): sve čitanje i pisanje podataka ide pod bravom, upis je atomaran.
     """
 
     def __init__(self, knjiga_id: str):
-        # Sanitizuj knjiga_id: samo alfanumerički, crtice i donje crte, max 80 znakova
         safe_id = re.sub(r"[^\w\-]", "_", knjiga_id or "default")[:80] or "default"
         self.knjiga_id = safe_id
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._dirty = False
         # {ime: {"rod": "M"|"Ž"|None, "clue_m": int, "clue_z": int}}
         self._data: dict[str, dict] = {}
-        # Osiguraj da putanja ostaje unutar REGISTRI_DIR (path traversal zaštita)
         candidate = (REGISTRI_DIR / f"{safe_id}.json").resolve()
         if not str(candidate).startswith(str(REGISTRI_DIR.resolve())):
             candidate = (REGISTRI_DIR / "default.json").resolve()
@@ -441,83 +463,105 @@ class _RodRegistar:
         self._ucitaj()
 
     def _ucitaj(self) -> None:
-        if self._path.exists():
-            try:
-                self._data = json.loads(self._path.read_text(encoding="utf-8"))
-            except Exception:
-                self._data = {}
+        if not self._path.exists():
+            return
+        try:
+            sirovo = json.loads(self._path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        if not isinstance(sirovo, dict):
+            return
+        # F15 (R11b-12): stari lažni likovi (Tada, Zatim, On...) se brišu pri učitavanju
+        cist = {
+            k: v
+            for k, v in sirovo.items()
+            if isinstance(v, dict) and not _je_zaustavna(k)
+        }
+        if len(cist) != len(sirovo):
+            self._dirty = True
+        self._data = cist
 
     def spremi(self) -> None:
-        try:
-            REGISTRI_DIR.mkdir(parents=True, exist_ok=True)
-            from utils.file_utils import atomic_write_text as _awt
-
-            _awt(self._path, json.dumps(self._data, ensure_ascii=False, indent=2))
-        except Exception as e:
-            log.debug(f"[rod_detektor] Snimanje registra palo: {e}")
+        """F15 (R11b-16): pod bravom, atomarno (tmp + replace), samo kad ima promjena."""
+        with self._lock:
+            if not self._dirty:
+                return
+            tmp = self._path.with_name(
+                f"{self._path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+            )
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                tmp.write_text(
+                    json.dumps(self._data, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                os.replace(tmp, self._path)
+                self._dirty = False
+            except Exception as e:
+                log.debug(f"[rod_detektor] Snimanje registra palo: {e}")
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)
 
     def dodaj_clue(self, ime: str, rod: str) -> None:
         """Dodaje clue za rod (M ili Ž). Ne mijenja potvrđeni rod."""
-        if ime in _ZAUSTAVI or len(ime) < 2:
+        if rod not in ("M", "Ž") or _je_zaustavna(ime):
             return
         with self._lock:
             entry = self._data.setdefault(ime, {"rod": None, "clue_m": 0, "clue_z": 0})
             if rod == "M":
                 entry["clue_m"] = entry.get("clue_m", 0) + 1
-            elif rod == "Ž":
+            else:
                 entry["clue_z"] = entry.get("clue_z", 0) + 1
-
-            # Registriraj rod kad ima dovoljno clue-ova i prevlada jedan
+            self._dirty = True
             if entry["rod"] is None:
-                # FIX 2026-09-25: zahtijevaj minimalnu razliku da bi se rod odabrao
-                _m = entry["clue_m"]
-                _z = entry["clue_z"]
-                if _m >= MIN_CLUE and (_m - _z) >= MIN_CLUE_DIFF:
+                m = entry["clue_m"]
+                z = entry["clue_z"]
+                if m >= MIN_CLUE and (m - z) >= MIN_CLUE_DIFF:
                     entry["rod"] = "M"
-                    log.debug(
-                        f"[rod_detektor] '{ime}' registriran kao M (clue_m={entry['clue_m']})"
-                    )
-                elif _z >= MIN_CLUE and (_z - _m) >= MIN_CLUE_DIFF:
+                    log.debug(f"[rod_detektor] '{ime}' registriran kao M (clue_m={m})")
+                elif z >= MIN_CLUE and (z - m) >= MIN_CLUE_DIFF:
                     entry["rod"] = "Ž"
-                    log.debug(
-                        f"[rod_detektor] '{ime}' registriran kao Ž (clue_z={entry['clue_z']})"
-                    )
+                    log.debug(f"[rod_detektor] '{ime}' registriran kao Ž (clue_z={z})")
 
     def dodaj_iz_glosara(self, glosar_rod: dict[str, str]) -> None:
         """Inicijalizira registar iz book_context glosara (visoka pouzdanost)."""
         with self._lock:
             for ime, rod in glosar_rod.items():
-                if rod in ("M", "Ž") and ime not in _ZAUSTAVI:
+                if rod in ("M", "Ž") and not _je_zaustavna(ime):
                     entry = self._data.setdefault(
                         ime, {"rod": None, "clue_m": 0, "clue_z": 0}
                     )
-                    # Glosar ima prioritet — direktno postavi rod
                     entry["rod"] = rod
-                    # Dodaj i clue-ove da spriječi prepisivanje
                     kljucni_clue = "clue_m" if rod == "M" else "clue_z"
                     entry[kljucni_clue] = max(entry.get(kljucni_clue, 0), MIN_CLUE)
+                    self._dirty = True
 
     def rod_za(self, ime: str) -> str | None:
         """Vraća 'M', 'Ž', ili None ako rod nije poznat."""
-        return self._data.get(ime, {}).get("rod")
+        with self._lock:
+            return self._data.get(ime, {}).get("rod")
 
     def svi_poznati(self) -> dict[str, str]:
         """Vraća {ime: rod} za sve poznate likove."""
-        return {
-            ime: v["rod"] for ime, v in self._data.items() if v.get("rod") in ("M", "Ž")
-        }
+        with self._lock:
+            return {
+                ime: v["rod"]
+                for ime, v in self._data.items()
+                if v.get("rod") in ("M", "Ž")
+            }
 
     def statistika(self) -> dict:
-        poznati = self.svi_poznati()
-        return {
-            "ukupno": len(self._data),
-            "muski": sum(1 for r in poznati.values() if r == "M"),
-            "zenski": sum(1 for r in poznati.values() if r == "Ž"),
-            "nepoznati": len(self._data) - len(poznati),
-        }
+        with self._lock:
+            poznati = self.svi_poznati()
+            return {
+                "ukupno": len(self._data),
+                "muski": sum(1 for r in poznati.values() if r == "M"),
+                "zenski": sum(1 for r in poznati.values() if r == "Ž"),
+                "nepoznati": len(self._data) - len(poznati),
+            }
 
 
-# ── Korekcija — zamjena pogrešnog GPR-a ──────────────────────────────────────
+# -- Korekcija: zamjena pogresnog GPR-a --
 
 
 def _sacuvaj_velicinu(original: str, zamjena: str) -> str:
@@ -529,6 +573,17 @@ def _sacuvaj_velicinu(original: str, zamjena: str) -> str:
     return zamjena
 
 
+@functools.lru_cache(maxsize=64)
+def _rx_korekcije(rod: str, imena: tuple):
+    """F15 (R11b-15): jedan regex po rodu (ne po liku i obliku); kesiran."""
+    forme = sorted(GPR_M_Z if rod == "Ž" else GPR_Z_M, key=len, reverse=True)
+    f = "|".join(re.escape(x) for x in forme)
+    n = "|".join(re.escape(x) for x in imena)
+    fwd = re.compile(rf"\b({n})(\s+(?:se\s+)?je\s+)((?i:{f}))\b", re.UNICODE)
+    bwd = re.compile(rf"\b((?i:{f}))(\s+je\s+)({n})\b", re.UNICODE)
+    return fwd, bwd
+
+
 def _koriguj_chunk(
     tekst: str,
     poznati: dict[str, str],
@@ -536,106 +591,71 @@ def _koriguj_chunk(
 ) -> tuple[str, int]:
     """
     Primjenjuje rod korekcije na tekst.
-    Vraća (ispravljeni_tekst, broj_korekcija).
+    Vraća (ispravljeni_tekst, broj_zamjena).
     """
     if not tekst or not poznati:
         return tekst, 0
 
-    n_ukupno = 0
-
-    for ime, rod in poznati.items():
-        if rod not in ("M", "Ž"):
+    izmjene = []
+    for rod in ("M", "Ž"):
+        imena = tuple(
+            sorted((i for i, r in poznati.items() if r == rod and i), key=lambda s: (-len(s), s))
+        )
+        if not imena:
             continue
+        mapa = GPR_M_Z if rod == "Ž" else GPR_Z_M
+        fwd, bwd = _rx_korekcije(rod, imena)
 
-        # Odaberi par: tražimo pogrešan rod, zamjenjujemo ispravnim
-        if rod == "Ž":
-            pogresni = GPR_M_Z  # muška forma = pogrešna za ženski lik
-        else:
-            pogresni = GPR_Z_M  # ženska forma = pogrešna za muški lik
+        def _fwd(m, mapa=mapa, rod=rod):
+            iz = mapa.get(m.group(3).lower())
+            if iz is None:
+                return m.group(0)
+            izmjene.append((rod, m.group(1), m.group(3).lower()))
+            return m.group(1) + m.group(2) + _sacuvaj_velicinu(m.group(3), iz)
 
-        ime_esc = re.escape(ime)
+        def _bwd(m, mapa=mapa, rod=rod):
+            iz = mapa.get(m.group(1).lower())
+            if iz is None:
+                return m.group(0)
+            izmjene.append((rod, m.group(3), m.group(1).lower()))
+            return _sacuvaj_velicinu(m.group(1), iz) + m.group(2) + m.group(3)
 
-        for pogresna_forma, ispravna_forma in pogresni.items():
-            # Forward: "Ime [se] je pogresna_forma"
-            pat_fwd = re.compile(
-                rf"\b{ime_esc}(\s+(?:se\s+)?je\s+){re.escape(pogresna_forma)}\b",
-                re.UNICODE | re.IGNORECASE,
-            )
-            if pat_fwd.search(tekst):
+        tekst = bwd.sub(_bwd, fwd.sub(_fwd, tekst))
 
-                def _zamijeni_fwd(m, pf=pogresna_forma, iz=ispravna_forma):
-                    match_pf = re.search(re.escape(pf), m.group(0), re.IGNORECASE)
-                    if not match_pf:
-                        return m.group(0)
-                    return m.group(0).replace(
-                        match_pf.group(0), _sacuvaj_velicinu(match_pf.group(0), iz), 1
-                    )
-
-                novi_tekst = pat_fwd.sub(_zamijeni_fwd, tekst)
-                if novi_tekst != tekst:
-                    n_ukupno += 1
-                    _zapisi_rod_gresku(
-                        ime,
-                        pogresna_forma,
-                        f"[{rod}] {ime} je {pogresna_forma} → {ispravna_forma}",
-                        knjiga_id,
-                    )
-                    tekst = novi_tekst
-
-            # Backward: "pogresna_forma je Ime" — dijaloški uvod (case-insensitive)
-            pat_bwd = re.compile(
-                rf"\b{re.escape(pogresna_forma)}(\s+je\s+){ime_esc}\b",
-                re.UNICODE | re.IGNORECASE,
-            )
-            if pat_bwd.search(tekst):
-
-                def _zamijeni_bwd(m, pf=pogresna_forma, iz=ispravna_forma):
-                    match_pf = re.search(re.escape(pf), m.group(0), re.IGNORECASE)
-                    if not match_pf:
-                        return m.group(0)
-                    return m.group(0).replace(
-                        match_pf.group(0), _sacuvaj_velicinu(match_pf.group(0), iz), 1
-                    )
-
-                novi_tekst = pat_bwd.sub(_zamijeni_bwd, tekst)
-                if novi_tekst != tekst:
-                    n_ukupno += 1
-                    _zapisi_rod_gresku(
-                        ime,
-                        pogresna_forma,
-                        f"[{rod}] {pogresna_forma} je {ime} → {ispravna_forma} je {ime}",
-                        knjiga_id,
-                    )
-                    tekst = novi_tekst
-
-    return tekst, n_ukupno
+    for rod, ime, forma in sorted(set(izmjene)):
+        _zapisi_rod_gresku(ime, forma, f"[{rod}] {ime}: {forma}", knjiga_id)
+    return tekst, len(izmjene)
 
 
-# ── Detekcija clue-ova iz teksta ──────────────────────────────────────────────
+# -- Detekcija clue-ova iz teksta --
 
 
 def _detektuj_clue_ove(tekst: str, registar: _RodRegistar) -> None:
-    """Skenira tekst i ažurira rod_registar s novim clue-ovima."""
-    # Forward clue-ovi: "Ime je verbM" → Ime je muškarac
-    for m in _FWD_M_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(1), "M")
-    # Forward clue-ovi: "Ime je verbŽ" → Ime je žena
-    for m in _FWD_Z_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(1), "Ž")
-    # Backward clue-ovi: "verbM je Ime"
-    for m in _BWD_M_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(2), "M")
-    # Backward clue-ovi: "verbŽ je Ime"
-    for m in _BWD_Z_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(2), "Ž")
-    # Titule
-    for m in _TITULA_Z_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(1), "Ž")
-    for m in _TITULA_M_RE.finditer(tekst):
-        registar.dodaj_clue(m.group(1), "M")
+    """Skenira tekst i ažurira registar. F15 (R11b-12): preskače obične riječi
+    (stop-lista, riječi koje se u istom tekstu pojavljuju i malim slovom, titule bez velikog slova)."""
+    if not tekst:
+        return
+    cist = re.sub(r"<[^>]+>", " ", tekst)
+    mala = {w for w in re.findall(r"[^\W\d_]{2,}", cist) if w.islower()}
+
+    def _ok(ime: str) -> bool:
+        return ime[:1].isupper() and not _je_zaustavna(ime) and ime.lower() not in mala
+
+    for rx, grupa, rod in (
+        (_FWD_M_RE, 1, "M"),
+        (_FWD_Z_RE, 1, "Ž"),
+        (_BWD_M_RE, 2, "M"),
+        (_BWD_Z_RE, 2, "Ž"),
+        (_TITULA_Z_RE, 1, "Ž"),
+        (_TITULA_M_RE, 1, "M"),
+    ):
+        for m in rx.finditer(tekst):
+            ime = m.group(grupa)
+            if _ok(ime):
+                registar.dodaj_clue(ime, rod)
 
 
-# ── Glavna klasa ──────────────────────────────────────────────────────────────
+# -- Glavna klasa --
 
 
 class RodDetektor:
@@ -655,7 +675,7 @@ class RodDetektor:
         self._lock = threading.Lock()
 
     def _dohvati_registar(self, knjiga_id: str) -> _RodRegistar:
-        safe_id = re.sub(r"[^\w\-]", "_", knjiga_id or "default")[:80]
+        safe_id = re.sub(r"[^\w\-]", "_", knjiga_id or "default")[:80] or "default"
         with self._lock:
             if safe_id not in self._registri:
                 self._registri[safe_id] = _RodRegistar(safe_id)
@@ -819,7 +839,7 @@ _PRIP_NEPR = {
 }
 _PRIP_Z_M = {z: m for m, z in {**GPR_M_Z, **_PRIP_NEPR}.items()}
 _PRIP_STOP = frozenset({"kao", "tako", "onako", "ovako", "nikako", "svako", "dosta",
-                       "budala", "vješala", "vjesala", "kandila", "bubala"})  # J3b: imenice, ne participi
+                       "budala", "vješala", "vjesala", "kandila", "bubala", "scenario", "studio", "video", "trio", "portfolio"})  # J3b: imenice, ne participi
 _PRIP_KLIT = r"(?:\s+(?:se|si|ga|je|ih|mu|joj|im|me|te|ju|ti))*"
 _PRIP_BEF = re.compile(r"\b([^\W\d_]{3,})\s+sam\b")
 _PRIP_AFT = re.compile(r"\bsam" + _PRIP_KLIT + r"\s+([^\W\d_]{3,})\b")
@@ -864,34 +884,77 @@ def _prip_konv(w: str, cilj: str) -> str:
     return n[:1].upper() + n[1:] if w[:1].isupper() else n
 
 
+def _prip_nadji(dio: str) -> dict:
+    """F15 (R11b-13): oblici uz "sam". Riječ iza "sam" nije participij ako je ispred "sam"
+    već participij ("Slušala sam radio", "Čitala sam scenario")."""
+    d = {}
+    zauzeti = set()
+    for mt in _PRIP_BEF.finditer(dio):
+        d[mt.span(1)] = mt.group(1)
+        if _prip_klasa(mt.group(1)):
+            zauzeti.add(mt.end())
+    for mt in _PRIP_AFT.finditer(dio):
+        if mt.start() + 3 in zauzeti:
+            continue
+        d[mt.span(1)] = mt.group(1)
+    return d
+
+
+_PRIP_CRTE = "\u2014\u2013"
+
+
 def _prip_segmenti(tekst: str):
-    """Dijeli tekst na (dio, vanjski). Tagovi i navodnici (dijalog) nisu vanjski."""
+    """Dijeli tekst na (dio, vanjski). Tagovi, navodnici i replike s crticom (F15, R11b-14) nisu vanjski."""
     segs = []
     u_nav = False
+    u_crt = False
+    poc = True
+    buf = []
+
+    def _isprazni():
+        if buf:
+            segs.append(("".join(buf), not u_nav and not u_crt))
+            buf.clear()
+
     for tok in re.split(r"(<[^>]*>)", tekst):
         if not tok:
             continue
         if tok[0] == "<" and tok[-1] == ">":
             segs.append((tok, False))
+            if re.match(r"</?(?:p|div|h[1-6]|li|blockquote|br)\b", tok, re.I):
+                poc = True
+                u_crt = False
             continue
-        buf = []
-        for ch in tok:
-            if ch in "„«" or (ch == '"' and not u_nav):
-                if buf:
-                    segs.append(("".join(buf), not u_nav))
-                    buf = []
+        pos0 = -1
+        if poc:
+            ls = tok.lstrip()
+            if ls:
+                poc = False
+                if ls[0] in _PRIP_CRTE or (ls[0] == "-" and ls[1:2] == " "):
+                    u_crt = True
+                    pos0 = len(tok) - len(ls)
+        for i, ch in enumerate(tok):
+            if (
+                u_crt
+                and i != pos0
+                and i > 0
+                and tok[i - 1] == " "
+                and (ch in _PRIP_CRTE or (ch == "-" and tok[i + 1 : i + 2] == " "))
+            ):
+                _isprazni()
+                segs.append((ch, False))
+                u_crt = False
+            elif ch in "„«" or (ch == '"' and not u_nav):
+                _isprazni()
                 segs.append((ch, False))
                 u_nav = True
             elif ch in "”»“" or (ch == '"' and u_nav):
-                if buf:
-                    segs.append(("".join(buf), not u_nav))
-                    buf = []
+                _isprazni()
                 segs.append((ch, False))
                 u_nav = False
             else:
                 buf.append(ch)
-        if buf:
-            segs.append(("".join(buf), not u_nav))
+        _isprazni()
     return segs
 
 
@@ -906,10 +969,7 @@ def uskladi_pripovjedaca(tekst: str, zadnji_rod=None):
     for dio, vanjski in segs:
         d = {}
         if vanjski:
-            for mt in _PRIP_BEF.finditer(dio):
-                d[mt.span(1)] = mt.group(1)
-            for mt in _PRIP_AFT.finditer(dio):
-                d[mt.span(1)] = mt.group(1)
+            d = _prip_nadji(dio)
             for w in d.values():
                 k = _prip_klasa(w)
                 if k == "M":
@@ -956,11 +1016,7 @@ def prebroji_pripovjedaca(tekst: str):
     for dio, vanjski in _prip_segmenti(tekst):
         if not vanjski:
             continue
-        d = {}
-        for mt in _PRIP_BEF.finditer(dio):
-            d[mt.span(1)] = mt.group(1)
-        for mt in _PRIP_AFT.finditer(dio):
-            d[mt.span(1)] = mt.group(1)
+        d = _prip_nadji(dio)
         for w in d.values():
             k = _prip_klasa(w)
             if k == "M":
