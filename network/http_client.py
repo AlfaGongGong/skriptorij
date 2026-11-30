@@ -1120,10 +1120,12 @@ async def _call_gemini_with_full_rotation(
                         current_model = _f14_sl
                         continue
                 if _st_g.startswith("timeout") or _st_g == "mreza":
+                    if _st_g.startswith("timeout"):
+                        _f14_oznaci_503(current_model, 60.0)  # spor model: sljedeći ključ ide na drugi model
                     # R5-8: timeout / pad veze nije problem modela — sljedeci kljuc, model ostaje
                     self.log(
                         f"[GEMINI] {current_model} ključ ...{key[-4:]}: {_st_g} — "
-                        f"sljedeći ključ (model se ne mijenja)",
+                        f"sljedeći ključ (model se 60s zaobilazi)",
                         "warning",
                     )
                     break

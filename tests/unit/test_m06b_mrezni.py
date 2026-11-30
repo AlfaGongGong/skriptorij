@@ -54,6 +54,7 @@ class _MotorG:
 
 
 def _priprema(monkeypatch, fake_post):
+    monkeypatch.setattr(hc, "_F14_MODEL_503", {})
     monkeypatch.setattr(hc, "_get_google_model_pool",
                         lambda: [{"model": "m1"}, {"model": "m2"}, {"model": "m3"}])
     monkeypatch.setattr(hc, "_model_slobodan", lambda *a, **k: True)
