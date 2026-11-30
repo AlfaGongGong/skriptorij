@@ -787,6 +787,13 @@ async def _call_ai_engine_impl(
         for prov_zl in [p for p in _ordered_sve if p not in ordered]:
             if self.shared_controls.get("stop"):
                 return None, "N/A"
+            if (
+                (uloga or "").upper() == "PREVODILAC"
+                and prov_zl == "GROQ"
+                and _os_zl.environ.get("BOOKLYFI_PREVOD_GROQ", "0") != "1"
+            ):
+                continue  # Groq ne prevodi (lošija kvaliteta)
+
             if not self.fleet.has_available_key(prov_zl):
                 continue
             model = self.fleet.get_active_model(prov_zl, MODEL_MAP.get(prov_zl))

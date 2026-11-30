@@ -28,12 +28,13 @@ def _pokreni(monkeypatch, tmp_path, uloga, odgovori):
     return res, pozvani
 
 
-def test_prevodilac_google_pada_groq_spasava(monkeypatch, tmp_path):
+def test_prevodilac_google_pada_groq_ne_prevodi(monkeypatch, tmp_path):
     monkeypatch.setenv("BOOKLYFI_STRICT_GEMINI", "1")
     monkeypatch.delenv("BOOKLYFI_ZADNJA_LINIJA", raising=False)
+    monkeypatch.delenv("BOOKLYFI_PREVOD_GROQ", raising=False)
     res, pozvani = _pokreni(monkeypatch, tmp_path, "PREVODILAC", {"GROQ": "prijevod"})
-    assert res[0] == "prijevod"
-    assert pozvani[-1] == "GROQ"
+    assert res == (None, "ALL_FAILED")
+    assert "GROQ" not in pozvani
 
 
 def test_zadnja_linija_se_moze_ugasiti(monkeypatch, tmp_path):
