@@ -231,6 +231,10 @@ def _score_model_strength(provider: str, model_id: str) -> float:
             score -= 20.0
         elif "gemini-1.5" in m:
             score += 1.0
+        else:
+            _mv = re.search(r"gemini-(\d+(?:\.\d+)?)-", m)
+            if _mv and float(_mv.group(1)) >= 2.5:
+                score += 5.0 + (float(_mv.group(1)) - 2.5) * 3.0
     else:
         if "gemini-3" in m:
             score += 7.0
@@ -523,7 +527,7 @@ def get_cached_model(provider: str) -> str | None:
     if entry is None:
         return None
     model_id, ts = entry
-    if time.time() - ts > _CACHE_TTL:
+    if time.time() - ts > _STALE_MAX:
         return None
     return model_id
 
@@ -567,7 +571,7 @@ def get_cached_model_list(provider: str) -> list[str]:
     if entry is None:
         return []
     model_list, ts = entry
-    if time.time() - ts > _CACHE_TTL:
+    if time.time() - ts > _STALE_MAX:
         return []
     return model_list
 
@@ -632,43 +636,74 @@ def trigger_rediscover_background(provider: str, key: str) -> None:
     t.start()
 
 
-def start_background_discovery(fleet: dict) -> None:
-    """Pokretanje periodičnog osvježavanja cache-a za sve provajdere u floti."""
+_FLEET_REF: dict = {"fleet": None}
+_WORKER_LOCK = threading.Lock()
+_WORKER_THREAD = None
+_WAKE = threading.Event()
+_REFRESH_INTERVAL = _CACHE_TTL / 2
+_STALE_MAX = _CACHE_TTL * 3
 
-    def _worker():
-        while True:
-            for provider, key_states in fleet.items():
-                if not key_states:
-                    continue
-                key = (
-                    key_states[0].key
-                    if hasattr(key_states[0], "key")
-                    else str(key_states[0])
+
+def _cache_age(prov: str) -> float:
+    with _cache_lock:
+        entry = _model_list_cache.get(prov.upper())
+    if entry is None:
+        return float("inf")
+    return time.time() - entry[1]
+
+
+def _discovery_pass(fleet) -> None:
+    for provider, key_states in list((fleet or {}).items()):
+        if not key_states:
+            continue
+        if _cache_age(provider) < _REFRESH_INTERVAL * 0.8:
+            continue
+        first = key_states[0]
+        key = first.key if hasattr(first, "key") else str(first)
+        try:
+            models = fetch_models(provider, key)
+            if models:
+                _set_cached_model_list(provider.upper(), models)
+                logger.info(
+                    "[ModelDiscovery] %s: %d modela osvjezeno (best=%s)",
+                    provider,
+                    len(models),
+                    models[0],
                 )
-                try:
-                    models = fetch_models(provider, key)
-                    if models:
-                        _set_cached_model_list(provider.upper(), models)
-                        logger.info(
-                            "[ModelDiscovery] %s: %d modela osvjezeno (best=%s)",
-                            provider,
-                            len(models),
-                            models[0],
-                        )
-                    else:
-                        logger.debug(
-                            "[ModelDiscovery] %s: 0 modela (koristi FALLBACK: %s)",
-                            provider,
-                            FALLBACK_MODELS.get(provider.upper(), "?"),
-                        )
-                except Exception as exc:
-                    logger.warning(
-                        "[ModelDiscovery] %s: discovery greska: %s", provider, exc
-                    )
-            time.sleep(_CACHE_TTL)
+            else:
+                logger.debug(
+                    "[ModelDiscovery] %s: 0 modela (koristi FALLBACK: %s)",
+                    provider,
+                    FALLBACK_MODELS.get(provider.upper(), "?"),
+                )
+        except Exception as exc:
+            logger.warning("[ModelDiscovery] %s: discovery greska: %s", provider, exc)
 
-    t = threading.Thread(target=_worker, daemon=True)
-    t.start()
+
+def start_background_discovery(fleet: dict) -> None:
+    """Jedna pozadinska nit za cijeli proces (R6-7); uvijek prati zadnju flotu
+    (R6-6); osvjezava na pola TTL-a (R6-8)."""
+    global _WORKER_THREAD
+    old = _FLEET_REF["fleet"]
+    _FLEET_REF["fleet"] = fleet
+    with _WORKER_LOCK:
+        if _WORKER_THREAD is not None and _WORKER_THREAD.is_alive():
+            if old is not fleet:
+                _WAKE.set()
+            return
+
+        def _worker():
+            while True:
+                _WAKE.clear()
+                try:
+                    _discovery_pass(_FLEET_REF["fleet"])
+                except Exception as exc:
+                    logger.warning("[ModelDiscovery] petlja greska: %s", exc)
+                _WAKE.wait(_REFRESH_INTERVAL)
+
+        t = threading.Thread(target=_worker, daemon=True, name="model-discovery")
+        t.start()
+        _WORKER_THREAD = t
 
 
 def prime_cache_sync(fleet) -> int:
