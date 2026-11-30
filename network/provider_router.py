@@ -98,6 +98,7 @@ import threading as _g16_threading
 _G16_LOCK = _g16_threading.Lock()
 _G16_DELTA: dict = {}
 _G16_N = [0]
+_G16_ISHODI = {"N/A", "ALL_FAILED", "CONTENT_FILTER", "QUOTA_STOP", "ERROR"}  # M05_KVOTE
 
 
 def _g16_putanja():
@@ -146,7 +147,11 @@ def _g16_zapisi(uloga, raw, label, sekunde):
 
     if _os.environ.get("BOOKLYFI_G16_STAT", "") == "0":
         return
-    prov = (str(label or "N/A").split("-")[0].split("/")[0].upper()) or "N/A"
+    _lab = str(label or "N/A").strip().upper()
+    if _lab in _G16_ISHODI:  # M05_KVOTE (R4-10): oznaka ishoda nije provider
+        prov = "ISHOD_" + _lab.replace("/", "")
+    else:
+        prov = (_lab.split("-")[0].split("/")[0]) or "ISHOD_NA"
     k = "%s|%s" % ((uloga or "?").upper(), prov)
     with _G16_LOCK:
         d = _G16_DELTA.setdefault(k, {"n": 0, "ok": 0, "fail": 0, "sek": 0.0})
@@ -276,7 +281,10 @@ def _resolve_model_generation_params(
                 # FIX 30.08.2026: isti min()-cap bug kao gore, ovdje pogadja
                 # SCORER (baza 256) za gemma family fallback (4096) — otud
                 # prazan odgovor finishReason=MAX_TOKENS na svaki SCORER poziv.
-                max_tokens = int(cfg.get("max_tokens", max_tokens))
+                if role == "VERIFIER":  # M05_KVOTE (R4-5): porodicni limit sijece JSON verifikatora
+                    max_tokens = max(max_tokens, int(cfg.get("max_tokens", max_tokens)))
+                else:
+                    max_tokens = int(cfg.get("max_tokens", max_tokens))
                 break
 
     temp = max(0.0, min(temp, 1.0))
