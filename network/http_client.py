@@ -1193,49 +1193,55 @@ async def _call_gemini_with_full_rotation(
                         _f09_audit("fallback_gemma_ok", current_model, user_prompt)
                         return gemma_content, gemma_engine or "GEMMA"
 
-                    # FALLBACK 3: Groq (qwen — labaviji od Mistrala za književno nasilje)
-                    self.log(
-                        "[GEMINI→GEMMA] Nije uspio — prelazim na Groq",
-                        "warning",
-                    )
-                    groq_res, groq_engine = await _call_single_provider(
-                        self,
-                        "GROQ",
-                        "qwen/qwen3.8-27b",
-                        sys_content,
-                        user_prompt,
-                        opt_temp,
-                        max_tokens,
-                    )
-                    if groq_res:
-                        self.log(
-                            "[GROQ] Uspjeh — vraćam rezultat",
-                            "warning",
-                        )
-                        _f09_audit("fallback_groq_ok", current_model, user_prompt)
-                        return groq_res, groq_engine or "GROQ"
+                    # M07b_LANAC (R5-16): Groq pa Mistral; model iz flote kao u routeru,
+                    # ugradjeni model samo kao zadnja rezerva. Odbijanje/pad jednog ne staje lanac.
+                    for _fb_prov, _fb_stari in (
+                        ("GROQ", "qwen/qwen3.8-27b"),
+                        ("MISTRAL", "mistral-small-latest"),
+                    ):
+                        try:
+                            if not self.fleet.has_available_key(_fb_prov):
+                                self.log(
+                                    f"[{_fb_prov}] nema slobodnog ključa — preskačem",
+                                    "warning",
+                                )
+                                continue
+                            from config.ai_config import MODEL_MAP as _fb_mm
 
-                    # FALLBACK 4: Mistral (zadnja linija odbrane)
-                    self.log(
-                        "[GEMINI→GEMMA→GROQ] Nije uspio — prelazim na Mistral",
-                        "warning",
-                    )
-                    mistral_res, mistral_engine = await _call_single_provider(
-                        self,
-                        "MISTRAL",
-                        "mistral-small-latest",
-                        sys_content,
-                        user_prompt,
-                        opt_temp,
-                        max_tokens,
-                    )
-                    if mistral_res:
-                        self.log(
-                            "[MISTRAL] Uspjeh — vraćam rezultat",
-                            "warning",
-                        )
-                        _f09_audit("fallback_mistral_ok", current_model, user_prompt)
-                        return mistral_res, mistral_engine or "MISTRAL"
+                            _fb_model = (
+                                self.fleet.get_active_model(_fb_prov, _fb_mm.get(_fb_prov))
+                                or _fb_stari
+                            )
+                            self.log(
+                                f"[GEMINI] Nije uspio — prelazim na {_fb_prov} ({_fb_model})",
+                                "warning",
+                            )
+                            _fb_res, _fb_engine = await _call_single_provider(
+                                self,
+                                _fb_prov,
+                                _fb_model,
+                                sys_content,
+                                user_prompt,
+                                opt_temp,
+                                max_tokens,
+                            )
+                        except ContentFilterError:
+                            continue
+                        except Exception as _fb_e:
+                            self.log(
+                                f"[{_fb_prov}] fallback EXC: {type(_fb_e).__name__}",
+                                "warning",
+                            )
+                            continue
+                        if _fb_res:
+                            self.log(
+                                f"[{_fb_prov}] Uspjeh — vraćam rezultat",
+                                "warning",
+                            )
+                            _f09_audit(
+                                f"fallback_{_fb_prov.lower()}_ok", current_model, user_prompt
+                            )
+                            return _fb_res, _fb_engine or _fb_prov
 
                     # Svi fallback-ovi pali
                     self.log(
