@@ -498,6 +498,15 @@ def _extract_gemini_native(data: dict) -> str | None:
             flags=_re_t.DOTALL | _re_t.IGNORECASE,
         )
         text = text.strip()
+        if (
+            finish == "MAX_TOKENS"
+            and text
+            and _os_f09.environ.get("BOOKLYFI_ODREZAN_PROLAZI", "0") != "1"
+        ):
+            # R5-3: budzet potrosen usred teksta = odrezan odgovor, nije potpun prijevod.
+            # None -> pozivatelj ga tretira kao prazan MAX_TOKENS (boost pa sljedeci provider).
+            logger.warning("[GEMINI] Odgovor odrezan (finishReason=MAX_TOKENS) — odbacujem")
+            return None
         return text or None
     except (KeyError, IndexError, TypeError):
         return None
@@ -575,6 +584,14 @@ def _extract_openai_compat(data: dict) -> str | None:
         if choices:
             content = choices[0].get("message", {}).get("content", "")
             if isinstance(content, str):
+                if (
+                    choices[0].get("finish_reason") == "length"
+                    and content.strip()
+                    and _os_f09.environ.get("BOOKLYFI_ODREZAN_PROLAZI", "0") != "1"
+                ):
+                    # R5-3: odrezan odgovor; _diagnose_... vraca "finish_reason=length" pa ide boost
+                    logger.warning("[openai-compat] Odgovor odrezan (finish_reason=length) — odbacujem")
+                    return None
                 return content.strip() or None
     except (KeyError, TypeError):
         logger.exception("[C1_http] http_client.py:442 Exception")
@@ -992,6 +1009,14 @@ async def _call_gemini_with_full_rotation(
                 break
             tried.add(current_model)
 
+            # R5-9: rok se provjerava i izmedju modela, ne samo izmedju kljuceva
+            if _time_gt.time() - _gemini_start_ts > _GEMINI_MAX_TOTAL_S:
+                self.log(
+                    f"[GEMINI] Global timeout {_GEMINI_MAX_TOTAL_S:.0f}s — "
+                    f"prelazim na sljedeci provider",
+                    "warning",
+                )
+                return None, "GEMINI_TIMEOUT"
             # L33: model u dnevnom limitu -> prvi slobodan model; ako ih nema, sljedeći ključ
             if not _model_slobodan("GEMINI", key, current_model):
                 _slob = next(
@@ -1019,11 +1044,21 @@ async def _call_gemini_with_full_rotation(
                 sys_content, user_prompt, opt_temp, max_tokens
             )
 
+            _F12_STATUS.pop((key, url), None)  # R5-8
             data = await _async_http_post(
                 self, url, headers, payload, "GEMINI", "GEMINI", key, _proxy=None
             )
             if data is None:
                 _failed_keys += 1
+                _st_g = _F12_STATUS.get((key, url)) or ""
+                if _st_g.startswith("timeout") or _st_g == "mreza":
+                    # R5-8: timeout / pad veze nije problem modela — sljedeci kljuc, model ostaje
+                    self.log(
+                        f"[GEMINI] {current_model} ključ ...{key[-4:]}: {_st_g} — "
+                        f"sljedeći ključ (model se ne mijenja)",
+                        "warning",
+                    )
+                    break
                 # 2026-10-22: 503 UNAVAILABLE dolazi kao None.
                 # Ako 2x zaredom na istom modelu, prebaci na sljedeci model.
                 _ck = "_consec_503_" + key[-4:]
@@ -1339,6 +1374,14 @@ async def _call_gemma_with_rotation(
                 break
             tried.add(current_model)
 
+            # R5-9: budzet se provjerava i izmedju modela
+            if _time_f09.time() - _gemma_start_ts > _GEMMA_MAX_TOTAL_S:
+                self.log(
+                    f"[GEMMA] Globalni budžet {_GEMMA_MAX_TOTAL_S:.0f}s potrošen — odustajem",
+                    "warning",
+                )
+                _f09_audit("gemma_budzet_istekao", "", user_prompt)
+                return None, None
             # L33: model u dnevnom limitu -> prvi slobodan model; ako ih nema, sljedeći ključ
             if not _model_slobodan("GEMMA", key, current_model):
                 _slob = next(
