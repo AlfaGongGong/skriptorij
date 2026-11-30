@@ -41,16 +41,20 @@ def _dozvoljen() -> bool:
 
 def sazetak(res: dict) -> dict:
     status = res.get("status", "")
+    odb = res.get("odbaceno") or 0
     if status == "ok":
-        return {"verifier": "ok"}
+        return {"verifier": "ok", "odbaceno": odb} if odb else {"verifier": "ok"}
     if status == "greske":
         g = res.get("greske") or []
-        return {"verifier": "flags", "n": len(g), "score": res.get("score"), "greske": g}
+        out = {"verifier": "flags", "n": len(g), "score": res.get("score"), "greske": g}
+        if odb:
+            out["odbaceno"] = odb
+        return out
     return {"verifier": "skip", "status": status, "error": res.get("error", "")}
 
 
-async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
-                         file_name, tip_bloka, glosar=None):
+async def _verifikuj_osnovni(self, finalno, original_chunk, stem_key, chunk_idx,
+                             file_name, tip_bloka, glosar=None):
     if not ukljucen():
         return None
     if not isinstance(original_chunk, str) or not original_chunk.strip():
@@ -80,17 +84,10 @@ async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
             _raw = _raw if isinstance(_raw, str) else ""
             out["raw_len"] = len(_raw)
             out["raw_tail"] = _raw[-160:]
-        p = self.checkpoint_dir / "quality_verifier.json"
-        with _LOCK:
-            ex = {}
-            if p.exists():
-                try:
-                    ex = json.loads(p.read_text("utf-8"))
-                except Exception:
-                    logger.exception("[P2.1] quality_verifier.json nečitljiv, počinjem iznova")
-                    ex = {}
-            ex[stem_key] = dict(out, oznaka=oznaka_bloka(res))
-            self._atomic_write(p, json.dumps(ex, ensure_ascii=False, indent=2))
+        _upisi_zapis(self, stem_key, dict(out, oznaka=oznaka_bloka(res)))
+        if res.get("odbaceno"):
+            self.log(f"[{file_name}] Blok {chunk_idx}: verifikator: {res['odbaceno']} prijava "
+                     f"odbačeno (fragment nije u tekstu)", "tech")
         if out["verifier"] == "flags":
             self.log(
                 f"[{file_name}] Blok {chunk_idx}: 🔎 verifikator: {out['n']} sumnji "
@@ -104,7 +101,6 @@ async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
 
 
 # P2.1 popravak: ponovni prijevod flagiranog bloka (BOOKLYFI_VERIFIER_FIX=1)
-_verifikuj_blok_orig = verifikuj_blok
 
 
 def _fix_ukljucen() -> bool:
@@ -126,22 +122,40 @@ def _greske_u_tekst(greske) -> str:
     return "\n".join(red)
 
 
-def _upisi_zapis(self, stem_key, zapis):
+def _ucitaj_zapise(p) -> dict:
+    """quality_verifier.json -> dict. Nečitljiv fajl se NE gubi (R9-14): ide u .corrupt_<vrijeme>."""
+    if not p.exists():
+        return {}
+    try:
+        d = json.loads(p.read_text("utf-8"))
+        if isinstance(d, dict):
+            return d
+        raise ValueError("korijen nije objekt")
+    except Exception:
+        logger.exception("[R9-14] quality_verifier.json nečitljiv, sprema se sa strane")
+        try:
+            import time as _t
+            p.replace(p.with_name(p.name + ".corrupt_" + _t.strftime("%Y%m%d_%H%M%S")))
+        except Exception:
+            logger.exception("[R9-14] pokvareni fajl nije premješten")
+        return {}
+
+
+def _upisi_zapis(self, stem_key, zapis=None, **dopuna):
+    """Jedino mjesto za read-modify-write quality_verifier.json (R9-18).
+    zapis=None: dopuna se spaja u postojeći zapis; inače zapis zamjenjuje stari (+ dopuna)."""
     p = self.checkpoint_dir / "quality_verifier.json"
     with _LOCK:
-        ex = {}
-        if p.exists():
-            try:
-                ex = json.loads(p.read_text("utf-8"))
-            except Exception:
-                ex = {}
-        ex[stem_key] = zapis
+        ex = _ucitaj_zapise(p)
+        baza = dict(zapis) if zapis is not None else dict(ex.get(stem_key, {}))
+        baza.update(dopuna)
+        ex[stem_key] = baza
         self._atomic_write(p, json.dumps(ex, ensure_ascii=False, indent=2))
 
 
-async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
-                         file_name, tip_bloka, glosar=None):
-    out = await _verifikuj_blok_orig(self, finalno, original_chunk, stem_key,
+async def _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key, chunk_idx,
+                                 file_name, tip_bloka, glosar=None):
+    out = await _verifikuj_osnovni(self, finalno, original_chunk, stem_key,
                                      chunk_idx, file_name, tip_bloka, glosar)
     if not _fix_ukljucen() or not out or out.get("verifier") != "flags":
         return out
@@ -212,12 +226,11 @@ async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
 
 
 # L49b: tockasti popravak (BOOKLYFI_VERIFIER_TOCKA=1, ili automatski uz BOOKLYFI_VERIFIER_FIX=1)
-_verifikuj_blok_cijeli = verifikuj_blok
 
 
 async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
                          file_name, tip_bloka, glosar=None):
-    out = await _verifikuj_blok_cijeli(self, finalno, original_chunk, stem_key,
+    out = await _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key,
                                        chunk_idx, file_name, tip_bloka, glosar)
     try:
         from processing import verifier_tocka as _vt

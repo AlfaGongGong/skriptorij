@@ -61,6 +61,8 @@ MAX_FRAGMENT = 300
 MAX_OBJASNJENJE = 400
 MAX_GLOSAR = 30
 DEFAULT_TIMEOUT = 60.0
+# R9-1: ocjena kad su SVE prijave odbacene (nije savrsenih 10; prijave ostaju u logu)
+_SCORE_ODBACENO = 9.0
 
 _NEUSPJEH_PROVIDERI = {"CONTENT_FILTER", "FAILED", "ERROR", "NONE"}
 
@@ -110,7 +112,8 @@ if "Fragmenti moraju" in SYS_PROMPT:
 
 _PREDOMISLJANJE = ("prijevod je tocan", "prijevod je točan", "ovo je tocno", "ovo je točno",
                    "to je u redu", "cekaj", "čekaj", "provjeravam", "provjerajem", "provjerimi",
-                   "nije greska", "nije greška", "tocan prijevod", "točan prijevod")
+                   "nije greska", "nije greška", "tocan prijevod", "točan prijevod",
+                   "nema greške", "nema greske", "nema pogreške", "nema pogreske")
 
 
 def _filtriraj_predomisljanje(greske: list) -> list:
@@ -180,7 +183,7 @@ _OMOTAC_RE = re.compile(r"</?(?:out|output|result|translation|json)\s*>", re.I)
 _FENCE_RE = re.compile(r"```(?:json|JSON)?")
 
 
-def izvuci_json(raw) -> dict | None:
+def _izvuci_json_osnovni(raw) -> dict | None:
     """Prvi ispravan JSON objekt iz odgovora modela (ogradjen ili okruzen tekstom)."""
     if not isinstance(raw, str) or not raw.strip():
         return None
@@ -229,8 +232,13 @@ def normaliziraj_greske(sirove, en_plain: str, hr_plain: str) -> tuple:
     """-> (greske, odbaceno). Provjera integriteta fragmenata (P11)."""
     if not isinstance(sirove, list):
         return [], 0
+    odbaceno = 0
+    if all(isinstance(g, dict) for g in sirove):
+        filt = _filtriraj_predomisljanje(sirove)  # prijave koje model sam opovrgava + duplikati
+        odbaceno = len(sirove) - len(filt)
+        sirove = filt
     en_n, hr_n = _norm(en_plain), _norm(hr_plain)
-    out, vidjeno, odbaceno = [], set(), 0
+    out, vidjeno = [], set()
     for g in sirove:
         if not isinstance(g, dict):
             odbaceno += 1
@@ -312,6 +320,12 @@ def obradi_odgovor(res, en_plain: str, hr_plain: str) -> dict:
     if greske:
         return _rezultat("greske", ok=False, greske=greske,
                          score=izracunaj_score(greske), model=prov, odbaceno=odbaceno)
+    if odbaceno:  # R9-1/R9-12: status ostaje "ok" (ugovor), ali ocjena nije 10 i prijave ostaju u logu
+        for g in sirove:
+            if isinstance(g, dict):
+                logger.warning("[verifier] odbacena prijava tip=%s en=%r hr=%r", g.get("tip"),
+                               _skrati(g.get("en_fragment"), 80), _skrati(g.get("hr_fragment"), 80))
+        return _rezultat("ok", ok=True, score=_SCORE_ODBACENO, model=prov, odbaceno=odbaceno)
     return _rezultat("ok", ok=True, score=10.0, model=prov, odbaceno=odbaceno)
 
 
@@ -430,21 +444,7 @@ def oznaka_bloka(rez) -> str:
     return "sumnjiv"
 
 
-# P2.1: omotac - prvo odbaci prijave koje model sam opovrgava u objasnjenju
-_normaliziraj_greske_orig = normaliziraj_greske
-
-
-def normaliziraj_greske(sirove, en_plain: str, hr_plain: str) -> tuple:
-    if isinstance(sirove, list) and all(isinstance(g, dict) for g in sirove):
-        filt = _filtriraj_predomisljanje(sirove)
-        out, odb = _normaliziraj_greske_orig(filt, en_plain, hr_plain)
-        return out, odb + (len(sirove) - len(filt))
-    return _normaliziraj_greske_orig(sirove, en_plain, hr_plain)
-
-
 # ── P2.1 JSON popravak: visak zagrade, odsjecen odgovor, "Nema greske" prijave ──
-_PREDOMISLJANJE = _PREDOMISLJANJE + ("nema greške", "nema greske", "nema pogreške", "nema pogreske")
-_izvuci_json_orig = izvuci_json
 
 
 def _ima_oblik(o):
@@ -495,7 +495,7 @@ def _spasi_odsjeceni(t):
 
 
 def izvuci_json(raw) -> dict | None:
-    obj = _izvuci_json_orig(raw)
+    obj = _izvuci_json_osnovni(raw)
     if _ima_oblik(obj):
         return obj
     if not isinstance(raw, str) or not raw.strip():
@@ -503,7 +503,7 @@ def izvuci_json(raw) -> dict | None:
     t = _FENCE_RE.sub("", _OMOTAC_RE.sub("", raw)).strip()
     fixed = re.sub(r"\]\s*\]\s*\}", "]}", t)
     if fixed != t:
-        obj = _izvuci_json_orig(fixed)
+        obj = _izvuci_json_osnovni(fixed)
         if _ima_oblik(obj):
             return obj
     return _spasi_odsjeceni(t)
