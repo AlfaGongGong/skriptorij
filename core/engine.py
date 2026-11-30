@@ -383,9 +383,8 @@ class SkriptorijAllInOne:
         Vraća SVE potvrđene termine, uključujući one gdje je hr == en
         (za njih piše: "ostavi kako jest").
 
-        Za Abercrombie knjige: merge sa twp_names.json (119 ručno kuriranih
-        imena posle naše lekture). twp_names.json POBEĐUJE za likove —
-        kanon ostaje samo za termine koji nisu u njemu (npr. nove reči).
+        Ako postoji data/kanon/rucna_imena/<knjiga_id>.json (flat {en: hr}),
+        njegova imena POBJEDJUJU za likove; kanon ostaje za ostale termine.
         """
         try:
             import json as _json
@@ -406,7 +405,7 @@ class SkriptorijAllInOne:
                 if kanon_path is not None:
                     break
 
-            # Skupi termine: auto-generisani kanon + twp_names.json (Abercrombie)
+            # Skupi termine: auto-generisani kanon + rucna_imena (po knjizi)
             termini = {}
             if kanon_path:
                 try:
@@ -415,40 +414,19 @@ class SkriptorijAllInOne:
                 except Exception:
                     termini = {}
 
-            # twp_names.json — flat {en: hr}, kurirana posle naše lekture
-            # Za Abercrombie knjige: detekcija po autoru iz OPF-a
-            autor = ""
+            # Rucno kurirana imena (flat {en: hr}) po knjizi, za SVAKU knjigu:
+            # data/kanon/rucna_imena/<id>.json; pobjedjuju auto-kanon za likove.
             try:
-                import zipfile as _zf
-                import re as _re_a
-                with _zf.ZipFile(self.book_path) as _z:
-                    for _n in _z.namelist():
-                        if _n.endswith(".opf"):
-                            _opf = _z.read(_n).decode("utf-8", "replace")
-                            _m = _re_a.search(r"<dc:creator[^>]*>([^<]+)</dc:creator>", _opf)
-                            if _m:
-                                autor = _m.group(1).strip()
-                            break
+                _rucna_dir = _P(_kanon_dir_cfg()).parent / "rucna_imena"
+                for _kid in _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None)):
+                    _rp = _rucna_dir / (_kid + ".json")
+                    if _rp.exists():
+                        flat = _json.loads(_rp.read_text(encoding="utf-8"))
+                        for en, hr in flat.items():
+                            termini[en] = {"hr": hr, "kategorija": "lik", "potvrdjeno": True}
+                        break
             except Exception:
                 pass
-
-            _je_abercrombie = (
-                "abercrombie" in autor.lower()
-                or "abercrombie" in knjiga_id.lower()
-            )
-            if _je_abercrombie:
-                _twp = _P("/storage/emulated/0/Download/booklyfi_audit/twp_names.json")
-                if _twp.exists():
-                    try:
-                        flat = _json.loads(_twp.read_text(encoding="utf-8"))
-                        for en, hr in flat.items():
-                            termini[en] = {
-                                "hr": hr,
-                                "kategorija": "lik",
-                                "potvrdjeno": True,
-                            }
-                    except Exception:
-                        pass
 
             if not termini:
                 return ""
