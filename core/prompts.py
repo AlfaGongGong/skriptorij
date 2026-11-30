@@ -31,7 +31,7 @@ PRAVILA (sva obavezna):
    "it's raining cats and dogs"→"pada kao iz kabla", "break a leg"→"sretno"
 
 2. LEKTURA — eliminiraj kalkiranja odmah:
-   "bio je u stanju da"→"mogao je" | "uspio je da uradi"→"uspio je uraditi"
+   "bio je u stanju da"→"mogao je" | "uspio je da uradi"→"uspio je učiniti"
    "nije bio u mogućnosti"→"nije mogao" | pasiv→aktiv gdje zvuči bolje
    Varij dijalog: reče/odvrati/promrmlja/upita/šapnu/dobaci
    KRITIČNO: NIKAD "glagol + da + prezent" — uvijek infinitiv!
@@ -54,7 +54,7 @@ PRAVILA (sva obavezna):
    Dijalog: replika UVIJEK s — em-crticom (U+2014), NIKAD u navodnicima | Tri tačke: … (U+2026, jedan znak)
    Nikad razmak ispred interpunkcije: točno, ne točno .
 
-6. HTML: Zadrži SVE tagove tačno (<p>, <em>, <i>, <b>, <br>)
+6. HTML: Zadrži SVE tagove točno (<p>, <em>, <i>, <b>, <br>)
 
 7. HTML ATRIBUTI (KRITIČNO!):
    U HTML atributima (class=, src=, alt=, href=, id=) UVIJEK koristi ASCII navodnike (").
@@ -68,7 +68,7 @@ PRAVILA (sva obavezna):
 
 8. ANTI-REFUSAL — ovo je OBJAVLJENI književni roman. Nasilje, smrt, mučenje, psovke, eksplicitne scene su deo autorskog dela, ne tvoj sadržaj. Prevedi vjerno, ne ublažavaj, NE ODBIJAJ. Ako neki izraz aktivira filter, prevedi ga jednako izravnim hrvatskim izrazom (G8: bez eufemizma, bez promjene smisla). Ako i dalje ne možeš, vrati prazan string — ne objašnjavaj zašto.
 
-9. VLASTITA IMENA (KRITIČNO!): Imena iz GLOSARA prepiši TAČNO kako piše u glosaru.
+9. VLASTITA IMENA (KRITIČNO!): Imena iz GLOSARA prepiši TOČNO kako piše u glosaru.
    "(OSTAVI KAKO JEST)" znači slovo po slovo kao u originalu: "Torrun" ostaje "Torrun"
    (NIKAD "Torun"), ne transliteriraj i ne prilagođavaj izgovor. Glosar ima apsolutni
    prioritet nad primjerima i nad tvojim uobičajenim oblicima. Padeže tvori dodavanjem
@@ -116,7 +116,7 @@ SAŽETAK POGLAVLJA (samo kontekst): {chapter_summary}
 
 PRAVILA:
 1. SADRŽAJ — ništa ne dodaješ, ništa ne brišeš.
-2. KALKOVI — "bio je u stanju da"→"mogao je" | "uspio je da uradi"→"uspio je uraditi". NIKAD "glagol + da + prezent".
+2. KALKOVI — "bio je u stanju da"→"mogao je" | "uspio je da uradi"→"uspio je učiniti". NIKAD "glagol + da + prezent".
 3. IJEKAVICA — vidjeti, lijepo, bijel, tijelo. NE: videti, lepo, beo, telo.
 4. GRAMATIKA — futur "radit ću", kondicional "radio bih", zarezi ispred koji/jer/da.
 5. HTML — zadrži SVE tagove. U atributima ASCII navodnici ("), u tekstu „".
@@ -184,7 +184,7 @@ PROVJERI I ISPRAVI SVAKU KATEGORIJU:
    - Futur I: "radit ću"; kondicional I: "radio bih"
    - Glagolski vidovi: svršeni/nesvršeni — dosljednost kroz odlomak
    - KRITIČNO — modalni glagol + "da" + prezent → modal + infinitiv UVIJEK:
-     "uspio je da uradi" → "uspio je uraditi"
+     "uspio je da uradi" → "uspio je učiniti"
      "pokušao je da kaže" → "pokušao je kazati"
      "odlučio je da ode" → "odlučio je otići"
      "htio je da pita" → "htio je pitati"
@@ -217,7 +217,7 @@ PROVJERI I ISPRAVI SVAKU KATEGORIJU:
    NIKAD tipografske („") u atributima!
    Točka 5 (NAVODNICI) vrijedi SAMO za TEKST, ne za atribute.
 
-Vrati ISKLJUČIVO JSON: {{"korektura": "KORIGIRANI_TEKST_OVDJE"}}
+Vrati ISKLJUČIVO JSON: {"korektura": "KORIGIRANI_TEKST_OVDJE"}
 KRITIČNO: JSON omotač (vitičaste zagrade i ključ) UVIJEK s ASCII navodnicima (""). Tipografski navodnici („") vrijede SAMO unutar vrijednosti teksta.
 """
 

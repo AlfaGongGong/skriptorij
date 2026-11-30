@@ -275,7 +275,8 @@ class SkriptorijAllInOne:
         from core.text_utils import _HR_DIACRITICALS, _detektuj_en_ostatke
 
         cist = re.sub(r"<[^>]+>", "", text)
-        if any(c in _HR_DIACRITICALS for c in cist):
+        _hr_n = sum(1 for c in cist if c in _HR_DIACRITICALS)
+        if _hr_n >= 3 and _hr_n / max(1, len(cist)) > 0.005:
             return "LEKTURA"
         return "PREVOD" if _detektuj_en_ostatke(text) > 0.08 else "LEKTURA"
 

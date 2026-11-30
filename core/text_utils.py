@@ -439,8 +439,8 @@ def detektuj_tip_bloka(html_chunk: str) -> str:
     dialog_markers = len(re.findall(r'(?:^|\n)\s*[—"„]', cist))
     recjenice = [r.strip() for r in re.split(r"[.!?]+", cist) if r.strip()]
     if recjenice:
-        dash_count = len(re.findall(r"[—–-]{1,2}", cist))
-        quote_count = len(re.findall(r'[„""\']+ ', cist))
+        dash_count = len(re.findall(r"[—–]|(?:^|(?<=\s))-{1,2}(?=\s)", cist))
+        quote_count = len(re.findall(r'[„“”"]+\s', cist))
         if (
             dialog_markers / max(1, len(recjenice)) > 0.25
             or (dash_count + quote_count) > len(recjenice) * 0.4
@@ -458,7 +458,13 @@ def detektuj_tip_bloka(html_chunk: str) -> str:
     )
     if br_count >= 3 or (em_block and prosjecna_duljina < 60):
         return "poetski"
-    if prosjecna_duljina < 40 and len(recjenice) >= 3:
+    _n_p = len(re.findall(r"<p\b", html_chunk, re.IGNORECASE))
+    if (
+        prosjecna_duljina < 40
+        and len(recjenice) >= 3
+        and _n_p >= 3
+        and len(recjenice) <= _n_p * 1.5
+    ):
         return "poetski"
 
     glagoli_govora = len(
