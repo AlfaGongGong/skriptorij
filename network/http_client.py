@@ -196,6 +196,17 @@ def _f12_klasa_429(body) -> str:
     return "429"
 
 
+_F14_MODEL_503: dict = {}  # model -> do kada (monotonic) se smatra preopterećenim
+
+
+def _f14_oznaci_503(model: str, sekunde: float = 90.0) -> None:
+    _F14_MODEL_503[model] = _time_f09.monotonic() + sekunde
+
+
+def _f14_preopterecen(model: str) -> bool:
+    return _F14_MODEL_503.get(model, 0.0) > _time_f09.monotonic()
+
+
 def f09_statistika() -> dict:
     with _F09_AUDIT_LOCK:
         return dict(_F09_STATS)
@@ -1040,6 +1051,21 @@ async def _call_gemini_with_full_rotation(
                     "warning",
                 )
                 return None, "GEMINI_TIMEOUT"
+            if _f14_preopterecen(current_model):
+                _f14_alt = next(
+                    (
+                        m["model"]
+                        for m in pool
+                        if m["model"] not in tried
+                        and not _f14_preopterecen(m["model"])
+                        and _model_slobodan("GEMINI", key, m["model"])
+                    ),
+                    None,
+                )
+                if _f14_alt:
+                    self.log(f"[GEMINI] {current_model} nedavno 503 — idem na {_f14_alt}", "warning")
+                    current_model = _f14_alt
+                    tried.add(current_model)
             # L33: model u dnevnom limitu -> prvi slobodan model; ako ih nema, sljedeći ključ
             if not _model_slobodan("GEMINI", key, current_model):
                 _slob = next(
@@ -1074,6 +1100,25 @@ async def _call_gemini_with_full_rotation(
             if data is None:
                 _failed_keys += 1
                 _st_g = _F12_STATUS.get((key, url)) or ""
+                if _st_g == "503-demand":
+                    _f14_oznaci_503(current_model)
+                    _f14_sl = next(
+                        (
+                            m["model"]
+                            for m in pool
+                            if m["model"] not in tried
+                            and not _f14_preopterecen(m["model"])
+                            and _model_slobodan("GEMINI", key, m["model"])
+                        ),
+                        None,
+                    )
+                    if _f14_sl:
+                        self.log(
+                            f"[GEMINI] {current_model} → {_f14_sl} (Google 503, ključ ...{key[-4:]} ostaje)",
+                            "warning",
+                        )
+                        current_model = _f14_sl
+                        continue
                 if _st_g.startswith("timeout") or _st_g == "mreza":
                     # R5-8: timeout / pad veze nije problem modela — sljedeci kljuc, model ostaje
                     self.log(
