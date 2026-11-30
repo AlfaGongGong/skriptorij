@@ -323,6 +323,10 @@ def _chk_write(
         else:
             sadrzaj = "<!-- chunk_sha:" + sha + " -->\n" + sadrzaj
     self._atomic_write(p, sadrzaj)
+    # M03_KAPIJE (R2-5): blok je prihvacen i upisan -> brojac odbijanja kapije se brise
+    _kb = getattr(self, "_kapija_br", None)
+    if _kb:
+        _kb.pop((file_name, chunk_idx), None)
 
 
 def _strip_ai_json(text: str) -> str:
@@ -1791,7 +1795,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         # P2.15 LEKTURA guardovi: EN rečenice, strani tekst (classla), izostavljeni dijelovi
         try:
             _en_rec_l = _en_recenice(finalno)
-            if _en_rec_l >= 2:
+            if _en_rec_l >= 2 and _kapija_odbij(self, file_name, chunk_idx):  # M03_KAPIJE
                 self.log(
                     f"[{file_name}] Blok {chunk_idx}: 🇬🇧 {_en_rec_l} EN rečenica u lekturi — odbijam upis, pokušavam ponovo.",
                     "warning",
@@ -2245,7 +2249,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
 
     # P2.14: rečenična EN provjera prije upisa .chk
     _en_rec = _en_recenice(finalno)
-    if _en_rec >= 2:
+    if _en_rec >= 2 and _kapija_odbij(self, file_name, chunk_idx):  # M03_KAPIJE
         self.log(
             f"[{file_name}] Blok {chunk_idx}: 🇬🇧 {_en_rec} EN rečenica u prijevodu — odbijam upis, pokušavam ponovo.",
             "warning",

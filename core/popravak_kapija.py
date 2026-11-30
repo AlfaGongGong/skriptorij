@@ -11,6 +11,7 @@ Greska u samoj kapiji = odbij (ostaje stari .chk).
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 
@@ -54,6 +55,24 @@ def prihvatljiv(en_html, hr_novo, hr_staro=None, rel_glosar=None):
             en_s = _detektuj_en_ostatke(staro) if staro is not None else None
             if en_s is None or en_n > en_s:
                 razlozi.append("engleski ostaci %.2f" % en_n)
+
+        # M03_KAPIJE (R10a-3): isti kriterij EN recenica i glosara kao glavni put
+        from core.text_utils import _en_recenice as _en_rec_k
+
+        er_n = _en_rec_k(novo)
+        if er_n >= 2:
+            er_s = _en_rec_k(staro) if staro is not None else None
+            if er_s is None or er_n > er_s:
+                razlozi.append(f"EN recenice {er_n}")
+        with contextlib.suppress(Exception):
+            from core.oov_kapija import glosar_neprevedeno as _gl_k
+
+            if rel_glosar:
+                gl_n = _gl_k(rel_glosar, novo)
+                if gl_n:
+                    gl_s = _gl_k(rel_glosar, staro) if staro is not None else None
+                    if gl_s is None or len(gl_n) > len(gl_s):
+                        razlozi.append("glosar neprevedeno: " + ", ".join(gl_n[:3]))
 
         if os.environ.get("BOOKLYFI_G3", "1") != "0":
             from core.quality import _je_nonprose_blok
