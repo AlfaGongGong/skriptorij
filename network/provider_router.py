@@ -552,6 +552,9 @@ async def _call_ai_engine_impl(
                         opt_temp,
                         max_tokens=opt_max_tokens,
                     )
+                except ContentFilterError as cfe2:  # M04_ROUTER (R4-9)
+                    self.log(f"⛔ [{uloga}] {cfe2} — preskačem chunk {chunk_idx}", "warning")
+                    return None, "CONTENT_FILTER"
                 except Exception:
                     raw, label = None, None
 
@@ -573,12 +576,19 @@ async def _call_ai_engine_impl(
                         secs = float(m.group(1)) if m else 60.0
                         if secs < min_wait:
                             min_wait = secs
-            wait_s = min(min_wait + 1.0, 45.0)
+            if _kvote_iscrpljene(self, _ordered_sve):  # M04_ROUTER (R4-1)
+                self.log(
+                    f"⛔ [{uloga}] Dnevna kvota iscrpljena na svim ključevima — ne čekam, blok {chunk_idx} se ne markira",
+                    "warning",
+                )
+                return None, "QUOTA_STOP"
+            wait_s = 3.0 if _ima_slobodan_kljuc(self, ordered) else min(min_wait + 1.0, 45.0)  # M04_ROUTER (R4-3)
             self.log(
                 f"⏳ [{uloga}] Pokušaj {attempt + 1}/{MAX_ATTEMPTS} bez odgovora — čekam {wait_s:.1f}s (blok {chunk_idx})",
                 "warning",
             )
-            await asyncio.sleep(wait_s)
+            if await _cekaj_stop(self, wait_s):  # M04_ROUTER (R4-2)
+                return None, "N/A"
             continue
         break
 
@@ -596,7 +606,14 @@ async def _call_ai_engine_impl(
         f"pauza 30s, pa drugi krug",
         "warning",
     )
-    await asyncio.sleep(30.0)
+    if _kvote_iscrpljene(self, _ordered_sve):  # M04_ROUTER (R4-1)
+        self.log(
+            f"⛔ [{uloga}] Dnevna kvota iscrpljena — preskačem pauze i krugove, blok {chunk_idx}",
+            "warning",
+        )
+        return None, "QUOTA_STOP"
+    if await _cekaj_stop(self, 30.0):  # M04_ROUTER (R4-2)
+        return None, "N/A"
 
     for attempt2 in range(MAX_ATTEMPTS):
         any_activity2 = False
@@ -692,6 +709,9 @@ async def _call_ai_engine_impl(
                         opt_temp,
                         max_tokens=opt_max_tokens,
                     )
+                except ContentFilterError as cfe2:  # M04_ROUTER (R4-9)
+                    self.log(f"⛔ [{uloga}] {cfe2} — preskačem chunk {chunk_idx}", "warning")
+                    return None, "CONTENT_FILTER"
                 except Exception:
                     raw, label = None, None
 
@@ -701,7 +721,8 @@ async def _call_ai_engine_impl(
                 return raw, label
 
         if attempt2 < MAX_ATTEMPTS - 1 and any_activity2:
-            await asyncio.sleep(5.0)
+            if await _cekaj_stop(self, 5.0):  # M04_ROUTER (R4-2)
+                return None, "N/A"
             continue
         break
 
@@ -710,7 +731,14 @@ async def _call_ai_engine_impl(
         f"⏳ [{uloga}] Drugi krug pao — pauza 60s, pa posljednji pokušaj (samo GEMINI)",
         "warning",
     )
-    await asyncio.sleep(60.0)
+    if _kvote_iscrpljene(self, _ordered_sve):  # M04_ROUTER (R4-1)
+        self.log(
+            f"⛔ [{uloga}] Dnevna kvota iscrpljena — preskačem treći krug, blok {chunk_idx}",
+            "warning",
+        )
+        return None, "QUOTA_STOP"
+    if await _cekaj_stop(self, 60.0):  # M04_ROUTER (R4-2)
+        return None, "N/A"
 
     try:
         from config.model_roles import pick_model_for_role
@@ -719,6 +747,8 @@ async def _call_ai_engine_impl(
             get_cached_model_list,
         )
 
+        if not self.fleet.has_available_key("GEMINI"):  # M04_ROUTER (R4-8)
+            raise RuntimeError("nema slobodnog GEMINI kljuca")
         cached = get_cached_model_list("GEMINI")
         model = None
         if cached:
@@ -790,6 +820,63 @@ async def _call_ai_engine_impl(
         "error",
     )
     return None, "ALL_FAILED"
+
+
+def _sekunde_iz_razloga(reason):  # M04_ROUTER
+    import re as _re
+
+    m = _re.search(r"([\d.]+)s", reason or "")
+    return float(m.group(1)) if m else None
+
+
+def _ima_slobodan_kljuc(self, providers):  # M04_ROUTER (R4-3)
+    """True ako bilo koji kljuc bilo kojeg providera trenutno nije u cooldownu."""
+    from network.quota_tracker import quota_tracker
+
+    try:
+        for p in providers:
+            for ks in self.fleet.fleet.get(p, []):
+                if quota_tracker.is_key_available(p, ks.key)[0]:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def _kvote_iscrpljene(self, providers):  # M04_ROUTER (R4-1)
+    """True samo ako NIJEDAN kljuc nijednog providera nije slobodan i svi cooldowni traju > 15 min."""
+    from network.quota_tracker import quota_tracker
+
+    try:
+        vidjeno = 0
+        for p in providers:
+            if self.fleet.has_available_key(p):
+                return False
+            for ks in self.fleet.fleet.get(p, []):
+                ok, reason = quota_tracker.is_key_available(p, ks.key)
+                if ok:
+                    return False
+                secs = _sekunde_iz_razloga(reason)
+                if secs is None or secs <= 900.0:
+                    return False
+                vidjeno += 1
+        return vidjeno > 0
+    except Exception:
+        return False
+
+
+async def _cekaj_stop(self, sekunde):  # M04_ROUTER (R4-2)
+    """Spava u komadima od 1 s; vraca True cim je stop postavljen."""
+    import time as _t
+
+    kraj = _t.monotonic() + sekunde
+    while True:
+        if self.shared_controls.get("stop"):
+            return True
+        ostalo = kraj - _t.monotonic()
+        if ostalo <= 0:
+            return False
+        await asyncio.sleep(min(1.0, ostalo))
 
 
 async def _call_ai_engine(
