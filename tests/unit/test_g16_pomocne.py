@@ -108,4 +108,4 @@ def test_statistika_se_biljezi(monkeypatch, tmp_path):
     pr._g16_flush()
     d = json.loads((tmp_path / "stat.json").read_text("utf-8"))
     assert d["SCORER|GROQ"]["ok"] >= 1
-    assert d["SCORER|ALL_FAILED"]["fail"] >= 1
+    assert d["SCORER|ISHOD_ALL_FAILED"]["fail"] >= 1  # M05: oznaka ishoda nije provider

@@ -3,6 +3,7 @@ import json
 import time
 
 from network import quota_tracker as qtm
+from network.quota_tracker import _kh
 from network.quota_tracker import (
     QuotaTracker,
     dan_kvote,
@@ -70,7 +71,8 @@ def test_trajno_pamcenje_i_restore(tmp_path, monkeypatch):
         t.record_model_request("GEMINI", KEY, M2)
     t._persist_cooldowns()
     d = json.loads((tmp_path / "qc.json").read_text())
-    assert M1 in d["GEMINI"][KEY]["model_cooldowns"]
+    assert KEY not in json.dumps(d)  # M05: ključ se ne upisuje u čistom tekstu
+    assert M1 in d["GEMINI"][_kh(KEY)]["model_cooldowns"]
     t2 = _tracker(tmp_path, monkeypatch)
     t2._restore_cooldowns()
     assert t2.is_model_available("GEMINI", KEY, M1)[0] is False

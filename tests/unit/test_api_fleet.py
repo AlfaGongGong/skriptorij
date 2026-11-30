@@ -199,7 +199,8 @@ def test_load_config_ignorira_ugasene_providere(tmp_path):
 
     fm = FleetManager(config_path=str(cfg), state_path=str(state))
 
-    assert set(fm.fleet) == {"GEMINI", "GROQ"}
-    assert fm.get_best_key("GEMMA") is None
+    # F09: GEMMA je vraćena među aktivne (zadano GEMINI,GROQ,GEMMA); NVIDIA je ugašena
+    assert set(fm.fleet) == {"GEMINI", "GROQ", "GEMMA"}
+    assert fm.get_best_key("GEMMA") == "gma_key_1234567890"
     assert fm.get_best_key("NVIDIA") is None
     assert fm.get_best_key("GEMINI") == "gem_key_1234567890"
