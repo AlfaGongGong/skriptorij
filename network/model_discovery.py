@@ -616,7 +616,19 @@ def invalidate_cached_model(provider: str, model_id: str) -> None:
                 _model_cache.pop(prov, None)
 
 
+_REDISCOVER_LAST: dict = {}
+_REDISCOVER_LOCK = threading.Lock()
+_REDISCOVER_MIN_GAP = 60.0
+
+
 def trigger_rediscover_background(provider: str, key: str) -> None:
+    prov_u = provider.upper()
+    now_t = time.time()
+    with _REDISCOVER_LOCK:
+        if now_t - _REDISCOVER_LAST.get(prov_u, 0.0) < _REDISCOVER_MIN_GAP:
+            return
+        _REDISCOVER_LAST[prov_u] = now_t
+
     def _run():
         try:
             models = fetch_models(provider, key)
