@@ -6,6 +6,7 @@ svakog API ključa. Podaci se persistiraju na disk kako bi preživjeli restart.
 
 import contextlib
 import datetime as _dt
+import hashlib
 import json
 import logging
 import os
@@ -29,6 +30,10 @@ def _get_cooldown_429_s(provider: str) -> float:
 # L33: dnevna kvota po KLJUČU i MODELU (Google limiti su po projektu i po modelu).
 _DNEVNI_RX = re.compile(r"per[_ ]?day|\bdaily\b|\brpd\b", re.I)
 _MODEL_URL_RX = re.compile(r"/models/([^:/?]+)")
+
+
+def _kh(key: str) -> str:  # M05B_KVOTE (R4-12/R6-18): kljuc se na disk ne upisuje u cistom tekstu
+    return "h:" + hashlib.sha256(str(key).encode("utf-8")).hexdigest()[:16]
 
 
 def _pacific(now: float):
@@ -116,6 +121,14 @@ class KeyQuota:
             if self._cooldown_until > now:
                 remaining = self._cooldown_until - now
                 return False, f"cooldown {remaining:.0f}s ({self._cooldown_reason})"
+            if self.rpd_safe > 0 and self.provider not in ("GEMINI", "GEMMA"):  # M05B_KVOTE (R4-6)
+                self._rpd_window = [t for t in self._rpd_window if now - t < 86400.0]
+                if len(self._rpd_window) >= self.rpd_safe:
+                    wait = max(1.0, self._rpd_window[0] + 86400.0 - now)
+                    return (
+                        False,
+                        f"rpd_gate cooldown {wait:.0f}s ({len(self._rpd_window)}/{self.rpd_safe:.0f} poziva u 24h)",
+                    )
             if self.tpm_safe > 0:
                 cutoff = now - 60.0
                 self._tpm_window = [
@@ -364,7 +377,16 @@ class ProviderQuota:
         with self._lock:
             return self._keys.get(key)
 
+    def get_key_by_hash(self, h: str):  # M05B_KVOTE (R4-12/R6-18)
+        with self._lock:
+            for k, kq in self._keys.items():
+                if _kh(k) == h:
+                    return kq
+        return None
+
     def get_available_keys(self) -> list:
+        if self.provider_cooldown_remaining() > 0:  # M05B_KVOTE (R4-7/R5-18)
+            return []
         available = []
         with self._lock:
             for k, kq in self._keys.items():
@@ -499,10 +521,10 @@ class QuotaTracker:
                 if not pq:
                     continue
                 for key, ent in keys.items():
-                    kq = pq.get_key(key)
+                    kq = pq.get_key(key) or pq.get_key_by_hash(key)  # M05B_KVOTE: stari (cisti) i novi (hash) oblik
                     if not kq:
                         continue
-                    oznaka = "%s ...%s" % (prov, key[-4:])
+                    oznaka = "%s ...%s" % (prov, kq.key[-4:])
                     until = ent.get("cooldown_until", 0)
                     if until > now and prov == "GEMINI" and "RPD kvota (dnevni limit)" in str(ent.get("cooldown_reason", "")):
                         # _L34_: stari cooldown CIJELOG kljuca (prije L33) ne vraćamo; dnevni limit se vodi po modelu
@@ -581,7 +603,7 @@ class QuotaTracker:
                     ent["model_rpd"] = mrpd
                     dirty = True
                 if dirty:
-                    data.setdefault(prov, {})[key] = ent
+                    data.setdefault(prov, {})[_kh(key)] = ent
         try:
             with self._plock:
                 tmp = self._PERSIST_PATH + ".tmp"
@@ -720,6 +742,9 @@ class QuotaTracker:
         pq = self._get_provider(provider.upper())
         if not pq:
             return True, ""
+        _prem = pq.provider_cooldown_remaining()  # M05B_KVOTE (R4-7/R5-18)
+        if _prem > 0:
+            return False, f"provider cooldown {_prem:.0f}s ({pq._provider_cooldown_reason})"
         kq = pq.get_key(key)
         if not kq:
             return True, ""

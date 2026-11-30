@@ -383,10 +383,11 @@ class FleetManager:
                     elif isinstance(v, str) and v.strip():
                         key_list.append(v.strip())
 
+            _kh_stanje = __import__("network.quota_tracker", fromlist=["_kh"])._kh  # M05B_KVOTE (R4-12/R6-18)
             prov_saved = saved.get(prov_u, {})
             for k_str in key_list:
                 self.fleet[prov_u].append(
-                    KeyState(k_str, prov_u, prov_saved.get(k_str))
+                    KeyState(k_str, prov_u, prov_saved.get(_kh_stanje(k_str)) or prov_saved.get(k_str))
                 )
             logger.info(
                 "[FleetManager] %s: %d ključ(a) učitan(o)", prov_u, len(key_list)
@@ -422,8 +423,9 @@ class FleetManager:
     def _flush_state(self):
         if not self._dirty:
             return
+        _kh_stanje = __import__("network.quota_tracker", fromlist=["_kh"])._kh  # M05B_KVOTE (R4-12/R6-18)
         state = {
-            p: {ks.key: ks.to_dict() for ks in keys} for p, keys in self.fleet.items()
+            p: {_kh_stanje(ks.key): ks.to_dict() for ks in keys} for p, keys in self.fleet.items()
         }
         try:
             from utils.file_utils import atomic_write_json as _awj
