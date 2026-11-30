@@ -177,6 +177,9 @@ _REASONING_MARKERS = (
 
 
 def _je_placeholder(sadrzaj: str) -> bool:
+    # M02_ZAJEDNICKI: marker NEPREVEDENO nikad nije prijevod
+    if "[[NEPREVEDENO" in (sadrzaj or ""):
+        return True
     # 2026-10-23: prekinut JSON wrapper (pocinje sa { ali nema })
     _s = sadrzaj.strip()
     if _s.startswith("<!--"):

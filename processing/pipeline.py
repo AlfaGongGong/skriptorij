@@ -268,7 +268,7 @@ def _chk_read(
                             "warning",
                         )
                     return None
-                if len(_text_chk) < 20:
+                if len(_text_chk) < 20 or (len(_text_src) >= 200 and len(_text_chk) < 50):  # M02
                     return None
             except Exception:
                 logger.exception("[C1_http] pipeline.py:261 Exception")
@@ -336,6 +336,8 @@ def _strip_ai_json(text: str) -> str:
 
 def _je_placeholder_lokalni(tekst: str) -> bool:
     if not tekst or not tekst.strip():
+        return True
+    if "[[NEPREVEDENO" in tekst:  # M02_ZAJEDNICKI
         return True
     cist = re.sub(r"<[^>]+>", "", tekst).strip().lower()
     if len(cist) < 15:

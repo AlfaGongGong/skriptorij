@@ -898,10 +898,10 @@ async def process_single_file_worker(self, file_path):
             # G36: kratak izlaz je sumnjiv samo kad je i original dug (naslov, 'Da.' su legitimno kratki)
             if len(res.strip()) < 50 and len(chunks[i].strip()) >= 200:
                 self.log(
-                    f"⚠️ Blok {i}: sumnjivo kratak output ({len(res)} znakova), koristim original",
+                    f"⚠️ Blok {i}: sumnjivo kratak output ({len(res)} znakova), upisujem NEPREVEDENO marker",
                     "warning",
                 )
-                final_parts.append(chunks[i])
+                final_parts.append(f"<p>[[NEPREVEDENO: blok {i}]]</p>")  # M02
                 continue
 
             # VALIDACIJA 2: gubitak teksta (output < 60% originala)

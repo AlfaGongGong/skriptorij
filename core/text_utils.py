@@ -264,6 +264,8 @@ def _ocisti_ai_markere(tekst: str) -> str:
 
 
 def _je_placeholder(tekst: str) -> bool:
+    if "[[NEPREVEDENO" in (tekst or ""):  # M02_ZAJEDNICKI
+        return True
     cist = re.sub(r"<[^>]+>", "", tekst).strip().lower()
     return cist in {"lektorisani tekst ovdje", "korigirani tekst ovdje"}
 
