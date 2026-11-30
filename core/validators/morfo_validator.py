@@ -386,7 +386,7 @@ class MorfoValidator:
         try:
             rezultat_tekst = validiraj_tekst(
                 tekst=tekst,
-                api_key=self._api_key,
+                api_key=self.api_key,  # M09 (R1-11): svjež ključ iz flote
                 knjiga_id=knjiga_id,
                 chunk_id=chunk_id,
                 skip_ai=self.skip_ai,

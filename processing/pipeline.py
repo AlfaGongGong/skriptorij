@@ -1107,7 +1107,11 @@ async def _quality_scoring(
             )
 
         done = self.global_done_chunks
-        if done > 0 and done % 10 == 0:
+        _qs_zadnji = getattr(self, "_qs_zadnji_done", 0)  # M09 (R1-4)
+        if done > 0 and (
+            (done % 10 == 0 and done != _qs_zadnji) or abs(done - _qs_zadnji) >= 10
+        ):
+            self._qs_zadnji_done = done
             gc.collect()
             try:
                 import json as _json
@@ -1120,7 +1124,14 @@ async def _quality_scoring(
                     if qs_path.exists():
                         try:
                             existing = _json.loads(qs_path.read_text("utf-8"))
-                        except Exception:
+                        except Exception as _qs_e:  # M09 (R2-8)
+                            logger.warning(
+                                "[quality_scores] JSON nečitljiv (%s) — čuvam kopiju", _qs_e
+                            )
+                            try:
+                                qs_path.replace(qs_path.with_name("quality_scores.korumpiran.json"))
+                            except Exception:
+                                logger.debug("[quality_scores] kopija korumpiranog nije napravljena")
                             existing = {}
 
                     # Spoji: shared_stats ima prioritet (novije ocjene)
