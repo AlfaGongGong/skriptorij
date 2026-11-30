@@ -303,12 +303,15 @@ async def _throttle_provider(provider: str | None, key: str | None = None) -> No
     # FIX: globalni stagger — bez obzira na provajdera, ne dozvoli da dva
     # zahtjeva krenu u istoj pod-sekundnoj sekundi.
     global _GLOBAL_LAST_CALL
+    # R5-10 stagger: termin se REZERVIRA unutar brave. Prije su svi koji stignu odjednom
+    # procitali isti _GLOBAL_LAST_CALL, cekali isto i krenuli zajedno.
     with _GLOBAL_LAST_CALL_LOCK:
-        global_wait = (_GLOBAL_LAST_CALL + _GLOBAL_MIN_GAP) - time.time()
+        _now_g = time.time()
+        _slot_g = max(_now_g, _GLOBAL_LAST_CALL + _GLOBAL_MIN_GAP)
+        _GLOBAL_LAST_CALL = _slot_g
+        global_wait = _slot_g - _now_g
     if global_wait > 0:
         await asyncio.sleep(global_wait + random.uniform(0.05, 0.25))
-    with _GLOBAL_LAST_CALL_LOCK:
-        _GLOBAL_LAST_CALL = time.time()
 
     provider_cooldown_until = _PROVIDER_COOLDOWN_UNTIL.get(prov, 0.0)
     now = time.time()
@@ -349,8 +352,11 @@ async def _throttle_provider(provider: str | None, key: str | None = None) -> No
     if prov in _PROVIDERS_WITH_GLOBAL_RPM:
         global_gap = _provider_global_rpm_gap(prov)
         with _PROVIDER_GLOBAL_LAST_CALL_LOCK:
-            global_last = _PROVIDER_GLOBAL_LAST_CALL.get(prov, 0.0)
-            global_wait = (global_last + global_gap) - time.time()
+            # R5-10: rezervacija termina (isti razlog kao gore)
+            _now_p = time.time()
+            _slot_p = max(_now_p, _PROVIDER_GLOBAL_LAST_CALL.get(prov, 0.0) + global_gap)
+            _PROVIDER_GLOBAL_LAST_CALL[prov] = _slot_p
+            global_wait = _slot_p - _now_p
         if global_wait > 0:
             logger.debug(
                 "[rate_limiter] %s global RPM throttle %.2fs (gap=%.1fs)",
@@ -359,8 +365,6 @@ async def _throttle_provider(provider: str | None, key: str | None = None) -> No
                 global_gap,
             )
             await asyncio.sleep(global_wait)
-        with _PROVIDER_GLOBAL_LAST_CALL_LOCK:
-            _PROVIDER_GLOBAL_LAST_CALL[prov] = time.time()
 
     now_sending = time.time()
     if key:
@@ -380,7 +384,49 @@ async def _acquire_async(sem, max_cekanje: float = 240.0) -> None:
         await asyncio.sleep(0.05 + random.uniform(0.0, 0.1))
 
 
+def _cekanje_za_razlog(reason: str):
+    """R5-6: sekunde cekanja za razlog nedostupnosti (isti pragovi kao u _acquire_key_orig);
+    None ako se za taj razlog ne ceka (RPD i ostalo)."""
+    import re as _re
+
+    r = reason or ""
+    m = _re.search(r"([\d.]+)s", r)
+    try:
+        broj = float(m.group(1)) if m else None
+    except ValueError:
+        broj = None
+    if "min_gap" in r or ("cooldown" in r and "čekanje" in r):
+        return min(broj if broj is not None else 5.0, 15.0)
+    if "cooldown" in r:
+        return min(broj if broj is not None else 30.0, 60.0)
+    if "tpm_gate" in r:
+        return min((broj if broj is not None else 30.0) + 1.0, 90.0)
+    return None
+
+
 async def acquire_key(key: str, provider: str | None = None):
+    """R5-6: nakon cekanja dostupnost kljuca se provjerava ponovo (do 3 provjere, najvise
+    2 cekanja). Prije se nakon sleepa slijepo nastavljalo i kljuc je mogao biti jos u cooldownu."""
+    if provider:
+        for _krug in range(3):
+            try:
+                from network.quota_tracker import quota_tracker
+
+                ok, reason = quota_tracker.is_key_available(provider, key)
+            except Exception:
+                break
+            if ok:
+                break
+            wait_s = _cekanje_za_razlog(reason)
+            if wait_s is None:
+                break  # RPD i ostalo: _acquire_key_orig baca RuntimeError
+            if _krug == 2:
+                raise RuntimeError(f"Ključ nedostupan nakon čekanja: {reason}")
+            await asyncio.sleep(wait_s)
+    await _acquire_key_orig(key, provider)
+
+
+async def _acquire_key_orig(key: str, provider: str | None = None):
     if provider:
         try:
             from network.quota_tracker import quota_tracker

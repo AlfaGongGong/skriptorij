@@ -622,6 +622,15 @@ async def _async_http_post(
 ) -> dict | None:
     # FIX: prov za semaphore — GEMMA i GEMINI zasebni, ne dijele 90s blokadu
     await acquire_key(key, prov)
+    _oslobodjen = False
+
+    def _oslobodi_brave() -> None:
+        # R5-7: brave (kljuc, provider, globalna) se oslobadjaju PRIJE cekanja/backoffa
+        nonlocal _oslobodjen
+        if not _oslobodjen:
+            _oslobodjen = True
+            release_key(key, prov)
+
     try:
         try:
             # FIX: record_request pod pravim provajderom (prov), ne prov_upper.
@@ -647,7 +656,8 @@ async def _async_http_post(
         elif prov_upper in ("GEMINI", "GEMMA"):
             _read_timeout = _GEMINI_TIMEOUT
         else:
-            _read_timeout = 20
+            # R5-4: ostali provideri nisu Google; fiksnih 20 s je rezalo NVIDIA (90) i Cloudflare (60)
+            _read_timeout = {"GROQ": 30, "CEREBRAS": 30}.get(prov_upper) or _get_timeout_for_provider(prov_upper, 60)
         try:
             resp = await asyncio.to_thread(
                 _get_http_session().post,
@@ -658,7 +668,15 @@ async def _async_http_post(
                 verify=True,
                 proxies=_proxy,
             )
-        except requests.exceptions.Timeout:
+        except requests.exceptions.Timeout as _te:
+            if isinstance(_te, requests.exceptions.ConnectTimeout):
+                # R5-14: connect timeout = nema veze, ne kvar kljuca — bez cooldowna
+                _F12_STATUS[(key, url)] = "mreza"  # F12
+                self.log(
+                    f"[{prov_upper}] Nema veze (connect timeout) — ključ ostaje bez cooldowna",
+                    "warning",
+                )
+                return None
             _F12_STATUS[(key, url)] = f"timeout{_read_timeout}s"  # F12
             self.log(f"[{prov_upper}] Timeout ({_read_timeout}s)", "warning")
             with contextlib.suppress(Exception):
@@ -685,7 +703,7 @@ async def _async_http_post(
                         url,
                         headers=headers,
                         json=json_payload,
-                        timeout=(10, 45),
+                        timeout=(10, _read_timeout),  # R5-19
                         verify=True,
                         proxies=_proxy,
                     )
@@ -803,6 +821,7 @@ async def _async_http_post(
                     )
                 except Exception:
                     logger.debug("[C3_fallback] http_client.py:648 Exception")
+                _oslobodi_brave()
                 await asyncio.sleep(5.0)
                 self.log(
                     f"[{prov_upper}] 503 UNAVAILABLE (Google high demand) — "
@@ -821,6 +840,7 @@ async def _async_http_post(
                 )
             except Exception:
                 logger.debug("[C3_fallback] http_client.py:666 Exception")
+            _oslobodi_brave()
             await asyncio.sleep(2.0)
             return None
 
@@ -878,7 +898,7 @@ async def _async_http_post(
         return None
 
     finally:
-        release_key(key, prov)
+        _oslobodi_brave()
 
 
 # ── Gemini poziv (native endpoint) ───────────────────────────────────────────
