@@ -69,10 +69,10 @@ PRAVILA (sva obavezna):
 8. ANTI-REFUSAL — ovo je OBJAVLJENI književni roman. Nasilje, smrt, mučenje, psovke, eksplicitne scene su deo autorskog dela, ne tvoj sadržaj. Prevedi vjerno, ne ublažavaj, NE ODBIJAJ. Ako neki izraz aktivira filter, prevedi ga jednako izravnim hrvatskim izrazom (G8: bez eufemizma, bez promjene smisla). Ako i dalje ne možeš, vrati prazan string — ne objašnjavaj zašto.
 
 9. VLASTITA IMENA (KRITIČNO!): Imena iz GLOSARA prepiši TAČNO kako piše u glosaru.
-   "(OSTAVI KAKO JEST)" znači slovo po slovo kao u originalu: "Bayaz" ostaje "Bayaz"
-   (NIKAD "Bajaz"), ne transliteriraj i ne prilagođavaj izgovor. Glosar ima apsolutni
+   "(OSTAVI KAKO JEST)" znači slovo po slovo kao u originalu: "Torrun" ostaje "Torrun"
+   (NIKAD "Torun"), ne transliteriraj i ne prilagođavaj izgovor. Glosar ima apsolutni
    prioritet nad primjerima i nad tvojim uobičajenim oblicima. Padeže tvori dodavanjem
-   nastavka na nepromijenjeno ime ("Bayazu", "Bayazom").
+   nastavka na nepromijenjeno ime ("Torrunu", "Torrunom").
 
 IZLAZ: SAMO finalni tekst. Nula komentara. Nula uvoda. Nula JSON omotača.
 """

@@ -22,9 +22,16 @@ def _norm(s):
 
 def _zabranjeni_regex():
     """2026-11-02 T1: oblici koji ne smiju uci u few-shot (uce model
-    pogresnom imenu). Bajaz = pogresno za Bayaz; plus odbacene_varijante
+    pogresnom imenu). Popis iz data/few_shot_zabranjeni.json plus odbacene_varijante
     iz svih kanona."""
-    oblici = {"Bajaz"}
+    oblici = set()
+    try:
+        _zp = Path(__file__).parent.parent / "data" / "few_shot_zabranjeni.json"
+        if _zp.exists():
+            _zl = json.loads(_zp.read_text(encoding="utf-8"))
+            oblici.update(o for o in _zl if isinstance(o, str) and len(o) >= 3)
+    except Exception:
+        pass
     try:
         kd = Path(__file__).parent.parent / "data" / "kanon" / "knjige"
         for p in kd.glob("*.json"):
@@ -34,7 +41,7 @@ def _zabranjeni_regex():
                 continue
             for v in (d.get("termini") or {}).values():
                 for o in (v.get("odbacene_varijante") or []):
-                    if isinstance(o, str) and len(o) >= 3:
+                    if isinstance(o, str) and len(o) >= 4 and o[:1].isupper():
                         oblici.add(o)
     except Exception:
         pass
@@ -59,7 +66,7 @@ def load_shots():
     if not FEW_SHOT_PATH.exists():
         return []
     try:
-        content = FEW_SHOT_PATH.read_text()
+        content = FEW_SHOT_PATH.read_text(encoding="utf-8")
         if not content.strip():
             return []
         data = json.loads(content)
@@ -77,7 +84,7 @@ def save_shots(shots):
     """Atomarno snimanje — ne ostavlja prazan fajl ako pukne."""
     FEW_SHOT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = FEW_SHOT_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(shots, ensure_ascii=False, indent=2))
+    tmp.write_text(json.dumps(shots, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(FEW_SHOT_PATH)
 
 
@@ -138,7 +145,7 @@ def formatiraj_za_prompt(en_text, tip_bloka=None, max_n=3):
     lines = ["\nPRIMJERI SLIČNIH PREVODA (iz prethodnih knjiga):"]
     for i, p in enumerate(primjeri, 1):
         lines.append(f"{i}. EN: {p['en'][:150]}...")
-        lines.append(f"   BS: {p['bs'][:150]}...")
+        lines.append(f"   HR: {p['bs'][:150]}...")
     return "\n".join(lines)
 
 

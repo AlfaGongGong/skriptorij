@@ -185,12 +185,12 @@ Primjeri ODBACIVANJA (izbaci: true):
   "Now"       -> prilog, ODBACI
 
 Primjeri PRIHVACANJA (kategorija: lik | mjesto | termin):
-  "Orso"      -> lik (osobno ime, ne postoji kao EN rijec)
-  "Bayaz"     -> lik (izmiljeno ime)
-  "Rikke"     -> lik (izmiljeno ime)
-  "Halder"    -> lik (prezime)
-  "Sulfur"    -> lik (nadimak, specifican)
-  "Union"     -> termin (politicka tvorevina, specificna u knjizi)
+  "Aldren"    -> lik (osobno ime, ne postoji kao EN rijec)
+  "Torrun"    -> lik (izmiljeno ime)
+  "Veyra"     -> lik (izmiljeno ime)
+  "Marlowe"   -> lik (prezime)
+  "Kestrel"   -> lik (nadimak, specifican)
+  "Concord"   -> termin (politicka tvorevina, specificna u knjizi)
   "Inspector" -> termin (titula, specificna u knjizi)
 
 PRAVILO: Ako nisi 100% siguran da je rijec VLASTITO IME ili TITULA

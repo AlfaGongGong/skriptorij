@@ -585,7 +585,7 @@ def _prip_korak(self, finalno: str, file_name: str, chunk_idx: int) -> str:
         brojke[f"{file_name}_blok_{chunk_idx}"] = (m, z)
         if rod and (pret is None or pret == rod or m + z >= 6):
             mem[file_name] = rod
-        if rod == "\u017d" and pret == "M" and "Jorg" not in finalno:
+        if rod == "\u017d" and pret == "M":
             _hr_oznaci(self, file_name, chunk_idx, "rod pripovjeda\u010da \u017d u poglavlju koje je dosad M (provjeri)", None, finalno)
     except Exception as _je:
         logger.debug(f"[J2] pripovjedac korak (blok {chunk_idx}): {_je}")
