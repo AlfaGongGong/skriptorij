@@ -186,3 +186,10 @@ def test_ponovni_pokusaj_veze_koristi_isti_timeout(monkeypatch):
     assert _posalji("MISTRAL") is None
     assert len(s.kwargs) == 3
     assert s.kwargs[1]["timeout"] == (10, 60)
+
+
+def test_cekanje_min_gap_je_razlika_a_ne_prosli_dio():
+    assert abs(rl._cekanje_za_razlog("min_gap (0.6s < 7.5s)") - 7.2) < 0.01
+    assert rl._cekanje_za_razlog("provider cooldown 0s (503 server)") == 1.0
+    assert rl._cekanje_za_razlog("cooldown 12s (timeout)") == 12.0
+    assert rl._cekanje_za_razlog("RPD 100/100") is None

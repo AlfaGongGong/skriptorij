@@ -395,10 +395,16 @@ def _cekanje_za_razlog(reason: str):
         broj = float(m.group(1)) if m else None
     except ValueError:
         broj = None
+    _mg = _re.search(r"min_gap \(([\d.]+)s < ([\d.]+)s\)", r)
+    if _mg:  # (prošlo < traženo): čekaj razliku, ne prvi broj
+        try:
+            return min(max(float(_mg.group(2)) - float(_mg.group(1)), 0.0) + 0.3, 15.0)
+        except ValueError:
+            return 5.0
     if "min_gap" in r or ("cooldown" in r and "čekanje" in r):
         return min(broj if broj is not None else 5.0, 15.0)
     if "cooldown" in r:
-        return min(broj if broj is not None else 30.0, 60.0)
+        return min(max(broj if broj is not None else 30.0, 1.0), 60.0)  # "0s" je zaokruženo (<0.5s), ne nula
     if "tpm_gate" in r:
         return min((broj if broj is not None else 30.0) + 1.0, 90.0)
     return None
