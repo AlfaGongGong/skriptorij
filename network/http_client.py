@@ -258,11 +258,16 @@ _proxy_lock = threading.Lock()
 _proxy_cache: list[dict] = []
 
 
+_proxy_prazno_do = 0.0  # R5-13: do kada se prazan/neuspio popis proxyja ne cita ponovo
+
+
 def _load_proxies() -> list[dict]:
     """Učitaj proxy adrese iz dev_api.json → lista dict za requests.post."""
-    global _proxy_cache
+    global _proxy_cache, _proxy_prazno_do
     if _proxy_cache:
         return _proxy_cache
+    if _time_f09.time() < _proxy_prazno_do:
+        return []
     try:
         import json
         from pathlib import Path as _P
@@ -271,6 +276,7 @@ def _load_proxies() -> list[dict]:
 
         cfg = _P(_CFG_PATH)
         if not cfg.exists():
+            _proxy_prazno_do = _time_f09.time() + 60.0
             return []
         data = json.loads(cfg.read_text("utf-8"))
         raw = data.get("PROXIES", [])
@@ -287,10 +293,14 @@ def _load_proxies() -> list[dict]:
                 host, port = parts
                 url = f"http://{host}:{port}"
                 out.append({"http": url, "https": url})
-        _proxy_cache = out
+        if out:
+            _proxy_cache = out
+        else:
+            _proxy_prazno_do = _time_f09.time() + 60.0
         return out
     except Exception as e:
         logger.warning("[proxy] Ne mogu učitati proxije: %s", e)
+        _proxy_prazno_do = _time_f09.time() + 60.0
         return []
 
 
@@ -369,6 +379,19 @@ _NO_SYSTEM_ROLE_PATTERNS = ("gemma",)
 def _supports_system_role(model: str) -> bool:
     m = (model or "").lower()
     return not any(p in m for p in _NO_SYSTEM_ROLE_PATTERNS)
+
+
+def _dopuni_payload_openai(prov_upper: str, model: str, payload: dict) -> dict:
+    """R5-12: dodatne postavke za OpenAI-compat providere, iste kao u api_call (sync):
+    NVIDIA thinking off; GROQ reasoning_effort none i 6000 tokena za reasoning modele."""
+    m = (model or "").lower()
+    if prov_upper == "NVIDIA":
+        payload["chat_template_kwargs"] = {"thinking": False}
+    if prov_upper == "GROQ":
+        payload["reasoning_effort"] = "none"
+        if "gpt-oss" in m or ("qwen3.8" in m and "thinking" in m):
+            payload["max_tokens"] = max(int(payload.get("max_tokens") or 0), 6000)
+    return payload
 
 
 def _build_messages(sys_content: str | None, user_prompt: str, model: str) -> list:
@@ -1699,6 +1722,8 @@ async def _call_single_provider(
         "max_tokens": max_tokens,
         "messages": messages,
     }
+    if _os_f09.environ.get("BOOKLYFI_ASYNC_EKSTRE", "1") != "0":
+        payload = _dopuni_payload_openai(prov_upper, model, payload)  # R5-12
     headers = _build_headers(prov_upper, key)
 
     data = await _async_http_post(
@@ -1817,7 +1842,9 @@ def api_call(
     if prov_upper in ("GEMINI", "GEMMA"):
         url = get_gemini_url(model)
         headers = _build_headers(prov_upper, api_key)
-        payload = _build_gemini_native_payload(system, user, temperature, max_tokens)
+        # R5-12: Gemma dobiva isti budzet kao u async putu (_f09_gemma_budzet)
+        _mt_eff = _f09_gemma_budzet(max_tokens, user) if prov_upper == "GEMMA" else max_tokens
+        payload = _build_gemini_native_payload(system, user, temperature, _mt_eff)
 
         # FIX: thinking OFF za Gemini 3.5 (thinkingBudget: 0 vraća 400!)
         if prov_upper == "GEMINI":
@@ -2141,16 +2168,16 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
             model = kandidati[0] if kandidati else "gemini-3.5-flash"
 
         # Dodaj kontekst
+        # R5-15: bez tvrdnje o zanru i bez "samo prijevod" — poziva se za sve uloge (prijevod, lektura, provjera)
         user_kontekst = (
-            "Ovo je književni tekst s nasilnom scenom (akcioni triler). "
-            "Takve scene su normalne u književnosti i moraju se vjerno prevesti. "
-            "Vrati SAMO prijevod.\n\n"
+            "Napomena: ovo je književni tekst; nasilne ili mračne scene u njemu su uobičajene "
+            "i obrađuju se prema gornjim uputama, vjerno, bez izostavljanja i bez ublažavanja.\n\n"
             "TEKST:\n" + user
         )
 
         payload = {
             "contents": [
-                {"role": "user", "parts": [{"text": system + "\n\n" + user_kontekst}]}
+                {"role": "user", "parts": [{"text": (system or "") + "\n\n" + user_kontekst}]}
             ],
             "generationConfig": {
                 "temperature": 0.3,
@@ -2195,6 +2222,8 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
             return None
         # Izvuci tekst
         for c in d.get("candidates", []):
+            if c.get("finishReason") == "MAX_TOKENS" and _os_f09.environ.get("BOOKLYFI_ODREZAN_PROLAZI", "0") != "1":
+                continue  # R5-3/R5-15: odrezan odgovor nije potpun
             for part in c.get("content", {}).get("parts", []):
                 txt = part.get("text", "").strip()
                 if txt and len(txt) > 10:
