@@ -117,6 +117,8 @@ except ImportError:
 
 
 # ── Karantena detektor (singleton, lazy init) ────────────────────────────────
+import threading as _threading_m09
+_LINT_LOCK = _threading_m09.Lock()  # M09 (R1-14)
 _karantena_detektor = None
 
 
@@ -780,7 +782,7 @@ def _primijeni_kalkove_i_validator(
         if _lint_flag and _lint_dir:
             import json as _json_lint
 
-            with open(_lint_dir / "lint_flags.jsonl", "a", encoding="utf-8") as _lf:
+            with _LINT_LOCK, open(_lint_dir / "lint_flags.jsonl", "a", encoding="utf-8") as _lf:  # M09 (R1-14)
                 _lf.write(
                     _json_lint.dumps(
                         {"blok": f"{file_name}_blok_{chunk_idx}", "flag": _lint_flag},
@@ -2396,8 +2398,8 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
             stem_key = f"{file_name}_blok_{chunk_idx}"
             qs_score = self.shared_stats.get("quality_scores", {}).get(stem_key, 0.0)
             if qs_score >= 8.5:
-                en_tekst = BeautifulSoup(chunk, "html.parser").get_text()[:200]
-                hr_tekst = BeautifulSoup(finalno, "html.parser").get_text()[:200]
+                en_tekst = BeautifulSoup(chunk, "html.parser").get_text()[:500]  # M09 (R2-6)
+                hr_tekst = BeautifulSoup(finalno, "html.parser").get_text()[:500]  # M09 (R2-6)
                 self.book_context.dodaj_few_shot_par(
                     originalni=en_tekst,
                     prevedeni=hr_tekst,
