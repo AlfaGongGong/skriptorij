@@ -39,6 +39,26 @@ def _dozvoljen() -> bool:
         return True
 
 
+_POPRAVAKA = 0
+
+
+def _popravak_dozvoljen() -> bool:
+    """R9-19: BOOKLYFI_VERIFIER_FIX_MAX=N: najvise N popravaka (cijeli blok + tockasti se broje kao jedan)
+    po procesu. 0/prazno = bez limita."""
+    global _POPRAVAKA
+    try:
+        mx = int(os.environ.get("BOOKLYFI_VERIFIER_FIX_MAX", "0") or 0)
+    except ValueError:
+        mx = 0
+    if mx <= 0:
+        return True
+    with _LOCK:
+        if _POPRAVAKA >= mx:
+            return False
+        _POPRAVAKA += 1
+        return True
+
+
 def sazetak(res: dict) -> dict:
     status = res.get("status", "")
     odb = res.get("odbaceno") or 0
@@ -159,6 +179,10 @@ async def _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key, chunk_
                                      chunk_idx, file_name, tip_bloka, glosar)
     if not _fix_ukljucen() or not out or out.get("verifier") != "flags":
         return out
+    if not _popravak_dozvoljen():  # R9-19
+        _upisi_zapis(self, stem_key, None, popravak="preskocen_limit")
+        self.log(f"[{file_name}] Blok {chunk_idx}: verifikator: popravak preskočen (limit BOOKLYFI_VERIFIER_FIX_MAX)", "tech")
+        return dict(out, limit_popravaka=True)
     try:
         import re as _re
         from core.text_utils import _smart_extract
@@ -234,7 +258,7 @@ async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
                                        chunk_idx, file_name, tip_bloka, glosar)
     try:
         from processing import verifier_tocka as _vt
-        if not _vt.ukljucena() or not out or out.get("verifier") != "flags":
+        if not _vt.ukljucena() or not out or out.get("verifier") != "flags" or out.get("limit_popravaka"):
             return out
         return await _vt.tocka_popravak(self, out, original_chunk, stem_key,
                                         chunk_idx, file_name, tip_bloka, glosar)

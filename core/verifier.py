@@ -378,6 +378,10 @@ def provjeri_blok(en_text, hr_text, glosar, fleet=None,
 
     Napomena: kod timeout-a worker thread se ne moze prekinuti — ostaje da
     dovrsi u pozadini, a rezultat se ignorira.
+
+    R9-4/R9-5: ova sync verzija je samo za tools (pokus_prijevod, pokus_sudac). Aplikacija koristi
+    provjeri_blok_async, kojoj timeout PREKIDA (cancel) poziv adaptera pa kvota ne curi. Za awaitable
+    fleet ovdje se pravi novi event loop u niti: fleet ne smije koristiti resurse vezane za glavni loop.
     """
     gotov, prompt, sys_p, en_p, hr_p = _pripremi(en_text, hr_text, glosar, fleet)
     if gotov is not None:
