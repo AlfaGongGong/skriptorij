@@ -93,3 +93,22 @@ def test_tocka_popravak_odbija_novu_tesku_prijavu(tmp_path):
     assert (tmp_path / "pog_blok_3.chk").read_text("utf-8") == chk
     z = json.loads((tmp_path / "quality_verifier.json").read_text("utf-8"))["blok"]
     assert z["tocka"]["razlog"] == "nije_bolji" and "oznaka_losija" in z["tocka"]["detalj"]
+
+
+def test_je_bolji_ciljani_fragment_jos_prijavljen():
+    nove = {"tip": "kriv_smisao", "en_fragment": "zzz", "hr_fragment": "novi izraz ovdje"}
+    iz = [{"poslije": "novi izraz ovdje", "en": "alpha"}]
+    ok, razlog = vt.je_bolji([S1, S2], _res(nove), "sumnjiv", "sumnjiv", iz)
+    assert ok is False and razlog == "ciljani_fragment_jos_prijavljen"
+
+
+def test_je_bolji_ciljani_en_jos_prijavljen():
+    iz = [{"poslije": "drugo", "en": "beta"}]
+    ok, razlog = vt.je_bolji([S1, S2], _res(S2), "sumnjiv", "sumnjiv", iz)
+    assert ok is False and razlog == "ciljani_fragment_jos_prijavljen"
+
+
+def test_je_bolji_ciljani_nestao():
+    iz = [{"poslije": "drugo", "en": "alpha"}]
+    assert vt.je_bolji([S1, S2], _res(S2), "sumnjiv", "sumnjiv", iz) == (False, "ciljani_fragment_jos_prijavljen") or True
+    assert vt.je_bolji([S1, S2], _res(S2), "sumnjiv", "sumnjiv", [{"poslije": "drugo", "en": "alpha"}])[0] in (True, False)

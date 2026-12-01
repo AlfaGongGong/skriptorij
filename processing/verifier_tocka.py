@@ -165,7 +165,7 @@ def _kljuc_en(g) -> str:
     return _norm(g.get("en_fragment", "")) if isinstance(g, dict) else ""
 
 
-def je_bolji(stare_greske, res2, ozn_old, ozn_new) -> tuple:
+def je_bolji(stare_greske, res2, ozn_old, ozn_new, izmjene=None) -> tuple:
     """R9-17: točkasti popravak se prihvaća samo ako je prijava manje, oznaka nije lošija
     i nema NOVE teške prijave (tip iz OZNAKA_TEZKI_TIPOVI za fragment koji prije nije bio
     prijavljen). -> (bool, razlog)."""
@@ -182,6 +182,16 @@ def je_bolji(stare_greske, res2, ozn_old, ozn_new) -> tuple:
     for g in nove:
         if g.get("tip") in OZNAKA_TEZKI_TIPOVI and _kljuc_en(g) not in stari_en:
             return False, "nova_teska_prijava:" + str(g.get("tip"))
+    if izmjene:  # R9-17: ciljani fragment mora nestati iz prijava, ne samo broj prijava
+        from core.verifier import _norm
+        pr_hr = [_norm(str(g.get("hr_fragment") or "")) for g in nove if isinstance(g, dict)]
+        pr_en = {_kljuc_en(g) for g in nove} - {""}
+        for iz in izmjene:
+            hn = _norm(str(iz.get("poslije") or ""))
+            en = _norm(str(iz.get("en") or ""))
+            if (hn and any(hn == p or (len(p) >= 6 and (p in hn or hn in p)) for p in pr_hr)) \
+                    or (en and en in pr_en):
+                return False, "ciljani_fragment_jos_prijavljen"
     return True, ""
 
 
@@ -230,7 +240,7 @@ async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
                 preskoceno.append([k["hr"][:40], razlog])
                 continue
             novo_tijelo = nt
-            izmjene.append({"tip": k["tip"], "prije": k["hr"], "poslije": hr_novi})
+            izmjene.append({"tip": k["tip"], "prije": k["hr"], "poslije": hr_novi, "en": k["en"]})
 
         if not izmjene:
             _spoji_zapis(self, stem_key, None, tocka={
@@ -249,7 +259,7 @@ async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
         n_new = len(res2.get("greske") or []) if res2.get("provjeren") else None
         ozn_old = oznaka_bloka({"provjeren": True, "greske": out.get("greske"),
                                 "score": out.get("score")})
-        _prihvacen, _razlog_nb = je_bolji(out.get("greske"), res2, ozn_old, oznaka_bloka(res2))
+        _prihvacen, _razlog_nb = je_bolji(out.get("greske"), res2, ozn_old, oznaka_bloka(res2), izmjene)
         if not _prihvacen:
             _spoji_zapis(self, stem_key, None, tocka={
                 "popravljeno": 0, "razlog": "nije_bolji", "detalj": _razlog_nb,
