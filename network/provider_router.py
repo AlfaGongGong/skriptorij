@@ -441,8 +441,8 @@ async def _call_ai_engine_impl(
             _only = [p for p in ordered if p in _strict]
             if _only:
                 ordered = _only
-    except Exception:
-        pass
+    except Exception as _e:
+        logger.debug("[M17] %s:%d ignorirana iznimka %s", "provider_router.py", 444, type(_e).__name__)
 
     # G16: pomocne uloge bez GEMINI (ako ima ikoga drugog)
     _aux = _je_pomocna(uloga)

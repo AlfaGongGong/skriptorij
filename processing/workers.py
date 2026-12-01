@@ -522,7 +522,7 @@ def _qa_ai_ocjena(tekst, fleet):
             _dt = time.time() - _t0
             if res:
                 logger.info(
-                    f"  ◀ QA {provider} ({model}) | {_dt:.1f}s | {len(res)}c", "tech"
+                    f"  ◀ QA {provider} ({model}) | {_dt:.1f}s | {len(res)}c"
                 )
             if not res:
                 continue

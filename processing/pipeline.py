@@ -453,8 +453,8 @@ def _kor_pretjeran(prije: str, poslije: str, max_udio: float = 0.25):
         fali = [n for n in imena if n not in pref_b]
         if len(fali) >= 3 and len(fali) > 0.3 * len(imena):
             return True, "nestala imena: " + ", ".join(sorted(fali)[:4])
-    except Exception:
-        pass
+    except Exception as _e:
+        logger.debug("[M17] %s:%d ignorirana iznimka %s", "pipeline.py", 456, type(_e).__name__)
     return False, ""
 
 
@@ -555,8 +555,8 @@ def _prip_knjiga_rod(self, file_name=None):
         z = sum(v[1] for v in b.values())
         if m + z >= 10 and (m >= 4 * z or z >= 4 * m):
             return "M" if m > z else "\u017d"
-    except Exception:
-        pass
+    except Exception as _e:
+        logger.debug("[M17] %s:%d ignorirana iznimka %s", "pipeline.py", 558, type(_e).__name__)
     return None
 
 
@@ -1446,8 +1446,8 @@ def _json_upsert(self, path, key, value):
                     path.with_suffix(path.suffix + ".bak").write_text(
                         path.read_text("utf-8", errors="ignore"), "utf-8"
                     )
-                except Exception:
-                    pass
+                except Exception as _e:
+                    logger.debug("[M17] %s:%d ignorirana iznimka %s", "pipeline.py", 1449, type(_e).__name__)
                 data = {}
             if not isinstance(data, dict):
                 data = {}
@@ -1472,8 +1472,8 @@ def _hr_oznaci(self, file_name, chunk_idx, razlog, score=None, preview="", tip="
                 except Exception:
                     try:
                         p.with_suffix(".json.bak").write_text(p.read_text("utf-8", errors="ignore"), "utf-8")
-                    except Exception:
-                        pass
+                    except Exception as _e:
+                        logger.debug("[M17] %s:%d ignorirana iznimka %s", "pipeline.py", 1475, type(_e).__name__)
                     data = []
             if not isinstance(data, list):
                 data = []
@@ -1640,8 +1640,8 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
                             "warning",
                         )
                         cached_lek = None
-                except Exception:
-                    pass
+                except Exception as _e:
+                    logger.debug("[M17] %s:%d ignorirana iznimka %s", "pipeline.py", 1643, type(_e).__name__)
             if cached_lek:
                 if not _chk_path(self, file_name, chunk_idx).exists():
                     _chk_write(

@@ -361,8 +361,8 @@ def _finaliziraj_fix_epub(self):
                 if _changed:
                     atomic_write_text(_f, str(_soup), encoding="utf-8")
                     n_typo += 1
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("[M17] %s:%d ignorirana iznimka %s", "packager.py", 364, type(_e).__name__)
         if n_typo:
             self.log(f"Tipografija: {n_typo} fajlova", "tech")
     except Exception as _e:
@@ -426,7 +426,8 @@ def _spoji_chk_u_files_dict(files: dict, checkpoint_dir: Path) -> int:
 
         try:
             soup = _BS_sd(files[key].decode("utf-8", "replace"), "html.parser")
-        except Exception:
+        except Exception as _e:
+            logger.debug("[M17] %s:%d ignorirana iznimka %s", "packager.py", 429, type(_e).__name__)
             continue
         body = soup.body
         if not body:
@@ -648,7 +649,8 @@ def _spoji_chk_u_html(engine):
 
         try:
             soup = _BS(src.read_text("utf-8", errors="ignore"), "html.parser")
-        except Exception:
+        except Exception as _e:
+            logger.debug("[M17] %s:%d ignorirana iznimka %s", "packager.py", 651, type(_e).__name__)
             continue
 
         body = soup.body
@@ -1078,8 +1080,8 @@ def finalize(self):
         if live_epub.exists():
             live_epub.unlink()
             self.log("🗑️ Live preview fajl obrisan.", "tech")
-    except Exception:
-        pass
+    except Exception as _e:
+        logger.debug("[M17] %s:%d ignorirana iznimka %s", "packager.py", 1081, type(_e).__name__)
 
 
 def _obmotaj_goli_tekst(raw):

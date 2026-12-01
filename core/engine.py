@@ -327,7 +327,8 @@ class SkriptorijAllInOne:
                 svi_tekstovi.append(tekst)
                 ukupno_znakova += len(tekst)
                 hr_znakova += sum(1 for c in tekst if c in _HR_DIACRITICALS)
-            except Exception:
+            except Exception as _e:
+                logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 330, type(_e).__name__)
                 continue
 
         if ukupno_znakova == 0:
@@ -443,8 +444,8 @@ class SkriptorijAllInOne:
                         for en, hr in flat.items():
                             termini[en] = {"hr": hr, "kategorija": "lik", "potvrdjeno": True}
                         break
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 446, type(_e).__name__)
 
             if not termini:
                 return ""
@@ -502,7 +503,8 @@ class SkriptorijAllInOne:
                         continue
                     try:
                         html = z.read(n).decode("utf-8", errors="replace")
-                    except Exception:
+                    except Exception as _e:
+                        logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 505, type(_e).__name__)
                         continue
                     soup = _BS(html, "html.parser")
                     tekst = soup.get_text(" ", strip=True)
@@ -726,7 +728,8 @@ class SkriptorijAllInOne:
                     continue
                 try:
                     tekst = _BS(z.read(n).decode("utf-8", "replace"), "html.parser").get_text(" ", strip=True)
-                except Exception:
+                except Exception as _e:
+                    logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 729, type(_e).__name__)
                     continue
                 _ge.prebroji_uloge(tekst, brojac)
         termini = data.setdefault("termini", {})
@@ -990,8 +993,8 @@ class SkriptorijAllInOne:
                     try:
                         chk.unlink()
                         obrisano += 1
-                    except Exception:
-                        pass
+                    except Exception as _e:
+                        logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 993, type(_e).__name__)
 
             self.log(
                 f"🧹 Obrisano {obrisano}/{len(chk_fajlovi)} loših .chk fajlova "
@@ -1003,8 +1006,8 @@ class SkriptorijAllInOne:
                 try:
                     chk.unlink()
                     obrisano += 1
-                except Exception:
-                    pass
+                except Exception as _e:
+                    logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 1006, type(_e).__name__)
             self.log(f"🗑️ Kompletan cache obrisan: {obrisano} .chk fajlova.", "system")
 
         return obrisano
