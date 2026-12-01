@@ -104,6 +104,7 @@ async def _verifikuj_osnovni(self, finalno, original_chunk, stem_key, chunk_idx,
             _raw = _raw if isinstance(_raw, str) else ""
             out["raw_len"] = len(_raw)
             out["raw_tail"] = _raw[-160:]
+            _spremi_izvor(self, stem_key, original_chunk, glosar)  # R9-20
         _upisi_zapis(self, stem_key, dict(out, oznaka=oznaka_bloka(res)))
         if res.get("odbaceno"):
             self.log(f"[{file_name}] Blok {chunk_idx}: verifikator: {res['odbaceno']} prijava "
@@ -118,6 +119,70 @@ async def _verifikuj_osnovni(self, finalno, original_chunk, stem_key, chunk_idx,
     except Exception:
         logger.exception("[P2.1] verifier hook")
         return None
+
+
+# R9-20: ponovni prolaz neprovjerenih (verifier=skip) blokova na kraju knjige
+
+
+def _spremi_izvor(self, stem_key, original_chunk, glosar):
+    """EN izvornik + glosar bloka sa skipom, da ga se na kraju knjige moze ponovo provjeriti."""
+    try:
+        d = self.checkpoint_dir / "verifier_en"
+        d.mkdir(parents=True, exist_ok=True)
+        g = {str(k): str(v) for k, v in (glosar or {}).items()}
+        self._atomic_write(d / (stem_key + ".json"),
+                           json.dumps({"en": original_chunk, "glosar": g}, ensure_ascii=False))
+    except Exception:
+        logger.exception("[R9-20] spremanje izvora za ponovni prolaz")
+
+
+async def ponovni_prolaz(self) -> dict:
+    """Jedan ponovni prolaz blokova sa skipom (bez popravka .chk; HTML je vec sastavljen).
+    Svaki blok se ponavlja najvise jednom. Vraca brojace; greska nikad ne ruši pipeline."""
+    rez = {"kandidata": 0, "provjereno": 0, "jos_skip": 0, "bez_izvora": 0}
+    if not ukljucen():
+        return rez
+    try:
+        import re as _re
+        p = self.checkpoint_dir / "quality_verifier.json"
+        with _LOCK:
+            zapisi = _ucitaj_zapise(p)
+        for stem_key, z in sorted(zapisi.items()):
+            if not isinstance(z, dict) or z.get("verifier") != "skip" or z.get("ponovljeno"):
+                continue
+            rez["kandidata"] += 1
+            file_name, _, idx = stem_key.rpartition("_blok_")
+            sc = self.checkpoint_dir / "verifier_en" / (stem_key + ".json")
+            chk = self.checkpoint_dir / (stem_key + ".chk")
+            if not (file_name and idx.isdigit() and sc.exists() and chk.exists()):
+                rez["bez_izvora"] += 1
+                continue
+            try:
+                src = json.loads(sc.read_text("utf-8"))
+                hr = _re.sub(r"^<!--\s*chunk_sha[^>]*-->\s*\n", "", chk.read_text("utf-8", errors="ignore"))
+                out = await _verifikuj_osnovni(self, hr, src.get("en"), stem_key, int(idx),
+                                               file_name, "naracija", src.get("glosar") or {})
+            except Exception:
+                logger.exception("[R9-20] ponovni prolaz bloka %s", stem_key)
+                out = None
+            if out is None:
+                continue  # limit ili greska: zapis ostaje, moze u sljedecem runu
+            _upisi_zapis(self, stem_key, None, ponovljeno=True)
+            if out.get("verifier") == "skip":
+                rez["jos_skip"] += 1
+            else:
+                rez["provjereno"] += 1
+                with _LOCK:
+                    try:
+                        sc.unlink()
+                    except OSError:
+                        pass
+        if rez["kandidata"]:
+            self.log("[R9-20] verifikator ponovni prolaz: %(kandidata)d kandidata, %(provjereno)d provjereno, "
+                     "%(jos_skip)d opet skip, %(bez_izvora)d bez izvora" % rez, "tech")
+    except Exception:
+        logger.exception("[R9-20] ponovni prolaz")
+    return rez
 
 
 # P2.1 popravak: ponovni prijevod flagiranog bloka (BOOKLYFI_VERIFIER_FIX=1)

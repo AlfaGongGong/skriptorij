@@ -259,6 +259,15 @@ def _pametni_reset_cachea(engine, scores: dict, sharedstats):
     return len(losi)
 
 
+def _verifier_ponovni_prolaz(engine):
+    """R9-20: jedan ponovni prolaz neprovjerenih blokova prije zavrsnog oblikovanja."""
+    try:
+        from processing.verifier_hook import ponovni_prolaz
+        asyncio.run(ponovni_prolaz(engine))
+    except Exception:
+        logger.exception("[R9-20] ponovni prolaz")
+
+
 def _obrada_karantene_kraj_knjige(engine) -> None:
     """
     Poziva se na kraju obrade svake knjige.
@@ -544,6 +553,8 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
                         )
 
         asyncio.run(_retro_pa_nastavi())
+        if not shared_controls.get("stop") and not shared_controls.get("reset"):
+            _verifier_ponovni_prolaz(engine)
 
         # Finalizacija (isti blok kao na kraju normalnog toka)
         if not shared_controls.get("stop") and not shared_controls.get("reset"):
@@ -636,6 +647,8 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
                     engine.log(f"⚠️ Glosar update pao: {e}", "warning")
 
     asyncio.run(main_loop())
+    if not shared_controls.get("stop") and not shared_controls.get("reset"):
+        _verifier_ponovni_prolaz(engine)
 
     # ── Finalizacija ──────────────────────────────────────────────────────
     if not shared_controls.get("stop") and not shared_controls.get("reset"):
