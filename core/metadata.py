@@ -243,11 +243,8 @@ def standardizuj_metapodatke(
             stats["description_set"] = True
 
     # ─── 8. dc:subject — žanr ─────────────────────────────
-    if not metadata.find("dc:subject"):
-        new_tag = soup.new_tag("dc:subject")
-        new_tag.string = "Fantasy"
-        metadata.append(new_tag)
-        stats["subject_set"] = True
+    # R10b-16: žanr se NE izmišlja; ako ga nema, dc:subject ostaje bez zapisa
+    # (Fantasy je ranije bio zakucan svakoj knjizi bez žanra).
 
     # ─── 9. BooklyFi meta tagovi ──────────────────────────
     # Obriši postojeće booklyfi meta
@@ -320,6 +317,12 @@ def provjeri_metapodatke(files: dict, opf_path: str) -> dict:
         if name.startswith("booklyfi:"):
             bf_meta[name] = meta.get("content", "")
     rezultat["booklyfi"] = bf_meta
-    rezultat["ima_cover"] = bool(metadata.find("meta", attrs={"name": "cover"}))
+    # R10b-17: EPUB2 <meta name="cover"> ILI EPUB3 manifest item s properties="cover-image"
+    _cover3 = soup.find(
+        "item", attrs={"properties": re.compile(r"(?:^|\s)cover-image(?:\s|$)")}
+    )
+    rezultat["ima_cover"] = bool(
+        metadata.find("meta", attrs={"name": "cover"}) or _cover3 is not None
+    )
 
     return rezultat

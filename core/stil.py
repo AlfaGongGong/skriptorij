@@ -38,7 +38,11 @@ _ISKLJUCI_IMENA = ("toc", "nav", "cover", "titlepage", "title_page", "copyright"
                    "contents", "acknowledg", "about", "dedicat", "also_by", "alsoby",
                    "praise", "newsletter")
 
-_SKR = frozenset("mr. mrs. ms. dr. st. jr. sr. prof. vs. etc. no. mt. capt. col. gen. lt. sgt. gov. rev.".split())
+# R10b-18a: uz engleske i hrvatske kratice (iza njih se rečenica ne lomi)
+_SKR = frozenset(
+    ("mr. mrs. ms. dr. st. jr. sr. prof. vs. etc. no. mt. capt. col. gen. lt. sgt. gov. rev. "
+     "tj. npr. itd. itp. tzv. usp. sl. g. gđa. gđe. gdin. čl. br. str. ul. ing. dipl. sv. kn. "
+     "hrv. engl. otp. pr. god. mil. mlrd. ok. oko.").split())
 _KRAJ_RE = re.compile(r'([.!?…]+["”’»)\]]*)\s+')
 _RIJEC_RE = re.compile(r"\w+(?:['’]\w+)*")
 
@@ -61,6 +65,23 @@ _PASIV_ISKLJUCI = frozenset(
     "beloved wretched ragged rugged jagged aged shed feed seed weed deed".split())
 
 
+_ISKLJUCI_RIJECI = frozenset(
+    "toc nav cover titlepage copyright contents about praise newsletter alsoby".split())
+
+
+def _je_iskljucen(naziv: str) -> bool:
+    """R10b-19b: izuzimanje po CIJELOJ riječi u nazivu (toc1, about_the_author), ne po podnizu
+    (discovery, navy, stockholm_1 ostaju u profilu)."""
+    osnova = Path(naziv).stem.lower()
+    rijeci = [r for r in re.split(r"[^a-z]+", osnova) if r]
+    if any(r in _ISKLJUCI_RIJECI or r.startswith(("acknowledg", "dedicat")) for r in rijeci):
+        return True
+    for a, b in zip(rijeci, rijeci[1:]):
+        if (a, b) in (("title", "page"), ("also", "by")):
+            return True
+    return False
+
+
 def _rijeci(s: str) -> list:
     return _RIJEC_RE.findall(s)
 
@@ -75,7 +96,12 @@ def _recenice(par: str) -> list:
             continue
         cur += d
         tok = cur.split()[-1].lower() if cur.split() else ""
-        if tok in _SKR or re.fullmatch(r"[a-z]\.", tok):
+        # R10b-18b: ni iza rednog broja (3.) ni rimskog (XIX.) kad slijedi malo slovo
+        _sljed = dijelovi[i + 1] if i + 1 < len(dijelovi) else ""
+        _orig = cur.split()[-1] if cur.split() else ""
+        _redni = _sljed[:1].islower() and (
+            re.fullmatch(r"\d+\.", tok) or re.fullmatch(r"[IVXLCDM]+\.", _orig))
+        if tok in _SKR or re.fullmatch(r"[a-z]\.", tok) or _redni:
             cur += " "
             continue
         out.append(cur.strip())
@@ -109,7 +135,7 @@ def izdvoji_odlomke(epub_path) -> list:
         imena = sorted(
             n for n in z.namelist()
             if n.lower().endswith((".html", ".xhtml", ".htm"))
-            and not any(s in Path(n).name.lower() for s in _ISKLJUCI_IMENA)
+            and not _je_iskljucen(Path(n).name)
         )
         for n in imena:
             try:
@@ -205,12 +231,28 @@ def izmjeri_epube(putanje, autor: str, jezik: str = "en") -> dict:
     return prof
 
 
+# R10b-19a: slovo -> latinica prije NFKD (đ, ø, ł..., srpska i ruska ćirilica)
+_TRANSLIT = {}
+for _k, _v in (
+    ("đ", "dj"), ("ø", "o"), ("æ", "ae"), ("œ", "oe"), ("ł", "l"), ("ð", "d"), ("þ", "th"), ("ı", "i"),
+    ("а", "a"), ("б", "b"), ("в", "v"), ("г", "g"), ("д", "d"), ("ђ", "dj"), ("е", "e"), ("ж", "z"),
+    ("з", "z"), ("и", "i"), ("ј", "j"), ("к", "k"), ("л", "l"), ("љ", "lj"), ("м", "m"), ("н", "n"),
+    ("њ", "nj"), ("о", "o"), ("п", "p"), ("р", "r"), ("с", "s"), ("т", "t"), ("ћ", "c"), ("у", "u"),
+    ("ф", "f"), ("х", "h"), ("ц", "c"), ("ч", "c"), ("џ", "dz"), ("ш", "s"), ("ё", "e"), ("ы", "y"),
+    ("э", "e"), ("ю", "u"), ("я", "a"), ("щ", "sc"), ("й", "j"), ("ъ", ""), ("ь", ""),
+):
+    _TRANSLIT[ord(_k)] = _v
+    if len(_k.upper()) == 1:
+        _TRANSLIT[ord(_k.upper())] = _v.capitalize()
+_TRANSLIT[ord("ß")] = "ss"
+
+
 def slug(autor: str) -> str:
     if autor and autor.count(",") == 1:
         _a, _b = [x.strip() for x in autor.split(",")]
         if _a and _b:
             autor = _b + " " + _a
-    s = unicodedata.normalize("NFKD", autor or "").encode("ascii", "ignore").decode()
+    s = unicodedata.normalize("NFKD", (autor or "").translate(_TRANSLIT)).encode("ascii", "ignore").decode()
     s = re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
     return s or "nepoznat_autor"
 
