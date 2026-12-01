@@ -176,13 +176,13 @@ class SkriptorijAllInOne:
             logger.debug("[C3_fallback] engine.py:149 Exception")
         self.knjiga_analizirana = False
         self.glosar_tekst = ""
-        for _korak_k in (self._auto_generiraj_kanon, self._dopuni_uloge_kanon):
-            try:
-                _korak_k()
-            except Exception as _e_k:
-                logger.warning("[F10] %s: %s: %s", _korak_k.__name__, type(_e_k).__name__, _e_k)
-                self.log("⚠ Kanon: " + _korak_k.__name__ + " nije uspio (" + type(_e_k).__name__ + ")", "warning")
-        # F0.20: popuni glosar_tekst iz kanona nakon generisanja
+        # R7-11/R7-26: konstruktor VISE NE generira kanon (AI pozivi do 30 min); to radi
+        # izricit korak pripremi_kanon() koji zove run.py. Ovdje se kanon samo cita ako postoji.
+        # R7-17: prisilna obrada se ukljucuje s BOOKLYFI_FORCE_REPROCESS=1 (zadano ugasena)
+        import os as _os_fr
+
+        self._force_reprocess = _os_fr.environ.get("BOOKLYFI_FORCE_REPROCESS", "") == "1"
+        # F0.20: popuni glosar_tekst iz postojeceg kanona
         with contextlib.suppress(Exception):
             self.glosar_tekst = self._build_glosar_tekst()
             if self.glosar_tekst:
@@ -374,6 +374,23 @@ class SkriptorijAllInOne:
     # =========================================================================
     # GLOSAR & KONTEKST
     # =========================================================================
+
+    def pripremi_kanon(self):
+        """R7-11/R7-26: izricit korak prije prijevoda: generira kanon i dopunjuje uloge (AI pozivi),
+        pa osvjezi glosar_tekst. Greska jednog koraka ne zaustavlja ostale."""
+        for _korak_k in (self._auto_generiraj_kanon, self._dopuni_uloge_kanon):
+            try:
+                _korak_k()
+            except Exception as _e_k:
+                logger.warning("[F10] %s: %s: %s", _korak_k.__name__, type(_e_k).__name__, _e_k)
+                self.log("⚠ Kanon: " + _korak_k.__name__ + " nije uspio (" + type(_e_k).__name__ + ")", "warning")
+        with contextlib.suppress(Exception):
+            self.glosar_tekst = self._build_glosar_tekst()
+            if self.glosar_tekst:
+                self.log(
+                    f"📖 Glosar: {len(self.glosar_tekst.splitlines())} linija u promptu",
+                    "tech",
+                )
 
     def _kanon_ids(self):
         return _f10_kanon_ids(self.book_path, getattr(self, "clean_book_name", None))

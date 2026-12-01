@@ -914,19 +914,55 @@ async def _inkrementalna_analiza_glosara(engine, poglavlje_tekst, poglavlje_ime)
     logging.info(f"[book_context] Glosar analiza: {poglavlje_ime}")
 
 
+def _jeftin_sazetak(tekst: str, max_znakova: int = 200) -> str:
+    """R7-3: jeftin sazetak poglavlja bez AI-a: prva i zadnja recenica cistog teksta."""
+    import re as _re
+
+    plain = _re.sub(r"<[^>]+>", " ", tekst or "")
+    plain = _re.sub(r"\s+", " ", plain).strip()
+    if not plain:
+        return ""
+    rec = [x.strip() for x in _re.split(r"(?<=[.!?])\s+", plain) if len(x.strip()) > 20]
+    if not rec:
+        return plain[:max_znakova]
+    prva = rec[0][:max_znakova]
+    if len(rec) == 1:
+        return prva
+    return prva + " … " + rec[-1][:max_znakova]
+
+
 async def _generiraj_chapter_summary(engine, file_name, file_content):
-    """Generira summary poglavlja."""
+    """Generira summary poglavlja i upisuje ga u engine._chapter_summaries (R7-3)."""
     import asyncio
     import logging
+
+    # R7-3: sazetak za lektora sljedeceg poglavlja (nije ovisan o book_context)
+    try:
+        saz = _jeftin_sazetak(file_content)
+        if saz and isinstance(getattr(engine, "_chapter_summaries", None), dict):
+            engine._chapter_summaries[file_name] = saz
+            if hasattr(engine, "_save_chapter_summaries"):
+                engine._save_chapter_summaries()
+    except Exception as e:
+        logging.warning(f"[book_context] Sazetak za lektora: {e}")
 
     if hasattr(engine, "context_mgr") and hasattr(
         engine.context_mgr.book_context, "dodaj_poglavlje"
     ):
         try:
+            # R7-15: stabilan broj poglavlja (redni broj u engine._chapter_order, inace crc32);
+            # hash(str) se mijenja od pokretanja do pokretanja
+            _ord = getattr(engine, "_chapter_order", None) or []
+            if file_name in _ord:
+                _broj = _ord.index(file_name) + 1
+            else:
+                import zlib as _zlib
+
+                _broj = _zlib.crc32(str(file_name).encode("utf-8")) & 0x7FFFFFFF
             # Trči u thread poolu da ne blokira event loop
             await asyncio.to_thread(
                 engine.context_mgr.book_context.dodaj_poglavlje,
-                broj=hash(file_name) % 10000,
+                broj=_broj,
                 tekst=file_content[:5000],
                 naslov=file_name,
                 generiraj_summary=False,

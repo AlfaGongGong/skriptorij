@@ -339,6 +339,10 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
     engine.work_dir.mkdir(parents=True, exist_ok=True)
     engine.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
+    # R7-11/R7-26: kanon se priprema izricito (ranije u konstruktoru), s napretkom u sucelju
+    sharedstats["status"] = "PRIPREMA KANONA..."
+    engine.pripremi_kanon()
+
     _no_cisti_chk_fajlove(engine.checkpoint_dir, log_fn=engine.log)
 
     # ── Učitaj quality scores odmah pri startu ─────────────────────────────
