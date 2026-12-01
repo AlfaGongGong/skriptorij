@@ -157,20 +157,37 @@ def primijeni_zamjenu(tijelo: str, stari: str, novi) -> tuple:
     return None, "nema_pojave"
 
 
+_RANG_OZNAKE = {"ok": 0, "sumnjiv": 1, "los": 2}
+
+
+def _kljuc_en(g) -> str:
+    from core.verifier import _norm
+    return _norm(g.get("en_fragment", "")) if isinstance(g, dict) else ""
+
+
+def je_bolji(stare_greske, res2, ozn_old, ozn_new) -> tuple:
+    """R9-17: točkasti popravak se prihvaća samo ako je prijava manje, oznaka nije lošija
+    i nema NOVE teške prijave (tip iz OZNAKA_TEZKI_TIPOVI za fragment koji prije nije bio
+    prijavljen). -> (bool, razlog)."""
+    if not isinstance(res2, dict) or not res2.get("provjeren"):
+        return False, "neprovjeren"
+    nove = res2.get("greske") or []
+    stare = stare_greske or []
+    if len(nove) >= len(stare):
+        return False, "nije_manje_prijava"
+    if _RANG_OZNAKE.get(ozn_new, 3) > _RANG_OZNAKE.get(ozn_old, 3):
+        return False, "oznaka_losija"
+    from core.verifier import OZNAKA_TEZKI_TIPOVI
+    stari_en = {_kljuc_en(g) for g in stare}
+    for g in nove:
+        if g.get("tip") in OZNAKA_TEZKI_TIPOVI and _kljuc_en(g) not in stari_en:
+            return False, "nova_teska_prijava:" + str(g.get("tip"))
+    return True, ""
+
+
 def _spoji_zapis(self, stem_key, osnova, **kw):
-    from processing.verifier_hook import _LOCK
-    p = self.checkpoint_dir / "quality_verifier.json"
-    with _LOCK:
-        ex = {}
-        if p.exists():
-            try:
-                ex = json.loads(p.read_text("utf-8"))
-            except Exception:
-                ex = {}
-        baza = dict(osnova) if osnova is not None else dict(ex.get(stem_key, {}))
-        baza.update(kw)
-        ex[stem_key] = baza
-        self._atomic_write(p, json.dumps(ex, ensure_ascii=False, indent=2))
+    from processing.verifier_hook import _upisi_zapis
+    _upisi_zapis(self, stem_key, osnova, **kw)
 
 
 async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
@@ -232,9 +249,11 @@ async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
         n_new = len(res2.get("greske") or []) if res2.get("provjeren") else None
         ozn_old = oznaka_bloka({"provjeren": True, "greske": out.get("greske"),
                                 "score": out.get("score")})
-        if n_new is None or n_new >= n_old:
+        _prihvacen, _razlog_nb = je_bolji(out.get("greske"), res2, ozn_old, oznaka_bloka(res2))
+        if not _prihvacen:
             _spoji_zapis(self, stem_key, None, tocka={
-                "popravljeno": 0, "razlog": "nije_bolji", "n_prije": n_old, "n_poslije": n_new,
+                "popravljeno": 0, "razlog": "nije_bolji", "detalj": _razlog_nb,
+                "n_prije": n_old, "n_poslije": n_new,
                 "pokusano": izmjene, "vec_ispravno": vec_ok, "preskoceno": preskoceno})
             return out
 
@@ -255,13 +274,11 @@ async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
         self._atomic_write(p_chk, novo_chk)
         out2 = sazetak(res2)
         ozn2 = oznaka_bloka(res2)
-        _spoji_zapis(self, dict(out2, oznaka=ozn2, oznaka_prije=ozn_old,
-                                score_prije=out.get("score")), stem_key if False else None) \
-            if False else _spoji_zapis(
-                self, stem_key, dict(out2, oznaka=ozn2, oznaka_prije=ozn_old,
-                                     score_prije=out.get("score")),
-                tocka={"popravljeno": len(izmjene), "n_prije": n_old, "n_poslije": n_new,
-                       "izmjene": izmjene, "vec_ispravno": vec_ok, "preskoceno": preskoceno})
+        _spoji_zapis(
+            self, stem_key, dict(out2, oznaka=ozn2, oznaka_prije=ozn_old,
+                                 score_prije=out.get("score")),
+            tocka={"popravljeno": len(izmjene), "n_prije": n_old, "n_poslije": n_new,
+                   "izmjene": izmjene, "vec_ispravno": vec_ok, "preskoceno": preskoceno})
         self.log("[" + file_name + "] Blok " + str(chunk_idx) + ": tockasti popravak "
                  + str(len(izmjene)) + " (" + str(n_old) + " -> " + str(n_new) + " gresaka)", "tech")
         return out2
