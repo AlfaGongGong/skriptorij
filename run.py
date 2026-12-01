@@ -313,6 +313,38 @@ def _obrada_karantene_kraj_knjige(engine) -> None:
         engine.log(f"⚠️ Karantena obrada pala: {e}", "warning")
 
 
+def _qa_mjerac_kraj_knjige(engine) -> None:
+    """
+    M18 (R11c-1): mjerač kvalitete bez AI-a, jednom na kraju knjige.
+    Piše qa_baseline_* i qa_trend_* u INPUT_DIR/_logs. Nikad ne smije srušiti obradu.
+    Isključuje se s BOOKLYFI_QA=0.
+    """
+    import os as _os_qa
+
+    if _os_qa.environ.get("BOOKLYFI_QA", "1") == "0":
+        return
+    try:
+        from core.qa_benchmark import qa_benchmark
+
+        rez = qa_benchmark.analiziraj_fajl(
+            file_name=Path(engine.book_path).name,
+            chk_dir=engine.checkpoint_dir,
+        )
+        sz = rez.get("summary") or {}
+        if sz:
+            engine.log(
+                f"📏 QA mjerač: {sz['avg_benchmark_score']}/10 na {sz['ukupno_uzoraka']} blokova "
+                f"(ekavizmi {sz['pct_ekavizmi']}%, kalkovi {sz['pct_kalkovi']}%, "
+                f"tipografija {sz['pct_tipografija']}%, engleski {sz['pct_engleski']}%)",
+                "tech",
+            )
+        else:
+            engine.log(f"📏 QA mjerač: {rez.get('greska', 'nema rezultata')}", "tech")
+    except Exception as e:
+        logger.exception("[M18] QA mjerač pao")
+        engine.log(f"⚠️ QA mjerač pao: {e}", "warning")
+
+
 def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_controls):
     """
     Glavna entry točka. Poziva je app.py u zasebnom threadu.
@@ -723,6 +755,7 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
             engine.log(f"⚠ Metadata greška: {_me}", "warning")
 
         _obrada_karantene_kraj_knjige(engine)
+        _qa_mjerac_kraj_knjige(engine)
         _auto_stilizuj(engine.out_path, sharedstats)
 
         # BUG #2 FIX (nastavak): Sačuvaj knjiga_mode u book_analysis.json na kraju

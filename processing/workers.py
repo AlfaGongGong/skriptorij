@@ -1596,6 +1596,7 @@ class WorkerV2:
         self,
         file_name: str,
         quality_scores_path: str | None = None,
+        chk_dir: str | None = None,
     ) -> None:
         """
         Korak 10: QA Benchmark — bez AI-a.
@@ -1608,6 +1609,7 @@ class WorkerV2:
             _qa_benchmark.analiziraj_fajl(
                 file_name=file_name,
                 quality_scores_path=quality_scores_path,
+                chk_dir=chk_dir,
             )
         except Exception as e:
             logger.error(f"qa_benchmark greška za {file_name}: {e}")
