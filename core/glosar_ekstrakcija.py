@@ -6,6 +6,7 @@ logger = logging.getLogger(__name__)
 import json
 import re
 
+# R10a-24: samo funkcijske rijeci, titule i uzvici; obicne imenice (Beauty, Wolf...) odlucuje AI korak
 STOP_RIJECI = set(
     """
 The And But Or Of To In On At For With By From As Is Was Were Be Been Being
@@ -38,18 +39,7 @@ Fully Partly Slightly Somewhat Extremely Incredibly Amazingly Surprisingly
 Shockingly Strangely Oddly Curiously Interestingly Funny Weird Strange Odd
 Unusual Normal Usual Common Typical Regular Ordinary Average Standard
 Special Unique Different Similar Equal Identical Various Numerous Countless
-Endless Infinite Order Company Battle War Peace Freedom Citadel Castle Fort
-Fortress Tower Bridge Gate Wall Island Mountain River Forest Wood Field
-Valley Hill Plain Desert Sea Ocean Lake Pond Stream Road Path Street Lane
-Way Trail Track Circle World Time Morning Evening Night Day Summer Winter
-Spring Autumn Fall Dawn Dusk Sun Moon Star Sky Cloud Rain Snow Wind Fire
-Water Earth Air Light Dark Shadow Hope Fear Love Hate Joy Sorrow Pain
-Pleasure Life Death Birth Age Youth Beauty Truth Lie Justice Mercy Vengeance
-Honor Glory Shame Pride Courage Cowardice Wisdom Folly Strength Weakness
-Power Wealth Poverty Health Sickness Food Drink Bread Meat Wine Beer House
-Home Room Door Window Roof Floor Bed Chair Table Book Page Word Letter Pen
-Sword Shield Armor Helmet Knife Axe Spear Bow Arrow Horse Dog Cat Bird Fish
-Wolf Bear Lion Eagle Snake Dragon
+Endless Infinite
 Nije Ali Sto Možda Samo Ako Kako Kada Zato Tako Onda Sada Ovdje Tamo Gdje
 Zašto Jer Ipak Naravno Svakako Dakle Nego Niti Ili Zatim Poslije Prije Osim
 Prema Protiv Bez Kroz Iznad Ispod Unatoč Usprkos Nakon Tijekom Bilo Bila
@@ -284,18 +274,20 @@ Vrati ISKLJUCIVO JSON:
             continue
 
     # DETERMINISTICKI FALLBACK — svi AI provideri pali
-    # Vlastita imena ostaju nepromijenjena, kategorija "lik"
+    # R10a-22: bez kategorije i s oznakom fallback; termin ostaje nepotvrden (ne "lik" za svaku veliku rijec)
     rezultati = {}
     for t in batch:
         if not t or not t.strip():
             continue
-        # Heuristika: pocinje velikim slovom = vjerovatno vlastito ime
         if t[0].isupper():
             rezultati[t.strip()] = {
-                "kategorija": "lik",
+                "kategorija": "",
                 "hr": t.strip(),
                 "spoji_sa": "",
+                "fallback": True,
             }
+    if rezultati:
+        logger.warning("[glosar] svi provideri pali, fallback bez kategorije za %d termina", len(rezultati))
     return rezultati
 
 
@@ -332,6 +324,9 @@ def autori_iz_teksta(tekst):
     return res
 
 
+OPF_MAX_BAJTOVA = 5 * 1024 * 1024  # R10a-27
+
+
 def opf_autori(epub_path):
     """Riječi iz dc:creator / dc:contributor u OPF-u."""
     import zipfile
@@ -341,6 +336,9 @@ def opf_autori(epub_path):
         with zipfile.ZipFile(epub_path) as z:
             for n in z.namelist():
                 if n.endswith(".opf"):
+                    if z.getinfo(n).file_size > OPF_MAX_BAJTOVA:  # R10a-27
+                        logger.warning("opf_autori: OPF prevelik (%d B), preskacem %s", z.getinfo(n).file_size, n)
+                        continue
                     opf = z.read(n).decode("utf-8", "replace")
                     for m in re.finditer(r"<dc:(?:creator|contributor)[^>]*>([^<]+)</dc:", opf):
                         for t in re.split(r"[\s,;&]+", m.group(1)):

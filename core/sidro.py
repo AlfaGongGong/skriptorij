@@ -137,10 +137,45 @@ def provjeri_prijedlog(sidro, en, novo):
     return True, ""
 
 
-def sidro_za_blok(en_t, ck_dir, k, tip, en, hr, hr_plain):
-    """Wrapper: nalazi EN odlomak (cijeli fajl ako imena odgovaraju, inace prozor oko fragmenta u bilo kojem EN fajlu)."""
+_CHK_KES = {}  # R10a-29: (ck_dir, fajl) -> (potpis (putanja, mtime, velicina), tekst)
+
+
+def _chk_tekst(ck_dir, fajl):
+    """Spojeni cisti tekst svih .chk blokova poglavlja; kesira se dok se fajlovi ne promijene."""
     import glob
     import os
+
+    def _idx(p):
+        m = re.search(r"_blok_(\d+)\.chk$", p)
+        return int(m.group(1)) if m else 0
+
+    putanje = [
+        p for p in sorted(glob.glob(os.path.join(str(ck_dir), glob.escape(fajl) + "_blok_*.chk")), key=_idx)
+        if not p.endswith((".prevod.chk", ".lektura.chk"))
+    ]
+    try:
+        potpis = tuple((p, os.path.getmtime(p), os.path.getsize(p)) for p in putanje)
+    except OSError:
+        potpis = None
+    kljuc = (str(ck_dir), fajl)
+    stari = _CHK_KES.get(kljuc)
+    if potpis is not None and stari and stari[0] == potpis:
+        return stari[1]
+    parts = []
+    for p in putanje:
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            raw = re.sub(r"<!--.*?-->", " ", f.read(), flags=re.S)
+        parts.append(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw)))
+    tekst = " ".join(parts)
+    if potpis is not None:
+        if len(_CHK_KES) > 64:
+            _CHK_KES.clear()
+        _CHK_KES[kljuc] = (potpis, tekst)
+    return tekst
+
+
+def sidro_za_blok(en_t, ck_dir, k, tip, en, hr, hr_plain):
+    """Wrapper: nalazi EN odlomak (cijeli fajl ako imena odgovaraju, inace prozor oko fragmenta u bilo kojem EN fajlu)."""
     hr_plain = re.sub(r"\s+", " ", hr_plain or "")
     if tip == "dodano":
         return sidro_za_nalaz(tip, en, hr, "", hr_plain)
@@ -148,16 +183,8 @@ def sidro_za_blok(en_t, ck_dir, k, tip, en, hr, hr_plain):
         return None
     fajl = (k.rsplit("_blok_", 1)[0] if "_blok_" in k else k.split(".html_blok")[0] + ".html")
     if fajl in en_t:
-        def _idx(p):
-            m = re.search(r"_blok_(\d+)\.chk$", p)
-            return int(m.group(1)) if m else 0
-        parts = []
-        for p in sorted(glob.glob(os.path.join(str(ck_dir), glob.escape(fajl) + "_blok_*.chk")), key=_idx):
-            if p.endswith((".prevod.chk", ".lektura.chk")):
-                continue
-            raw = re.sub(r"<!--.*?-->", " ", open(p, encoding="utf-8", errors="ignore").read(), flags=re.S)
-            parts.append(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw)))
-        r = sidro_za_nalaz(tip, en, hr, en_t[fajl], " ".join(parts) if parts else hr_plain)
+        spojeno = _chk_tekst(ck_dir, fajl)
+        r = sidro_za_nalaz(tip, en, hr, en_t[fajl], spojeno or hr_plain)
         if r and r.get("hr") and hr_plain.count(r["hr"]) == 1:
             return r
     words = re.findall(r"\w+", en)

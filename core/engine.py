@@ -591,7 +591,7 @@ class SkriptorijAllInOne:
                 self.log("Glosar batch greska: " + str(e), "warning")
                 r = {}
 
-            if r:
+            if r and not all(v.get("fallback") for v in r.values()):
                 rezultati.update(r)
                 neuspjesi_uzastopni = 0
                 self.log(
@@ -603,11 +603,13 @@ class SkriptorijAllInOne:
                     "tech",
                 )
             else:
+                if r:
+                    rezultati.update(r)  # R10a-22: fallback (nepotvrdeno)
                 neuspjesi_uzastopni += 1
                 self.log(
                     "Glosar: batch "
                     + str(broj)
-                    + " prazan (neuspjeh "
+                    + " prazan ili fallback (neuspjeh "
                     + str(neuspjesi_uzastopni)
                     + "/3)",
                     "warning",
@@ -636,6 +638,10 @@ class SkriptorijAllInOne:
             "or", "because", "though", "although", "whereas", "than",
         }
 
+        if rezultati and all(v.get("fallback") for v in rezultati.values()):
+            self.log("Kanon: AI nije odgovorio (samo fallback), kanon se ne sprema (pokusat cu ponovo idući put)", "warning")
+            return False
+
         glosar = {"knjiga": knjiga_id, "jezik": jezik, "termini": {}}
         for ime, broj in cisto.items():
             r = rezultati.get(ime, {})
@@ -648,11 +654,11 @@ class SkriptorijAllInOne:
                 continue
             glosar["termini"][ime] = {
                 "hr": r.get("hr", ime),
-                "kategorija": r.get("kategorija", "?"),
+                "kategorija": r.get("kategorija") or "?",
                 "odbacene_varijante": r.get("forbidden_variants", []),
                 "broj_pojava": broj,
                 "spoji_sa": r.get("spoji_sa", ""),
-                "potvrdjeno": bool(r.get("kategorija")),
+                "potvrdjeno": bool(r.get("kategorija")) and not r.get("fallback"),
             }
 
         if not glosar["termini"]:
@@ -732,7 +738,7 @@ class SkriptorijAllInOne:
             if fleet is None:
                 return False
             rez = _ge.posalji_ai_batch("EN", kandidati, fleet, sistem=_ge.SYSTEM_ULOGE)
-            rez_l = {str(k).lower(): v for k, v in (rez or {}).items()}
+            rez_l = {str(k).lower(): v for k, v in (rez or {}).items() if not (v or {}).get("fallback")}
             if not rez_l:
                 self.log("Uloge: AI nije vratio odgovor, pokušat ću ponovo idući put", "warning")
                 return False

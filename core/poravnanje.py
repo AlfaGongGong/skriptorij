@@ -9,11 +9,46 @@ _SPLIT = re.compile(
 )
 
 
+_SKR_DODATNE = frozenset({"mrs", "ms", "st", "jr", "g", "gđa", "gđica", "gosp", "prof", "dr", "mr", "sr"})
+_SKR = None
+_ZADNJA_RIJEC = re.compile(r"(\w+)\.$")
+
+
+def _skracenice():
+    """R10a-31: zajednicki popis (core.metrics._SKRACENICE) + engleske titule."""
+    global _SKR
+    if _SKR is None:
+        try:
+            from core.metrics import _SKRACENICE
+
+            _SKR = frozenset(_SKRACENICE) | _SKR_DODATNE
+        except Exception:
+            _SKR = _SKR_DODATNE
+    return _SKR
+
+
+def _zavrsava_skracenicom(s):
+    m = _ZADNJA_RIJEC.search(s)
+    if not m:
+        return False
+    w = m.group(1)
+    return w.lower() in _skracenice() or (len(w) == 1 and w.isalpha() and w.isupper() and w != "I")
+
+
 def recenice(t):
     t = re.sub(r"\s+", " ", t or "").strip()
     if not t:
         return []
-    return [s.strip() for s in _SPLIT.split(t) if s.strip()]
+    out = []
+    for s in _SPLIT.split(t):
+        s = s.strip()
+        if not s:
+            continue
+        if out and _zavrsava_skracenicom(out[-1]):  # R10a-31: ne lomi iza Dr./Mr./J.
+            out[-1] = out[-1] + " " + s
+        else:
+            out.append(s)
+    return out
 
 
 def _cdf(x):

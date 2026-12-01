@@ -12,6 +12,7 @@ from xml.etree import ElementTree as ET
 _KORIJEN = Path(__file__).resolve().parent.parent
 _RIJECI = re.compile(r"\b(stories|tales|anthology|collection|best of|years? best|year's best)\b", re.I)
 _MIN_AUTORA = 3
+_OPF_MAX = 5 * 1024 * 1024  # R10a-27: OPF veci od 5 MB se ne cita
 
 
 def _lista():
@@ -33,6 +34,8 @@ def _meta(epub):
         opf = next((n for n in z.namelist() if n.lower().endswith(".opf")), None)
         if not opf:
             return autori, naslov
+        if z.getinfo(opf).file_size > _OPF_MAX:  # R10a-27
+            raise ET.ParseError("OPF prevelik (%d B)" % z.getinfo(opf).file_size)
         sirovo = z.read(opf)
         if b"<!entity" in sirovo.lower():
             raise ET.ParseError("OPF s DTD entitetima odbijen")

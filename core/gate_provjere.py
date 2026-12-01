@@ -39,8 +39,15 @@ def _ekavizmi_nadji(plain):
     return nadjeno
 
 
+_DVO_VEL = {"Љ": "LJ", "Њ": "NJ", "Џ": "DŽ"}
+# R10a-11: u verzalu (ЉУБАВ) dvoslovna slova idu kao LJ/NJ/DŽ, ne Lj/Nj/Dž
+_DVO_RX = re.compile(r"[ЉЊЏ](?=[\u0400-\u042F])|(?<=[\u0400-\u042F])[ЉЊЏ](?![\u0430-\u045F])")
+_RUSKA = "ыэёъьщюяЫЭЁЪЬЩЮЯ"
+
+
 def cir2lat(t):
-    return (t or "").translate(_TBL)
+    t = _DVO_RX.sub(lambda m: _DVO_VEL[m.group(0)], t or "")
+    return t.translate(_TBL)
 
 
 def broj_cirilice(t):
@@ -53,7 +60,12 @@ def gate_blok(tekst):
     n = broj_cirilice(tekst)
     if n:
         tekst = cir2lat(tekst)
-        info.append(f"ćirilica→latinica ({n} znakova)")
+        ostalo = broj_cirilice(tekst)
+        if n - ostalo:
+            info.append(f"ćirilica→latinica ({n - ostalo} znakova)")
+        if ostalo:
+            ruska = sorted({c for c in tekst if c in _RUSKA})
+            info.append(f"nepretvorena ćirilica ({ostalo} znakova; ruska slova: {', '.join(ruska) or '-'})")
     plain = re.sub(r"<[^>]+>", " ", tekst or "")
     m = _ekavizmi_nadji(plain)
     if m:

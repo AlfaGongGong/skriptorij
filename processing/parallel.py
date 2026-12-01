@@ -3,6 +3,30 @@ logger = logging.getLogger(__name__)
 # processing/parallel.py
 import asyncio
 import random
+import re
+from pathlib import Path
+
+
+def _uklonjeni_dio(stari, novi):
+    """R10a-30: tekst koji je skini_preklop uklonio (preklop je na pocetku bloka)."""
+    if not novi:
+        return stari
+    if stari.endswith(novi):
+        return stari[: len(stari) - len(novi)]
+    import difflib
+
+    sm = difflib.SequenceMatcher(None, stari, novi, autojunk=False)
+    return "".join(stari[i1:i2] for op, i1, i2, _j1, _j2 in sm.get_opcodes() if op in ("delete", "replace"))
+
+
+def _spremi_uklonjeno(engine, file_name, idx, tekst):
+    """R10a-30: uklonjeni preklop u checkpoints/preklop_uklonjeno/<file>_blok_<i>.txt (radi provjere)."""
+    try:
+        d = Path(engine.checkpoint_dir) / "preklop_uklonjeno"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{Path(str(file_name)).name}_blok_{idx}.txt").write_text(tekst, encoding="utf-8")
+    except Exception:
+        logging.getLogger(__name__).exception("[R10a-30] spremanje uklonjenog preklopa")
 
 # Veličina sliding window-a — max N paralelnih chunkova (svaki = 4 AI poziva).
 # 3 chunka × 4 faze = 12 paralelnih poziva — sigurno za free tier.
@@ -173,10 +197,13 @@ class AdaptiveParallelism:
                     _novo, _n = skini_preklop(_pt, _ct)
                     if _n:
                         results[_i] = (_novo, results[_i][1])
+                        _ukl = _uklonjeni_dio(_ct, _novo)
+                        _poc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _ukl)).strip()[:80]
                         self.engine.log(
-                            f"preklop: {file_name} blok {_i}: uklonjeno {_n} ponovljenih odlomaka",
+                            f"preklop: {file_name} blok {_i}: uklonjeno {_n} ponovljenih odlomaka: \"{_poc}\"",
                             "warning",
                         )
+                        _spremi_uklonjeno(self.engine, file_name, _i, _ukl)
         except Exception:
             logger.exception("[P2.17] preklop guard")
 
