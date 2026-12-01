@@ -1844,6 +1844,11 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
                 )
                 self.chunk_skips += 1
                 return None, "LEKTURA_IZOSTAVLJENO"
+            if _iz_l.get("kratke_izgubljene", 0) >= 3:  # R10a-10
+                self.log(
+                    f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz_l['kratke_izgubljene']} kratkih rečenica/replika manje u izlazu",
+                    "warning",
+                )
             if _iz_l["ispao"]:
                 self.log(
                     f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz_l['ispao']} rečenica bez para u izlazu "

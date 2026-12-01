@@ -16,6 +16,29 @@ _EKAV = re.compile(
 )
 
 
+_EKAV_RX = None
+
+
+def _ekavizmi_nadji(plain):
+    """R10a-12: ekavizmi iz glavnog popisa core.kalkovi.ekavizmi (samo detekcija); ako uvoz ne uspije,
+    kratki lokalni popis."""
+    global _EKAV_RX
+    if _EKAV_RX is None:
+        try:
+            from core.kalkovi.ekavizmi import EKAVIZMI
+
+            _EKAV_RX = [re.compile(p, re.I) for p, _z, _o in EKAVIZMI]
+        except Exception:
+            _EKAV_RX = []
+    if not _EKAV_RX:
+        return _EKAV.findall(plain)
+    nadjeno = []
+    for rx in _EKAV_RX:
+        for m in rx.finditer(plain):
+            nadjeno.append(m.group(0))
+    return nadjeno
+
+
 def cir2lat(t):
     return (t or "").translate(_TBL)
 
@@ -32,7 +55,7 @@ def gate_blok(tekst):
         tekst = cir2lat(tekst)
         info.append(f"ćirilica→latinica ({n} znakova)")
     plain = re.sub(r"<[^>]+>", " ", tekst or "")
-    m = _EKAV.findall(plain)
+    m = _ekavizmi_nadji(plain)
     if m:
         info.append("ekavizmi: " + ", ".join(sorted({x.lower() for x in m})[:6]))
     return tekst, "; ".join(info)

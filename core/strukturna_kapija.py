@@ -101,11 +101,13 @@ def _imena(plain: str) -> set:
 
 
 def _glosar_mapa(rel_glosar) -> dict:
+    from core.glosar_linija import parsiraj  # R10a-2
+
     mapa = {}
     for linija in str(rel_glosar or "").split("\n"):
-        m = _GL_RX.match(linija.strip())
-        if m:
-            mapa[m.group(1).strip().lower()] = m.group(2).strip().lower()
+        p = parsiraj(linija)
+        if p:
+            mapa[p[0].lower()] = p[1].lower()
     return mapa
 
 

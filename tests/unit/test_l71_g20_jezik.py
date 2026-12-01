@@ -26,9 +26,19 @@ def test_engleska_knjiga_pada():
     assert not ok and "engleskih dokumenata 6 od 6" in msg
 
 
+EN_KRATKI = "<p>" + "She was not sure that they would have been there when the old man came. " * 12 + "</p>"
+
+
 def test_mjesovita_knjiga_ispod_praga_prolazi():
-    docs = [("h%d.html" % i, HR) for i in range(9)] + [("e.html", EN)]
+    # R10a-9: ispod praga prolazi samo ako je engleski dokument kraci od 300 rijeci
+    docs = [("h%d.html" % i, HR) for i in range(9)] + [("e.html", EN_KRATKI)]
     assert ocijeni_knjigu(docs)[0] is True
+
+
+def test_jedan_veliki_engleski_dokument_odbija_knjigu_r10a9():
+    docs = [("h%d.html" % i, HR) for i in range(9)] + [("e.html", EN)]
+    ok, msg, _ = ocijeni_knjigu(docs)
+    assert not ok and "e.html" in msg
 
 
 def test_styler_odbija_en_izvor_bez_chk(tmp_path, monkeypatch):

@@ -11,6 +11,7 @@ MIN_RIJECI = 120      # kraci dokumenti (naslovnica, impresum) se ne ocjenjuju
 PRAG_DOKUMENT = 0.06  # udio EN stop-rijeci iznad kojeg je dokument "engleski"
 PRAG_UDIO = 0.25      # udio engleskih dokumenata u knjizi iznad kojeg se odbija
 MIN_EN_DOKUMENATA = 2
+VELIKI_EN_DOKUMENT = 300  # R10a-9: jedan engleski dokument s vise od toliko rijeci vec odbija knjigu
 
 _TAG = re.compile(r"<[^>]+>")
 _HEAD = re.compile(r"<head\b.*?</head>|<title\b.*?</title>", re.I | re.S)
@@ -40,7 +41,7 @@ def dokument_je_engleski(html: str) -> bool:
 
 def ocijeni_knjigu(dokumenti):
     """dokumenti: iterable (ime, html). Vraca (ok, poruka, statistika)."""
-    ocjenjeni, engleski = 0, []
+    ocjenjeni, engleski, veliki = 0, [], []
     for ime, html in dokumenti:
         _, n, _ = en_udio(html)
         if n < MIN_RIJECI:
@@ -48,8 +49,18 @@ def ocijeni_knjigu(dokumenti):
         ocjenjeni += 1
         if dokument_je_engleski(html):
             engleski.append(str(ime))
-    stat = {"ocjenjeno": ocjenjeni, "engleskih": len(engleski), "primjeri": engleski[:5]}
+            if n >= VELIKI_EN_DOKUMENT:
+                veliki.append(str(ime))
+    stat = {"ocjenjeno": ocjenjeni, "engleskih": len(engleski), "primjeri": engleski[:5], "veliki": veliki[:5]}
     if ocjenjeni and len(engleski) >= min(MIN_EN_DOKUMENATA, ocjenjeni) and len(engleski) / ocjenjeni >= PRAG_UDIO:
         return False, "engleskih dokumenata %d od %d (npr. %s)" % (
             len(engleski), ocjenjeni, ", ".join(stat["primjeri"][:3])), stat
+    if veliki:  # R10a-9: i jedan velik engleski dokument (blok pao na izvornik) odbija knjigu
+        return False, "engleski dokument od 300+ rijeci: %s (engleskih %d od %d)" % (
+            ", ".join(veliki[:3]), len(engleski), ocjenjeni), stat
+    if engleski:  # R10a-9: ispod praga, ali popis ide u upozorenje
+        import logging
+        logging.getLogger(__name__).warning(
+            "jezik_epub: %d engleskih dokumenata od %d (npr. %s), ispod praga odbijanja",
+            len(engleski), ocjenjeni, ", ".join(engleski[:3]))
     return True, "", stat

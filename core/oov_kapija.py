@@ -1,11 +1,24 @@
 """P2.18: kapija za engleski tekst i nepoznate rijeci u HR bloku (bez AI poziva)."""
+import logging
 import re
 import shutil
 import subprocess
 
+logger = logging.getLogger(__name__)
+_UPOZORENO = set()
+
+
+def _upozori(razlog):
+    """R10a-5: jedno upozorenje po razlogu i procesu (OOV kapija ugasena)."""
+    if razlog not in _UPOZORENO:
+        _UPOZORENO.add(razlog)
+        logger.warning("OOV kapija ugasena: %s", razlog)
+
 EN_PRAG = 0.12
 OOV_PRAG = 40.0
 MIN_RIJECI = 40
+KRATKI_MIN_RIJECI = 12   # R10a-8: kratki blokovi (12-39 rijeci) imaju stroziji EN prag
+KRATKI_EN_PRAG = 0.30
 
 _TAG = re.compile(r"<!--.*?-->|<[^>]+>", re.S)
 _RIJEC = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?", re.U)
@@ -32,7 +45,10 @@ def en_udio(t):
 
 
 def _nepoznate(uniq):
-    if not uniq or not shutil.which("hunspell"):
+    if not uniq:
+        return set()
+    if not shutil.which("hunspell"):
+        _upozori("hunspell nije u PATH-u")
         return set()
     try:
         o = subprocess.run(
@@ -40,9 +56,11 @@ def _nepoznate(uniq):
             input="\n".join(uniq), capture_output=True, text=True, timeout=30,
         )
         if o.returncode != 0:
+            _upozori("hunspell hr_HR rjecnik nije dostupan (izlazni kod %s)" % o.returncode)
             return set()
         return set(o.stdout.split("\n")) - {""}
-    except Exception:
+    except Exception as e:
+        _upozori("hunspell greska: %s: %s" % (type(e).__name__, e))
         return set()
 
 
@@ -68,6 +86,15 @@ def provjeri(t):
         r["odbij"] = True
         r["razlog"] = "engleski tekst (EN udio %.0f%%)" % (r["en"] * 100)
         return r
+    # R10a-8: kratki blokovi (12-39 rijeci) s velikim EN udjelom
+    _w = [x.lower() for x in rijeci(t)]
+    if KRATKI_MIN_RIJECI <= len(_w) < MIN_RIJECI:
+        _u = sum(1 for x in _w if x in _EN) / len(_w)
+        if _u >= KRATKI_EN_PRAG:
+            r["en"] = _u
+            r["odbij"] = True
+            r["razlog"] = "engleski tekst, kratki blok (EN udio %.0f%%)" % (_u * 100)
+            return r
     r["oov"] = oov_rate(t)
     if r["oov"] >= OOV_PRAG:
         r["odbij"] = True
@@ -76,7 +103,6 @@ def provjeri(t):
 
 
 # P2.23 glosar guard: EN termin iz glosara ostao u HR tekstu (npr. "Beauty", "Beautyin")
-_GL_RX = re.compile(r"^-\s+(.+?)\s+->\s+(.+?)(?:\s+\(spoji sa:[^)]*\))?\s+\[[^\]]*\]\s*$")
 
 
 def glosar_neprevedeno(rel_glosar, tekst):
@@ -87,10 +113,12 @@ def glosar_neprevedeno(rel_glosar, tekst):
     plain = _TAG.sub(" ", tekst)
     res = []
     for linija in str(rel_glosar).split("\n"):
-        m = _GL_RX.match(linija.strip())
-        if not m:
+        from core.glosar_linija import parsiraj  # R10a-2
+
+        p = parsiraj(linija, trazi_kategoriju=True)
+        if not p:
             continue
-        en, hr = m.group(1).strip(), m.group(2).strip()
+        en, hr = p
         if len(en) < 4 or en.lower() == hr.lower() or en.lower() in hr.lower():
             continue
         oblici = {en}

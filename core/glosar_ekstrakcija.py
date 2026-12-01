@@ -83,7 +83,7 @@ def detektuj_jezik(epub_path):
     try:
         with zipfile.ZipFile(epub_path) as z:
             for n in z.namelist():
-                if not n.endswith((".xhtml", ".html", ".htm")):
+                if not n.lower().endswith((".xhtml", ".html", ".htm")):  # R10a-26
                     continue
                 try:
                     html = z.read(n).decode("utf-8", errors="replace")
@@ -115,9 +115,6 @@ def detektuj_jezik(epub_path):
                     " and ",
                     " of ",
                     " is ",
-                    " to ",
-                    " a ",
-                    " in ",
                     " that ",
                     " was ",
                     " he ",
@@ -129,11 +126,14 @@ def detektuj_jezik(epub_path):
                 en_score = en_rijeci * 3
 
                 if hr_score > en_score * 1.5:
+                    logger.info("detektuj_jezik: HR (hr=%d, en=%d) %s", hr_score, en_score, n)
                     return "HR"
                 if en_score > hr_score * 1.5:
+                    logger.info("detektuj_jezik: EN (hr=%d, en=%d) %s", hr_score, en_score, n)
                     return "EN"
     except Exception:
         logger.exception("[C1_kriticno] glosar_ekstrakcija.py:134 Exception")
+    logger.warning("detektuj_jezik: nije odlucio, podrazumijevano EN (%s)", epub_path)  # R10a-26
     return "EN"
 
 
