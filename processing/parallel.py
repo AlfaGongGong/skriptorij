@@ -48,6 +48,9 @@ def _env_int(ime, zadano):
 _MAX_PONOVNIH = _env_int("BOOKLYFI_PONOVNIH", 6)
 _RETRY_PAUZA = _env_int("BOOKLYFI_PONOVNIH_PAUZA", 20)
 _RETRY_PAUZA_MAX = 120
+# X01b: drugi prolaz poglavlja za blokove koji su pali nakon svih ponovnih pokusaja
+_DRUGI_PROLAZ = _env_int("BOOKLYFI_DRUGI_PROLAZ", 2)
+_DRUGI_PROLAZ_PAUZA = _env_int("BOOKLYFI_DRUGI_PROLAZ_PAUZA", 180)
 
 
 class AdaptiveParallelism:
@@ -86,6 +89,47 @@ class AdaptiveParallelism:
         dynamic = max(2, min(total_active // 2, 6))
 
         return min(dynamic, _SLIDING_WINDOW_SIZE)
+
+    async def drugi_prolaz(self, chunks, file_name, results, p_ctx_func, n_ctx_func):
+        """X01b: blokovi bez prijevoda (None) dobivaju jos jedan krug nakon pauze,
+        prije nego worker upise NEPREVEDENO marker. Mijenja results na mjestu."""
+        for _krug in range(_DRUGI_PROLAZ):
+            _fale = [i for i, (_r, _e) in enumerate(results) if _r is None and _e != "QUOTA_STOP"]
+            if not _fale or getattr(self.engine, "kvota_stop", False):
+                break
+            _pauza = _DRUGI_PROLAZ_PAUZA * (_krug + 1)
+            self.engine.log(
+                f"🔁 [{file_name}] Drugi prolaz {_krug + 1}/{_DRUGI_PROLAZ}: "
+                f"{len(_fale)} blok(ova) bez prijevoda {_fale}, cekam {_pauza}s",
+                "warning",
+            )
+            _t_rest, _stop = _pauza, False
+            while _t_rest > 0 and not _stop:
+                _sc = getattr(self.engine, "shared_controls", None)
+                _stop = isinstance(_sc, dict) and bool(_sc.get("stop"))
+                if not _stop:
+                    await asyncio.sleep(min(5, _t_rest))
+                    _t_rest -= 5
+            if _stop:
+                return results
+            for idx in _fale:
+                _sc = getattr(self.engine, "shared_controls", None)
+                if isinstance(_sc, dict) and _sc.get("stop"):
+                    return results
+                try:
+                    res, eng = await self.engine.process_chunk_with_ai(
+                        chunks[idx], p_ctx_func(chunks, idx), n_ctx_func(chunks, idx), idx, file_name
+                    )
+                except Exception as e:
+                    self.engine.log(f"❌ Drugi prolaz, blok {idx}: {e}", "error")
+                    continue
+                if res is not None:
+                    results[idx] = (res, eng)
+                    self.engine.log(f"✅ [{file_name}] Blok {idx} spasen u drugom prolazu ({eng})", "warning")
+                elif eng == "QUOTA_STOP":
+                    results[idx] = (None, eng)
+                    return results
+        return results
 
     async def process_chunks_parallel(self, chunks, file_name, p_ctx_func, n_ctx_func):
         """
@@ -201,6 +245,12 @@ class AdaptiveParallelism:
                 self.engine.log(f"📦 Blok {idx} završen ({eng})", "tech")
             except Exception as e:
                 self.engine.log(f"❌ Nezabilježena task greška: {e}", "error")
+
+        # X01b: drugi prolaz za blokove koji su ostali bez prijevoda
+        try:
+            await self.drugi_prolaz(chunks, file_name, results, p_ctx_func, n_ctx_func)
+        except Exception as e:
+            self.engine.log(f"❌ Drugi prolaz greska: {e}", "error")
 
         # Humanizovana pauza nakon cijelog batcha (između poglavlja)
         delay = random.uniform(*self._human_delay)
