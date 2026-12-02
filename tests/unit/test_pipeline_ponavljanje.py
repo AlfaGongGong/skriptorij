@@ -81,3 +81,24 @@ def test_chk_obrana_pri_citanju():
            + " \u2014 Javila si da je pad petnaest stopa!" * 2 + "</p>")
     assert f(rep).count("Javila si") == 1
     assert f("<p>Ne! Ne! Ne!</p>") == "<p>Ne! Ne! Ne!</p>"
+
+
+def test_fleksibilno_trazenje_sidra(tmp_path):
+    ck = _ck(tmp_path, "<p>svaki <em>metar</em>\u00a0udaljen od   zida.</p>")
+    isp = [{"id": "1", "fajl": "a.xhtml", "blok": 0,
+            "staro": "svaki metar udaljen od zida", "novo": "svaka stopa udaljena od zida"}]
+    st = ao.primijeni(ck, isp, log=_tih)
+    assert st["ok"] == 1
+    assert "svaka stopa udaljena od zida" in _citaj(ck)
+    st = ao.primijeni(ck, isp, log=_tih)
+    assert st["vec"] == 1
+
+
+def test_fleksibilno_odbija_neuparene_tagove(tmp_path):
+    # raspon "svaki <em>metar udaljen" ima otvoreni <em> bez zatvaranja -> odbija se
+    ck = _ck(tmp_path, "<p>svaki <em>metar udaljen</em> od zida i dalje</p><p>x</p>")
+    isp = [{"id": "1", "fajl": "a.xhtml", "blok": 0,
+            "staro": "svaki metar udaljen", "novo": "NOVO"}]
+    st = ao.primijeni(ck, isp, log=_tih)
+    assert st["ok"] == 0 and st["fail"] == 1
+    assert "NOVO" not in _citaj(ck)

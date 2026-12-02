@@ -19,6 +19,41 @@ def _kandidati(ck, fajl, blok):
             if not p.name.endswith((".prevod.chk", ".lektura.chk"))]
 
 
+def _tagovi_ok(s):
+    """True ako su tagovi u rasponu u paru (nema zalutalog zatvarajuceg ni otvorenog bez zatvaranja)."""
+    import re as _re_ao
+    void = {"br", "hr", "img", "meta", "link", "input", "col", "area", "base", "wbr", "source", "track", "param", "embed"}
+    stog = []
+    for m in _re_ao.finditer(r"<(/?)([A-Za-z][A-Za-z0-9:-]*)[^>]*?(/?)>", s):
+        zatv, ime, samo = m.group(1), m.group(2).lower(), m.group(3)
+        if samo or ime in void:
+            continue
+        if zatv:
+            if not stog or stog[-1] != ime:
+                return False
+            stog.pop()
+        else:
+            stog.append(ime)
+    return not stog
+
+
+def _fleksibilno(t, staro):
+    """Staro nije nadjeno doslovno: trazi iste rijeci s proizvoljnim razmacima/nbsp/tagovima izmedju.
+    (start, end) | None | 'dup'. Raspon s neuparenim tagovima se odbija."""
+    import re as _re_ao
+    rijeci = str(staro).split()
+    if len(rijeci) < 3:
+        return None
+    rx = _re_ao.compile(r"(?:\s|&nbsp;|<[^>]*>)+".join(_re_ao.escape(r) for r in rijeci))
+    m = list(rx.finditer(t))
+    if not m:
+        return None
+    if len(m) > 1:
+        return "dup"
+    s, e = m[0].start(), m[0].end()
+    return (s, e) if _tagovi_ok(t[s:e]) else None
+
+
 def _nadji(t, isp):
     """(start, end) | None (nema) | 'dup' (nejednoznacno)"""
     if "od" in isp:
@@ -38,7 +73,7 @@ def _nadji(t, isp):
     staro = isp["staro"]
     n = t.count(staro)
     if n == 0:
-        return None
+        return _fleksibilno(t, staro)
     if n > 1:
         return "dup"
     i = t.find(staro)
@@ -84,6 +119,8 @@ def _vec_primijenjeno(t, r, isp):
     staro = isp.get("staro") or ""
     if not novo or novo == staro:
         return False
+    if t[s:e] != staro:
+        return t[s:e] == novo
     k = novo.find(staro)
     if k < 0:
         return False
