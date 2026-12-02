@@ -22,10 +22,8 @@ GLAGOLI = [
     #    Nepostojeci oblici koje AI stvara po analogiji
     # ══════════════════════════════════════════════════════════════
     # "popivajući" → "ispijajući" (gerundiv od "popiti" ne postoji)
-    (r"\bpopivajući\b", "ispijajući"),
     (r"\bpopivat\b", "ispijati"),
     # "uzdisnuo" → "uzdahnuo" (pravilni perfekt od "uzdahnuti")
-    (r"\buzdisnuo\b", "uzdahnuo"),
     (r"\buzdisla\b", "uzdahnula"),
     (r"\buzdisli\b", "uzdahnuli"),
     (r"\buzdisnuti\b", "uzdahnuti"),
@@ -35,25 +33,10 @@ GLAGOLI = [
     (r"\bosmijehnuli\b", "nasmiješili"),
     (r"\bosmijehnuti\b", "nasmiješiti se"),
     # "voljevao" — halucinacija, ne postoji
-    (r"\bvoljevao\b", "volio"),
-    (r"\bvoljevala\b", "voljela"),
-    (r"\bvoljevali\b", "voljeli"),
     # "hodavao" / "hodavala" — iterativni imperfekt ne postoji za "hodati"
-    (r"\bhodavao\b", "hodao"),
-    (r"\bhodavala\b", "hodala"),
-    (r"\bhodavali\b", "hodali"),
     # "gledavao" — ne postoji
-    (r"\bgledavao\b", "gledao"),
-    (r"\bgledavala\b", "gledala"),
-    (r"\bgledavali\b", "gledali"),
     # "vidjevao" — ne postoji (vid- je korijen, perfekt je vidio)
-    (r"\bvidjevao\b", "vidio"),
-    (r"\bvidjevala\b", "vidjela"),
-    (r"\bvidjevali\b", "vidjeli"),
     # "čujevao" — ne postoji
-    (r"\bčujevao\b", "čuo"),
-    (r"\bčujevala\b", "čula"),
-    (r"\bčujevali\b", "čuli"),
     # "pisavao" — halucinacija
     (r"\bpisavao\b", "pisao"),
     (r"\bpisavala\b", "pisala"),
@@ -102,3 +85,19 @@ GLAGOLI = [
     (r"\bvrši\s+pritisak\b", "pritišće"),
     (r"\bvršio\s+pritisak\b", "pritiskao"),
 ]
+
+# M01b: jedan zajednički popis haluciniranih oblika = core/kalkovi/morfologija_blacklist.HALUCIRANI_OBLICI.
+# Ovdje su ostale samo ručne stavke koje tamo ne postoje (uzdisla, osmijehnuo, pisavao...).
+import re as _re_gl
+
+try:
+    from core.kalkovi.morfologija_blacklist import HALUCIRANI_OBLICI as _HAL
+
+    _ISKLJUCI_HAL = {"sijedio"}  # sijediti je postojeći glagol; ne zamjenjivati slijepo
+    _vec = {_p0 for _p0, _ in GLAGOLI}
+    for _k, _v in _HAL.items():
+        _p1 = r"\b" + _re_gl.escape(_k) + r"\b"
+        if _k not in _ISKLJUCI_HAL and _p1 not in _vec:
+            GLAGOLI.append((_p1, _v))
+except ImportError:
+    pass

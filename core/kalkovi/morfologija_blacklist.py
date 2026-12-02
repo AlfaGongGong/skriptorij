@@ -129,14 +129,13 @@ NIKAD na -avao ili -ivao osim ako je to standardni oblik (npr. poznavao ✓, či
 # ── 4. REGEX PATTERNE ─────────────────────────────────────────────────────
 import re
 
+# M01b: skener traži SAMO točne riječi iz HALUCIRANI_OBLICI (prije: svaki -avao/-ivao glagol,
+# pa su davao/prodavao/skrivao... palili suvišne AI pozive)
 HALUCINACIJA_REGEX: list[re.Pattern] = [
-    re.compile(r"\b\w+[aei]vao\b", re.IGNORECASE),
-    re.compile(r"\b\w+[aei]vala\b", re.IGNORECASE),
-    re.compile(r"\b\w+ivao\b", re.IGNORECASE),
-    re.compile(r"\bpopivajući\b", re.IGNORECASE),
-    re.compile(r"\buzdisnuo\b", re.IGNORECASE),
-    re.compile(r"\bsijedio\b", re.IGNORECASE),
-    re.compile(r"\b\w+(avao|ivao|evao)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:" + "|".join(re.escape(_k) for _k in sorted(HALUCIRANI_OBLICI, key=len, reverse=True)) + r")\b",
+        re.IGNORECASE,
+    ),
 ]
 
 HALUCINACIJA_WHITELIST: set[str] = {
@@ -172,7 +171,6 @@ HALUCINACIJA_WHITELIST: set[str] = {
     "osjećali",
     "nalazivao",
     "čitavao",
-    "pisivao",
     "dolazivao",
     "odlazivao",
     "saznavao",
