@@ -35,8 +35,19 @@ _SLIDING_WINDOW_SIZE = 3  # PROBLEM #1 fix: bio 1 (ubijao dinamički algoritam);
 
 
 # P2.9: ponovni pokusaji kad blok padne (429 oluja); .prevod.chk cache cini ponovni pokusaj jeftinim
-_MAX_PONOVNIH = 2
-_RETRY_PAUZA = 20
+def _env_int(ime, zadano):
+    import os
+    try:
+        v = int(os.environ.get(ime, "") or zadano)
+    except ValueError:
+        v = zadano
+    return v if v >= 0 else zadano
+
+
+# 503 "high demand" oluje traju minutama: do 6 ponovnih pokusaja, pauza raste do _RETRY_PAUZA_MAX
+_MAX_PONOVNIH = _env_int("BOOKLYFI_PONOVNIH", 6)
+_RETRY_PAUZA = _env_int("BOOKLYFI_PONOVNIH_PAUZA", 20)
+_RETRY_PAUZA_MAX = 120
 
 
 class AdaptiveParallelism:
@@ -155,13 +166,21 @@ class AdaptiveParallelism:
                         if eng == "QUOTA_STOP":
                             break
                         if _pokusaj < _MAX_PONOVNIH:
-                            _pauza = _RETRY_PAUZA * (_pokusaj + 1)
+                            _pauza = min(_RETRY_PAUZA * (_pokusaj + 1), _RETRY_PAUZA_MAX)
                             self.engine.log(
                                 f"🔄 Blok {idx} nije obrađen ({eng}) — ponovni pokušaj "
                                 f"{_pokusaj + 1}/{_MAX_PONOVNIH} za {_pauza}s",
                                 "warning",
                             )
-                            await asyncio.sleep(_pauza)
+                            _t_rest, _stop = _pauza, False
+                            while _t_rest > 0 and not _stop:
+                                _sc = getattr(self.engine, "shared_controls", None)
+                                _stop = isinstance(_sc, dict) and bool(_sc.get("stop"))
+                                if not _stop:
+                                    await asyncio.sleep(min(5, _t_rest))
+                                    _t_rest -= 5
+                            if _stop:
+                                break
                     return idx, res, eng
                 except Exception as e:
                     self.engine.log(f"❌ Task greška za blok {idx}: {e}", "error")
