@@ -175,6 +175,35 @@ async def _validiraj_glosar_poglavlja(engine, poglavlje_tekst: str, file_name: s
 
     # Ograniči dužinu teksta da ne prekoračimo context window
     cist_tekst = BeautifulSoup(poglavlje_tekst, "html.parser").get_text()[:6000]
+
+    # X02: kes validacije po poglavlju; restart ne zove AI ponovo za vec provjereno poglavlje
+    import hashlib as _hl_gv
+    import json as _json_gv
+
+    _gv_hash = _hl_gv.sha256(poglavlje_tekst.encode("utf-8", errors="ignore")).hexdigest()[:16]
+    _gv_file = None
+    try:
+        _gv_file = engine.checkpoint_dir / "glosar_validacija" / (file_name + ".json")
+        if not getattr(engine, "_force_reprocess", False) and _gv_file.exists():
+            _gv = _json_gv.loads(_gv_file.read_text("utf-8"))
+            if _gv.get("hash") == _gv_hash:
+                for _p in _gv.get("problemi", []):
+                    if not isinstance(_p, dict):
+                        continue
+                    _t = _p.get("termin_original", _p.get("termin", ""))
+                    _pr = _p.get("preporuka", "")
+                    if _t and _pr:
+                        _k = f"\n{_t} → {_pr} [KOREKCIJA iz poglavlja {file_name}]"
+                        if _k not in engine.glosar_tekst:
+                            engine.glosar_tekst += _k
+                engine.log(
+                    f"⏭️ Glosar validacija [{file_name}]: već provjereno, preskačem AI.",
+                    "tech",
+                )
+                return
+    except Exception:
+        logger.debug("[X02] kes glosar validacije nije citljiv")
+
     prompt = (
         f"GLOSAR:\n{glosar[:1500]}\n\n"
         f"PREVEDENI TEKST POGLAVLJA:\n{cist_tekst}\n\n"
@@ -247,6 +276,22 @@ async def _validiraj_glosar_poglavlja(engine, poglavlje_tekst: str, file_name: s
         # Osiguraj da su problemi lista diktova
         if not isinstance(problemi, list):
             problemi = []
+
+        # X02: spremi rezultat provjere za sljedeci restart
+        try:
+            if _gv_file is not None:
+                _gv_file.parent.mkdir(parents=True, exist_ok=True)
+                _sprem = [x for x in problemi if isinstance(x, dict)] if (not konzistentno and problemi) else []
+                atomic_write_text(
+                    _gv_file,
+                    _json_gv.dumps(
+                        {"hash": _gv_hash, "problemi": _sprem, "sazetak": sazetak},
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+        except Exception:
+            logger.debug("[X02] kes glosar validacije nije upisan")
 
         if not konzistentno and problemi:
             engine.log(
