@@ -29,8 +29,10 @@
 <div id="zavrsi">
   <button id="b-zavrsi-dry">📊 Pregled: što će se primijeniti</button>
   <button id="b-zavrsi">🏁 Završi i složi EPUB</button>
+  <div class="box" id="z-kraj" style="display:none;white-space:pre-wrap"></div>
   <div class="box" id="z-status"></div>
 </div>
+<div id="nav-pocetna" style="margin:14px 0"><button id="b-pocetna" type="button">🏠 Natrag na početnu</button></div>
 <script>
 var kartice = [], i = 0, zadnje = [], zauzet = false, prijedlog = "";
 function el(id) { return document.getElementById(id); }
@@ -104,6 +106,45 @@ el("b-preskoci").onclick = function () { odluci("preskoci"); };
 el("b-prihvati").onclick = function () { odluci("prevedi_ponovo", prijedlog); };
 el("b-staro").onclick = function () { odluci("ostavi"); };
 el("b-ponisti").onclick = ponisti;
+el("b-pocetna").onclick = function () { location.href = "/"; };
+var KORACI = {ispravke: "upisujem ispravke u prijevod", backup_epub: "spremam sigurnosnu kopiju",
+  rebuild: "slažem EPUB iz prijevoda", popravci: "popravljam EPUB", epub_gate: "provjera kapije",
+  provjera: "provjeravam novi tekst", audit: "revizija kvalitete", epubcheck: "EPUBCheck"};
+function zProgres(s) {
+  var b = el("z-kraj"); b.style.display = "block";
+  b.textContent = "⏳ Radi… korak: " + (KORACI[s.korak] || s.korak || "priprema") + ".\nNe zatvaraj stranicu; javit će se kad bude gotovo.";
+}
+function zKodTekst(k) {
+  if (k === null || k === undefined) return "preskočeno";
+  return k === 0 ? "prošlo ✔" : "ima nalaza ✖";
+}
+function zKraj(s) {
+  var st = s.stanje;
+  if (st !== "gotovo" && st !== "gotovo_s_nalazima" && st !== "pao") return;
+  var b = el("z-kraj"); b.style.display = "block";
+  var r = [];
+  if (st === "gotovo") r.push("✅ Gotovo. EPUB je složen i sve provjere su prošle.");
+  else if (st === "gotovo_s_nalazima") r.push("⚠️ EPUB je složen i spremljen, ali provjere imaju nalaza (niže). Možeš ga čitati.");
+  else r.push("❌ Nije uspjelo: " + (s.greska || "nepoznata greška") + (s.vraceno ? ". Izmjene su vraćene na staro." : "."));
+  if (s.ukupno !== undefined) {
+    var f = s.ispravke || {};
+    r.push("Ispravci prijevoda: primijenjeno " + ((f.ok || 0) + (f.vec || 0)) + " od " + s.ukupno + (f.fail ? ", nije uspjelo " + f.fail : "") + ".");
+  }
+  if (s.provjera && s.provjera.novo_u_epubu !== undefined) {
+    var nn = (s.provjera.nije_nadjeno || []).length;
+    r.push("Novi tekst je pronađen u EPUB-u: " + s.provjera.novo_u_epubu + (nn ? " (za " + nn + " ispravka nije)" : "") + ".");
+  }
+  if (s.kapija) {
+    r.push("Provjere: kapija " + zKodTekst(s.kapija.epub_gate) + ", popravci " + zKodTekst(s.kapija.epub_fix) +
+           ", revizija " + zKodTekst(s.kapija.audit) + ", EPUBCheck " + zKodTekst(s.kapija.epubcheck) + ".");
+  }
+  if (s.styled) {
+    var dijelovi = String(s.styled).split("/");
+    r.push("EPUB je spremljen: " + dijelovi.pop() + "\nMapa: " + dijelovi.join("/") + "\nNe treba ništa preuzimati, datoteka je već na telefonu.");
+  }
+  b.textContent = r.join("\n");
+  try { b.scrollIntoView({behavior: "smooth", block: "center"}); } catch (e) {}
+}
 var zTimer = null;
 function zPrikazi(s) {
   var b = el("z-status"); b.style.display = "block";
@@ -127,8 +168,8 @@ function zPrikazi(s) {
 function zPoll() {
   fetch("/api/review/zavrsi/status").then(function (r) { return r.json(); }).then(function (s) {
     zPrikazi(s);
-    if (s.stanje === "tece") { zTimer = setTimeout(zPoll, 3000); }
-    else { zTimer = null; el("b-zavrsi").disabled = false; el("b-zavrsi-dry").disabled = false; }
+    if (s.stanje === "tece") { zProgres(s); zTimer = setTimeout(zPoll, 3000); }
+    else { zTimer = null; el("b-zavrsi").disabled = false; el("b-zavrsi-dry").disabled = false; zKraj(s); }
   }).catch(function (e) { poruka("Status nije dostupan: " + e.message); zTimer = setTimeout(zPoll, 5000); });
 }
 function zDry() {

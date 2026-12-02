@@ -1080,9 +1080,62 @@ async function showReport(s) {
     const dlBtn = document.getElementById("report-download");
     const close = () => { modal.classList.remove("open"); closeBtn.onclick = null; dlBtn.onclick = null; };
     closeBtn.onclick = close;
-    dlBtn.onclick = () => { window.location.href = "/api/download"; close(); };
+    dlBtn.style.display = "none"; // U01: EPUB je vec spremljen na telefon, preuzimanje nema smisla
 }
 window.showReport = showReport;
+
+// ═══════════════ U01: JASAN KRAJ PROCESA ═══════════════
+function _kraj_prikaz(s, st, pct, hasOutput) {
+    const strip = document.getElementById("download-strip");
+    let box = document.getElementById("kraj-poruka");
+    let vrsta = "";
+    let tekst = "";
+    if (!window._procAktivan) {
+        if (st.includes("GREŠKA")) {
+            vrsta = "greska";
+            tekst = "❌ Obrada nije uspjela: " + (s.status || st) + ". Pogledaj log u tabu Rad.";
+        } else if (st === "ZAUSTAVLJENO") {
+            vrsta = "stop";
+            tekst = "⏹ Obrada je zaustavljena" + (pct ? " na " + pct + "%" : "") + ". Napredak je sačuvan.";
+        } else if (pct >= 100 || st.includes("ZAVRŠEN")) {
+            vrsta = "ok";
+            tekst = "✅ Gotovo. " + (hasOutput
+                ? "EPUB je spremljen na telefon: " + String(s.output_file).split("/").pop()
+                : "Obrada je završena.");
+        }
+    }
+    if (!vrsta || !strip || !strip.parentNode) {
+        if (box) box.remove();
+        return;
+    }
+    const boje = {
+        ok: ["rgba(16,185,129,0.45)", "rgba(16,185,129,0.12)"],
+        stop: ["rgba(245,158,11,0.45)", "rgba(245,158,11,0.12)"],
+        greska: ["rgba(239,68,68,0.45)", "rgba(239,68,68,0.12)"],
+    };
+    if (!box) {
+        box = document.createElement("div");
+        box.id = "kraj-poruka";
+        const t = document.createElement("div");
+        t.id = "kraj-poruka-tekst";
+        box.appendChild(t);
+        const b = document.createElement("button");
+        b.id = "btn-kraj-pocetna";
+        b.type = "button";
+        b.textContent = "🏠 Natrag na početnu";
+        b.style.cssText = "margin-top:10px;padding:10px 14px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-size:1rem;";
+        b.onclick = () => {
+            try { clearSession(); } catch (_) {}
+            try { stopDashboardPolling(); } catch (_) {}
+            window.location.href = "/";
+        };
+        box.appendChild(b);
+        strip.parentNode.insertBefore(box, strip);
+    }
+    box.style.cssText = "margin:12px 0;padding:12px 14px;border-radius:10px;line-height:1.45;border:1px solid " + boje[vrsta][0] + ";background:" + boje[vrsta][1] + ";";
+    const tt = document.getElementById("kraj-poruka-tekst");
+    if (tt) tt.textContent = tekst;
+}
 
 function updateStatus(s) {
     if (!s) return;
@@ -1092,7 +1145,7 @@ function updateStatus(s) {
     const _pctLocal = s.pct || 0;
     if (!_autoStilTriggered && _lastPct < 100 && _pctLocal >= 100) {
         _autoStilTriggered = true;
-        setTimeout(() => { try { showReport(s); } catch (_) {} }, 800);
+        /* U01: izvjestaj-prozor s Download gumbom se vise ne otvara sam; kraj prikazuje traka u tabu Rad */
         const cb = document.getElementById("auto-stil");
         if (cb && cb.checked) {
             const book = s.book || s.output_file || s.file || STATE.book || "";
@@ -1320,11 +1373,11 @@ function updateStatus(s) {
             const finalBtn = document.getElementById("btn-download-final");
             if (hasOutput && isFinished) {
                 titleEl.textContent = "✅ Prijevod završen!";
-                subtitleEl.textContent = "EPUB je spreman za preuzimanje";
+                subtitleEl.textContent = "EPUB je spremljen na telefon" + (s.output_file ? ": " + String(s.output_file).split("/").pop() : "") + ".";
                 strip.style.borderColor = "rgba(16,185,129,0.3)";
                 strip.style.background =
                     "linear-gradient(135deg,rgba(16,185,129,0.1),rgba(6,182,212,0.1))";
-                finalBtn?.classList.remove("hidden");
+                finalBtn?.classList.add("hidden");   // U01: nema preuzimanja
                 // Sakrij progress kad je gotovo
                 const dp = document.getElementById("download-strip-progress");
                 const dm = document.getElementById("download-strip-meta");
@@ -1353,6 +1406,13 @@ function updateStatus(s) {
         st !== "ZAUSTAVLJENO" &&
         !st.includes("GREŠKA") &&
         pct < 100;
+
+    // U01: jasan kraj procesa (spinner staje, traka s ishodom i povratkom na pocetnu)
+    window._procAktivan = engineActive && !st.includes("ZAVRŠEN");
+    if (!window._procAktivan) {
+        document.querySelectorAll("#human-timeline .timeline-spinner").forEach((e) => e.remove());
+    }
+    try { _kraj_prikaz(s, st, pct, hasOutput); } catch (e) { console.error("[kraj]", e); }
     if (engineActive) {
         startQualityPolling();
     } else {
@@ -1728,7 +1788,7 @@ function updateHumanTimeline(events) {
         let cls = "timeline-item" + (isLast ? " active" : "");
         if (ev.type) cls += " " + ev.type;
 
-        const spinner = isLast ? '<span class="timeline-spinner"></span>' : "";
+        const spinner = (isLast && window._procAktivan !== false) ? '<span class="timeline-spinner"></span>' : "";
         html += `
             <div class="${cls}">
                 <div class="timeline-icon">${ev.icon}</div>
@@ -3993,6 +4053,7 @@ const EpubStyler = (() => {
 
             if (data.ok) {
                 _log('✅ Stilizacija završena!', 'success');
+                if ($statusText) $statusText.textContent = 'Gotovo ✓';
 
                 // Statistike
                 if ($resultCard)   $resultCard.style.display   = 'block';
@@ -4005,7 +4066,8 @@ const EpubStyler = (() => {
                     const epubName = data.epub_path.split('/').pop();
                     $btnDlEpub.href = `/api/download/${encodeURIComponent(epubName)}`;
                     $btnDlEpub.download = epubName;
-                    $btnDlEpub.style.display = 'inline-flex';
+                    $btnDlEpub.style.display = 'none';   // U01: bez preuzimanja
+                    _log('📁 EPUB je spremljen: ' + data.epub_path, 'success');
                 }
                 if (data.moonreader_css && $btnDlCss) {
                     const cssName = data.moonreader_css.split('/').pop();
