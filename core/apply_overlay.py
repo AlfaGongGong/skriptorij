@@ -45,6 +45,52 @@ def _nadji(t, isp):
     return (i, i + len(staro))
 
 
+def srusi_tekst(t, staro, novo):
+    """Ako je 'novo' = 'staro' + dodatak, a u tekstu se staro+dodatak ponavlja 2+ puta zaredom
+    (posljedica stare neidempotentne primjene), svodi se na jedno ponavljanje."""
+    staro, novo = str(staro or ""), str(novo or "")
+    if not staro or len(novo) <= len(staro) or not novo.startswith(staro):
+        return t
+    dod = novo[len(staro):]
+    if not dod.strip():
+        return t
+    dvo, jedan = staro + dod + dod, staro + dod
+    while dvo in t:
+        t = t.replace(dvo, jedan)
+    return t
+
+
+def _srusi_u_fajlu(p, t, isp, bdir, dry, log, oid):
+    nt = srusi_tekst(t, isp.get("staro"), isp.get("novo"))
+    if nt == t:
+        return t
+    if not dry:
+        if bdir:
+            Path(bdir).mkdir(parents=True, exist_ok=True)
+            b = Path(bdir) / p.name
+            if not b.exists():
+                b.write_bytes(p.read_bytes())
+        p.write_bytes(nt.encode("utf-8"))
+    log(f"  CISCENJE {oid}: ponovljeni dodatak sveden na jedan u {p.name}{' (dry)' if dry else ''}")
+    return nt
+
+
+def _vec_primijenjeno(t, r, isp):
+    """True ako je ispravka vec u tekstu (i kad 'novo' sadrzi 'staro', pa staro jos postoji)."""
+    novo = isp.get("novo") or ""
+    s, e = r
+    if "od" in isp:
+        return t[s:e] == novo
+    staro = isp.get("staro") or ""
+    if not novo or novo == staro:
+        return False
+    k = novo.find(staro)
+    if k < 0:
+        return False
+    a = s - k
+    return a >= 0 and t[a:a + len(novo)] == novo
+
+
 def primijeni(ck, ispravke, strict=False, bdir=None, dry=False, log=print):
     ck = Path(ck)
     st = {"ok": 0, "vec": 0, "fail": 0}
@@ -64,7 +110,11 @@ def primijeni(ck, ispravke, strict=False, bdir=None, dry=False, log=print):
         hit, applied, dup = [], [], []
         for p in cands:
             t = p.read_bytes().decode("utf-8")
+            t = _srusi_u_fajlu(p, t, isp, bdir, dry, log, oid)
             r = _nadji(t, isp)
+            if isinstance(r, tuple) and _vec_primijenjeno(t, r, isp):
+                applied.append(p)
+                continue
             if r == "dup":
                 dup.append(p)
             elif r is None:

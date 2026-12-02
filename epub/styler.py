@@ -2029,6 +2029,27 @@ def _razdvoji_zalijepljena(files, poglavlja, log):
     return nova, dijelovi, izmjene
 
 
+_CHK_TAG_BEZ_ZATVARANJA = re.compile(
+    r'(<(?:p|div|h[1-6]|li|blockquote|span|em|strong)(?:\s+[A-Za-z_:][-\w:.]*\s*=\s*"[^"<>]*")+)'
+    r'(?=[^\s>/])(?![A-Za-z_:][-\w:.]*\s*=)', re.I)
+_CHK_TAG_RAZMAK = re.compile(
+    r'(<(?:p|div|h[1-6]|li|blockquote)(?:\s+[A-Za-z_:][-\w:.]*\s*=\s*"[^"<>]*")+)(\s+)'
+    "(?=[\u2014\u2013\u201e\u201c\u201d\u00ab\u2026])", re.I)
+_CHK_UNKNOWN = re.compile(r"</?unknown\b[^>]*>", re.I)
+_CHK_PONOVLJENO = re.compile(r"(?<!\w)([^<>\n]{13,300}?[.!?\u2026])(?:\s*\1){2,}")
+
+
+def _popravi_chk_tekst(t):
+    """Obrana pri citanju .chk: slomljen tag (<p class="x"— tekst, bez '>'), nepoznati tag
+    <unknown>, i ista recenica 3+ puta zaredom (ostatak stare neidempotentne primjene odluka)."""
+    if not t:
+        return t
+    t = _CHK_TAG_BEZ_ZATVARANJA.sub(r"\1>", t)
+    t = _CHK_TAG_RAZMAK.sub(r"\1>\2", t)
+    t = _CHK_UNKNOWN.sub("", t)
+    return _CHK_PONOVLJENO.sub(r"\1", t)
+
+
 def run_epub_styler(
     epub_path, output_path=None, fleet=None, log_callback=None, options=None
 ):
@@ -2503,6 +2524,9 @@ def run_epub_styler(
                 _chk_po_fajlu.setdefault(_m.group(1), {})[int(_m.group(2))] = _f
 
             def _ocisti_chk(t):
+                return _popravi_chk_tekst(_ocisti_chk_sirovo(t))
+
+            def _ocisti_chk_sirovo(t):
                 t = _re_s.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", t)
                 if t.strip().startswith("{"):
                     try:

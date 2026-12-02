@@ -215,6 +215,21 @@ def primijeni_u_html(ck, ispravke, bdir=None, log=print, dry=False):
             st["fail"] += 1
             continue
         novo_h = html.escape(novo, quote=False)
+        _t0 = t
+        t = _overlay().srusi_tekst(t, staro, novo)
+        t = _overlay().srusi_tekst(t, html.escape(staro, quote=False), novo_h)
+        if t != _t0 and not dry:
+            if bdir:
+                Path(bdir).mkdir(parents=True, exist_ok=True)
+                _b0 = Path(bdir) / ("html_" + p.name)
+                if not _b0.exists():
+                    _b0.write_bytes(p.read_bytes())
+            atomic_write_text(p, t, encoding="utf-8")
+            log(f"  HTML CISCENJE {oid}: ponovljeni dodatak sveden na jedan u {p.name}")
+        if staro and novo and novo != staro and staro in novo and (novo in t or novo_h in t):
+            log(f"  HTML VEC {oid}: {p.name}")
+            st["vec"] += 1
+            continue
         pogodak = None
         odbijen = False
         for var in (staro, html.escape(staro, quote=False)):
