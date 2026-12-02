@@ -4379,10 +4379,12 @@ async function auto_stiliziraj(bookName) {
         const r = await fetch("/api/style_epub", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({file: bookName}),
+            body: JSON.stringify({file: bookName, auto: true}),
         });
         const d = await r.json();
-        if (d.ok) {
+        if (d.ok && d.preskoceno) {
+            console.log("[AUTO-STIL] preskočeno:", d.poruka);
+        } else if (d.ok) {
             if (typeof _log === "function") _log("✨ Auto-stilizacija završena", "success");
         } else {
             if (typeof _log === "function") _log("⚠️ Auto-stilizacija: " + d.error, "warn");

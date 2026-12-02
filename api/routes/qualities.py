@@ -522,6 +522,32 @@ def patch_quality_score(stem):
         return jsonify({"error": str(e)}), 500
 
 
+import threading as _th_stil
+import time as _t_stil
+
+_STIL_LOCK = _th_stil.Lock()
+_STIL_U_TIJEKU = {}
+_STIL_ZAVRSENO = {}
+
+
+def _stil_pocni(kljuc, auto):
+    """None = nastavi. Tekst = preskoci: stilizacija te knjige je vec u tijeku, ili je
+    AUTOMATSKA pokrenuta za nju prije manje od 10 min (sucelje je znalo slati vise poziva)."""
+    with _STIL_LOCK:
+        if kljuc in _STIL_U_TIJEKU:
+            return "stilizacija za ovu knjigu je vec u tijeku"
+        if auto and _t_stil.time() - _STIL_ZAVRSENO.get(kljuc, 0) < 600:
+            return "automatska stilizacija je nedavno vec odradjena"
+        _STIL_U_TIJEKU[kljuc] = _t_stil.time()
+    return None
+
+
+def _stil_kraj(kljuc):
+    with _STIL_LOCK:
+        _STIL_U_TIJEKU.pop(kljuc, None)
+        _STIL_ZAVRSENO[kljuc] = _t_stil.time()
+
+
 @bp.route("/api/style_epub", methods=["POST"])
 def style_epub_endpoint():
     """
@@ -573,10 +599,17 @@ def style_epub_endpoint():
         output_path = Path(OUTPUT_DIR) / output_path
 
     options = data.get("options", {})
+    _kljuc_stil = str(epub_path.resolve())
+    _preskoci = _stil_pocni(_kljuc_stil, bool(data.get("auto")))
+    if _preskoci:
+        return jsonify({"ok": True, "preskoceno": True, "poruka": _preskoci}), 200
 
     try:
-        manager = EpubStylerManager(epub_path=epub_path, output_path=output_path, log_callback=_log)
-        result = manager.stilizuj(options=options)
+        try:
+            manager = EpubStylerManager(epub_path=epub_path, output_path=output_path, log_callback=_log)
+            result = manager.stilizuj(options=options)
+        finally:
+            _stil_kraj(_kljuc_stil)
         
         result["audit"] = audit_msgs[-30:]
         status_code = 200 if result.get("ok") else 500
