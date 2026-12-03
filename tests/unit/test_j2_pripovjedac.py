@@ -59,10 +59,8 @@ def test_idempotentno(tmp_path):
     assert P._prip_korak(e, a, "p3", 0) == a
 
 
-def test_v1_i_v2_zovu_korak():
+def test_v1_zove_korak():  # N02: V2 grana arhivirana
     assert "_prip_korak(self, finalno" in inspect.getsource(P._primijeni_kalkove_i_validator)
-    src = inspect.getsource(P.process_chunk_with_retry)
-    assert "_prip_korak(self, tekst" in src and "_prip_upute(self, file_name)" in src
 
 
 def test_imenice_nisu_participi(tmp_path):
