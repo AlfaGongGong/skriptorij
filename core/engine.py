@@ -115,7 +115,7 @@ class SkriptorijAllInOne:
             txt = _default_work_dir / "text"
             if (
                 ckpt.exists() and any(ckpt.glob("*.chk"))
-                and ((txt.exists() and any(txt.glob("*.*html"))) or any(_default_work_dir.glob("*.*html")))  # P2.2 html u korijenu
+                and ((txt.exists() and any(txt.glob("*.*html"))) or any(_default_work_dir.glob("*.*html")) or any("checkpoints" not in _p.parts for _p in _default_work_dir.rglob("*.*html")))  # P2.2 html u korijenu; X03 bilo gdje
             ):
                 return _default_work_dir
 

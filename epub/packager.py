@@ -548,6 +548,13 @@ def _spoji_chk_u_html(engine):
     # u _skr_The_Trouble_With_Peace (od pre output-rename faze).
     from config.settings import CHECKPOINT_BASE_DIR as _CPB
 
+    def _ima_html_bilo_gdje(d):
+        # X03: HTML moze biti u OEBPS/... a ne samo u text/ ili korijenu
+        try:
+            return any("checkpoints" not in _x.parts for _x in d.rglob("*.*html"))
+        except Exception:
+            return False
+
     def _nadji_skr_folder():
         """Vrati _skr_ folder koji ima i .chk i text/ HTML."""
         # 1. Trenutni — mora imati .chk I text/ HTML
@@ -555,6 +562,7 @@ def _spoji_chk_u_html(engine):
         txt = work_dir / "text"
         if ckpt.exists() and any(ckpt.glob("*.chk")) and (
             (txt.exists() and any(txt.glob("*.*html"))) or any(work_dir.glob("*.*html"))
+            or _ima_html_bilo_gdje(work_dir)  # X03
         ):
             return work_dir
 
@@ -585,7 +593,16 @@ def _spoji_chk_u_html(engine):
 
     pravi_skr = _nadji_skr_folder()
     if pravi_skr is None:
-        engine.log("⚠ _spoji_chk_u_html: nema _skr_ sa .chk + text/", "warning")
+        try:
+            _n_chk = len(list(checkpoint_dir.glob("*.chk"))) if checkpoint_dir.exists() else "nema mape"
+            _n_html = sum(1 for _ in work_dir.rglob("*.*html")) if work_dir.exists() else "nema mape"
+        except Exception:
+            _n_chk = _n_html = "?"
+        engine.log(
+            f"⚠ _spoji_chk_u_html: nema _skr_ sa .chk + text/ [X03 work_dir={work_dir} "
+            f"chk={_n_chk} html={_n_html}]",
+            "warning",
+        )
         engine._spoji_bez_skr = True  # G37: finalize odlucuje je li to greska
         return 0
 
@@ -976,7 +993,7 @@ def finalize(self):
 
         except Exception as _me:
             with contextlib.suppress(Exception):
-                self.log(f"⚠ Metadata greška: {_me}", "warning")
+                self.log(f"⚠ Metadata greška: {_me}", "tech" if isinstance(_me, FileNotFoundError) else "warning")
 
 
         # FIX 2026-10-26: Spoji .chk u HTML pre pakovanja.
