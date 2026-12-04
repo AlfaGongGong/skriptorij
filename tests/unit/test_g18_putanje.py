@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DIRS = ["core", "processing", "network", "analysis", "epub", "api", "utils"]
-IZUZETCI = {"epub/styler_ai.py"}
+IZUZETCI = set()
 
 
 def _py():
