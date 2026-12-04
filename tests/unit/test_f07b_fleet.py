@@ -70,4 +70,4 @@ def test_http_client_bez_dupliranja():
 def test_router_koristi_has_available_key():
     src = open(os.path.join(ROOT, "network", "provider_router.py"), encoding="utf-8").read()
     assert len(re.findall(r"self\.fleet\.has_available_key\(prov_upper\)", src)) == 2
-    assert "fleet.has_available_key(prov_u)" in src
+    # N02: druga provjera je bila u ProviderRouterV2 (arhiviran u archive/v2_put)

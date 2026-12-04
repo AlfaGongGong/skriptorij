@@ -1178,14 +1178,6 @@ except ImportError:
     _validator_ok = False
 
 try:
-    from network.provider_router import provider_router_v2
-
-    _router_v2_ok = True
-except ImportError:
-    logger.warning("workers: provider_router_v2 nije dostupan")
-    _router_v2_ok = False
-
-try:
     from core.quality import ocijeni_kvalitet
 
     _quality_ok = True
