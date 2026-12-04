@@ -12,7 +12,7 @@ def test_prompti_bez_dopustanja_navodnika_za_dijalog():
     assert "\u00bbtekst\u00bb ili" not in p
     assert "Dijalog u navodnicima \u201e\u2026\u201d je ISPRAVAN" not in p
     assert "REPLIKE DIJALOGA" in p
-    assert "ISKLJU\u010cIVO s em-crticom" in p
+    # N02: 'ISKLJUCIVO s em-crticom' bila je u V2 TIP_BLOKA_PATCHES (arhivirano)
 
 
 def test_workers_scorer_ne_hvali_navodnike():
@@ -21,7 +21,6 @@ def test_workers_scorer_ne_hvali_navodnike():
     assert "replika s em-crticom" in w
 
 
-def test_prompt_se_slaze():
-    from core.prompts import get_system_prompt
-    s = get_system_prompt("prevodilac", "gemini_25_flash", "dijalog")
-    assert "em-crtic" in s and "NIKAD u navodnicima" in s
+def test_prompt_se_slaze():  # N02: V2 get_system_prompt arhiviran, provjera na V1 predlosku
+    from core.prompts import PREVODILAC_TEMPLATE
+    assert "em-crtic" in PREVODILAC_TEMPLATE and "NIKAD u navodnicima" in PREVODILAC_TEMPLATE

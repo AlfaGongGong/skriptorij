@@ -1154,14 +1154,6 @@ except ImportError:
     _profiles_ok = False
 
 try:
-    from core.prompts import get_system_prompt
-
-    _prompts_v2_ok = True
-except ImportError:
-    logger.warning("workers: core.prompts nije dostupan, koristim fallback")
-    _prompts_v2_ok = False
-
-try:
     from core.kalkovi.engine import kalkovi_engine
 
     _kalkovi_ok = True
