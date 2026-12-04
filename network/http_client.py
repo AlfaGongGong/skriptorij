@@ -672,7 +672,16 @@ async def _async_http_post(
     _proxy: dict | None = None,
 ) -> dict | None:
     # FIX: prov za semaphore — GEMMA i GEMINI zasebni, ne dijele 90s blokadu
-    await acquire_key(key, prov)
+    try:
+        await acquire_key(key, prov)
+    except RuntimeError as _e_ak:
+        # B01: ključ nedostupan (cooldown/RPD/semafor) = neuspjeli poziv; rotacija ide dalje
+        _F12_STATUS[(key, url)] = "nedostupan"
+        self.log(
+            f"[{prov_upper}] ključ ...{key[-4:]} nedostupan: {redaktiraj(str(_e_ak))[:120]} — sljedeći ključ",
+            "warning",
+        )
+        return None
     _oslobodjen = False
 
     def _oslobodi_brave() -> None:
@@ -1119,7 +1128,7 @@ async def _call_gemini_with_full_rotation(
                         )
                         current_model = _f14_sl
                         continue
-                if _st_g.startswith("timeout") or _st_g == "mreza":
+                if _st_g.startswith("timeout") or _st_g in ("mreza", "nedostupan"):
                     if _st_g.startswith("timeout"):
                         _f14_oznaci_503(current_model, 60.0)  # spor model: sljedeći ključ ide na drugi model
                     # R5-8: timeout / pad veze nije problem modela — sljedeci kljuc, model ostaje

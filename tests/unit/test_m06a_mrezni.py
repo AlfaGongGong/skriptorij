@@ -193,3 +193,28 @@ def test_cekanje_min_gap_je_razlika_a_ne_prosli_dio():
     assert rl._cekanje_za_razlog("provider cooldown 0s (503 server)") == 1.0
     assert rl._cekanje_za_razlog("cooldown 12s (timeout)") == 12.0
     assert rl._cekanje_za_razlog("RPD 100/100") is None
+
+
+def test_async_post_nedostupan_kljuc_vraca_none(monkeypatch):
+    """B01: RuntimeError iz acquire_key ne smije probiti poziv; _async_http_post vraća None."""
+    import asyncio as _aio
+
+    from network import http_client as hc
+
+    async def _baci(key, prov=None):
+        raise RuntimeError("Ključ nedostupan nakon čekanja: provider cooldown 5s (503 server)")
+
+    monkeypatch.setattr(hc, "acquire_key", _baci)
+
+    class _Self:
+        def __init__(self):
+            self.poruke = []
+
+        def log(self, msg, level="info"):
+            self.poruke.append(msg)
+
+    s = _Self()
+    r = _aio.run(hc._async_http_post(s, "http://x.invalid/b01", {}, {}, "GEMMA", "GEMINI", "b01_kljuc_1234"))
+    assert r is None
+    assert hc._F12_STATUS.get(("b01_kljuc_1234", "http://x.invalid/b01")) == "nedostupan"
+    assert any("nedostupan" in m for m in s.poruke)
