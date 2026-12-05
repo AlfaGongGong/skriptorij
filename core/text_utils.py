@@ -17,11 +17,6 @@ import re
 
 from bs4 import BeautifulSoup
 
-try:
-    from core.kalkovi.engine import primijeni_html_safe as _kalkovi_primijeni
-except ImportError:
-    _kalkovi_primijeni = lambda t, **kw: t
-
 import re as _re_tu
 
 # Shared regex za detekciju HTML taga (ne entiteta) u stringu.

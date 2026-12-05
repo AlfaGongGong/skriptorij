@@ -9,6 +9,7 @@ import re
 import sqlite3
 import subprocess
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 try:
@@ -28,15 +29,13 @@ DB_PATH = BASE_DIR / "data" / "kalkovi_karantena.db"
 HUNSPELL_LANG = "hr_HR"
 
 # --- Ekavizmi za detekciju ---
-# PRAVI ekavizmi (srbizmi) — samo riječi koje su stvarno ekavica
-# Uklonjeni lažni: zaista, zapravo, upravo, posebno, međutim,
-# naravno, svakako, dakle, naime, ipak — to su NORMALNE hrvatske riječi
-# PRAVI ekavizmi (srbizmi) — samo riječi koje su stvarno ekavica
-# PRAVI ekavizmi (srbizmi) — samo ekavica
+# Samo stvarni ekavizmi (srbizmi). Uklonjene normalne hrvatske riječi (zaista, zapravo, upravo,
+# posebno, međutim, naravno, svakako, dakle, naime, ipak) i "video" (u hrvatskom regularna
+# imenica), "lepo/lepa" (lažna pogodišta, R11b-11).
 EKAVIZMI_REGEX = re.compile(
     r"\b(neverovatno|neverovatan|poseduje|posedovati|posedujem|"
     r"odredjuje|određuje|sledeci|sledeći|cinjenica|ustvari|"
-    r"vreme|vremena|mleko|lepo|lepa|video|videla|videti|"
+    r"vreme|vremena|mleko|videla|videti|"
     r"devojka|devojke|decu|deca|dete|"
     r"hiljada|hiljade|opština|opštine|tačno|tačka|uopšte|"
     r"posledica|poslednji|delovati|pretnja|sopstveni|porodica|"
@@ -46,15 +45,44 @@ EKAVIZMI_REGEX = re.compile(
 
 
 # --- Poznati kalkovi iz engine-a (za deduplikaciju) ---
+POZNATI_REGEXI: list = []
+
+
 def _ucitaj_poznate_kalkove() -> set:
-    # SVE_LISTE je lista tuplova (pattern, zamjena[, kategorija])
-    poznati = set()
+    """SVE_LISTE: (pattern, zamjena[, kategorija]). Pattern je cesto regex (npr. \\bdete\\b), pa se uz
+    cisti tekst pamte i kompilirani regexi (R11b-10); regexi koji pogode prazan/izmisljen niz se preskacu."""
+    global POZNATI_REGEXI
+    poznati, regexi = set(), []
     for unos in SVE_LISTE:
         if isinstance(unos, (list, tuple)) and len(unos) >= 2:
-            poznati.add(str(unos[0]).lower())
+            p = str(unos[0])
         elif isinstance(unos, str):
-            poznati.add(unos.lower())
+            p = unos
+        else:
+            continue
+        poznati.add(p.lower())
+        if re.search(r"[\\\[\](){}|*+?^$]", p):
+            try:
+                rx = re.compile(p, re.I)
+            except re.error:
+                continue
+            if rx.search("") is None and rx.search("xqzwv kjh") is None:
+                regexi.append(rx)
+    POZNATI_REGEXI = regexi
+    _poznat_cached.cache_clear()
     return poznati
+
+
+@lru_cache(maxsize=50000)
+def _poznat_cached(pattern: str) -> bool:
+    return pattern in POZNATI_KALKOVI or any(rx.search(pattern) for rx in POZNATI_REGEXI)
+
+
+def _poznat(pattern: str) -> bool:
+    """True ako pattern vec pokriva neko pravilo iz SVE_LISTE (tekst ili regex)."""
+    if not POZNATI_KALKOVI:
+        return False
+    return _poznat_cached(pattern)
 
 
 POZNATI_KALKOVI: set = set()  # lazy init
@@ -199,12 +227,12 @@ class DinamickiDetektor:
 
     # ─── FILTER protiv smeća ───
     _HTML_RE = re.compile(
-        r"[<>]|class=|style=|span|div|body|text|char|italic|href|src|img", re.I
+        r"[<>]|class=|style=|\b(?:span|div|body|text|char|italic|href|src|img)\b", re.I
     )
     _EN_RE = re.compile(
         r"\b(we|us|our|you|your|they|their|them|he|she|it|this|that|these|those|"
-        r"is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|"
-        r"can|could|should|may|might|must|the|a|an|and|or|but|if|then|than|"
+        r"is|are|was|were|be|been|being|have|has|had|does|did|will|would|"
+        r"can|could|should|may|might|must|the|an|and|or|but|if|then|than|"
         r"need|want|like|just|only|very|really|actually|basically|"
         r"thinking|process|analyze|user|input|output|result)\b",
         re.I,
@@ -250,7 +278,7 @@ class DinamickiDetektor:
         if self._je_smece(pattern):
             return
         # Preskoči ako je već u poznatim kalkovima
-        if pattern in POZNATI_KALKOVI:
+        if _poznat(pattern):
             return
         try:
             with sqlite3.connect(self.db_path) as conn:
@@ -355,7 +383,7 @@ class DinamickiDetektor:
             for ng, br in frekv.items():
                 if br >= 3:
                     phrase = " ".join(ng)
-                    if phrase not in POZNATI_KALKOVI:
+                    if not _poznat(phrase):
                         self._zapisi_kandidata(
                             pattern=phrase,
                             tip="ngram_ponavljanje",
