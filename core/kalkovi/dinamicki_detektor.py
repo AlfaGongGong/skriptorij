@@ -8,6 +8,7 @@ import logging
 import re
 import sqlite3
 import subprocess
+from contextlib import closing
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -27,6 +28,10 @@ log = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DB_PATH = BASE_DIR / "data" / "kalkovi_karantena.db"
 HUNSPELL_LANG = "hr_HR"
+
+# M01d-1 (R11b-9): baza karantene
+DB_TIMEOUT_S = 30  # sekundi čekanja na zaključanu bazu (sqlite zadano: 5)
+NGRAM_MAX_PO_BLOKU = 20  # najviše toliko n-grama po bloku ulazi u karantenu
 
 # --- Ekavizmi za detekciju ---
 # Samo stvarni ekavizmi (srbizmi). Uklonjene normalne hrvatske riječi (zaista, zapravo, upravo,
@@ -181,11 +186,24 @@ class DinamickiDetektor:
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         _init_poznati()
+        self.db_greske = 0  # M01d-1: broj neuspjelih upisa u bazu (greška se ne guta tiho)
         self._init_db()
+
+    def _spoji(self):
+        """Nova konekcija s duljim čekanjem na zaključanu bazu (M01d-1, R11b-9). Zatvara je pozivatelj (closing)."""
+        return sqlite3.connect(self.db_path, timeout=DB_TIMEOUT_S)
+
+    @staticmethod
+    def _ukljuci_wal(conn) -> None:
+        """WAL: čitanje i pisanje se ne blokiraju. Ako datotečni sustav ne dopušta, ostaje zadani način (uz upozorenje)."""
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.Error as e:
+            log.warning("[M01d] karantena: WAL nije moguć (%s), ostaje zadani način", e)
 
     def _init_db(self):
         """Inicijalizira SQLite bazu ako ne postoji (sve potrebne kolone u jednom koraku)."""
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(self._spoji()) as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS kandidati (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -224,6 +242,7 @@ class DinamickiDetektor:
                         f"ALTER TABLE kandidati ADD COLUMN {kolona} {tip_sql}"  # noqa: S608
                     )
             conn.commit()
+            self._ukljuci_wal(conn)
 
     # ─── FILTER protiv smeća ───
     _HTML_RE = re.compile(
@@ -261,6 +280,90 @@ class DinamickiDetektor:
             return True
         return False
 
+    def _pripremi_red(
+        self,
+        pattern: str,
+        tip: str,
+        kontekst: str = "",
+        knjiga: str = "",
+        chunk_idx: int = 0,
+        score: float = 0.0,
+    ):
+        """Filtrira i normalizira kandidata. Vraća torku za upis ili None (smeće / već poznat kalk)."""
+        pattern = pattern.strip().lower()[:200]
+        if not pattern or len(pattern) < 3:
+            return None
+        # filter smeća
+        if self._je_smece(pattern):
+            return None
+        # preskoči ako je već u poznatim kalkovima
+        if _poznat(pattern):
+            return None
+        return (pattern, tip, (kontekst or "")[:500], knjiga, chunk_idx, score)
+
+    def _dodaj_u_paket(
+        self,
+        paket: list,
+        pattern: str,
+        tip: str,
+        kontekst: str = "",
+        knjiga: str = "",
+        chunk_idx: int = 0,
+        score: float = 0.0,
+    ) -> bool:
+        """Dodaje kandidata u paket jednog bloka (bez upisa u bazu). True ako je prošao filtre."""
+        red = self._pripremi_red(pattern, tip, kontekst, knjiga, chunk_idx, score)
+        if red is None:
+            return False
+        paket.append(red)
+        return True
+
+    def _upisi_paket(self, paket: list) -> int:
+        """Upisuje sve kandidate jednog bloka u JEDNOJ konekciji i jednoj transakciji (R11b-9).
+        Greška baze se prijavljuje (warning + brojač db_greske), ne guta se tiho; prijevod se ne dira."""
+        if not paket:
+            return 0
+        try:
+            with closing(self._spoji()) as conn:
+                for pattern, tip, kontekst, knjiga, chunk_idx, score in paket:
+                    postoji = conn.execute(
+                        "SELECT id FROM kandidati WHERE pattern=? AND tip=?",
+                        (pattern, tip),
+                    ).fetchone()
+                    if postoji:
+                        conn.execute(
+                            """
+                            UPDATE kandidati
+                            SET broj_pojavljivanja = broj_pojavljivanja + 1,
+                                ukupan_score = ukupan_score + ?,
+                                kontekst = ?,
+                                knjiga = ?,
+                                datum_zadnjeg = datetime('now')
+                            WHERE id = ?
+                            """,
+                            (score, kontekst, knjiga, postoji[0]),
+                        )
+                    else:
+                        conn.execute(
+                            """
+                            INSERT INTO kandidati
+                            (pattern, tip, kontekst, knjiga, chunk_idx, ukupan_score)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            (pattern, tip, kontekst, knjiga, chunk_idx, score),
+                        )
+                conn.commit()
+            return len(paket)
+        except Exception as e:
+            self.db_greske += 1
+            log.warning(
+                "[M01d] karantena: upis %d kandidata nije uspio (%s: %s)",
+                len(paket),
+                type(e).__name__,
+                e,
+            )
+            return 0
+
     def _zapisi_kandidata(
         self,
         pattern: str,
@@ -270,47 +373,10 @@ class DinamickiDetektor:
         chunk_idx: int = 0,
         score: float = 0.0,
     ):
-        """Sprema ili ažurira kandidata u bazi."""
-        pattern = pattern.strip().lower()[:200]
-        if not pattern or len(pattern) < 3:
-            return
-        # ─── FILTER SMEĆA ───
-        if self._je_smece(pattern):
-            return
-        # Preskoči ako je već u poznatim kalkovima
-        if _poznat(pattern):
-            return
-        try:
-            with sqlite3.connect(self.db_path) as conn:
-                existing = conn.execute(
-                    "SELECT id, broj_pojavljivanja, ukupan_score FROM kandidati WHERE pattern=? AND tip=?",
-                    (pattern, tip),
-                ).fetchone()
-                if existing:
-                    conn.execute(
-                        """
-                        UPDATE kandidati
-                        SET broj_pojavljivanja = broj_pojavljivanja + 1,
-                            ukupan_score = ukupan_score + ?,
-                            kontekst = ?,
-                            knjiga = ?,
-                            datum_zadnjeg = datetime('now')
-                        WHERE id = ?
-                    """,
-                        (score, kontekst[:500], knjiga, existing[0]),
-                    )
-                else:
-                    conn.execute(
-                        """
-                        INSERT INTO kandidati
-                        (pattern, tip, kontekst, knjiga, chunk_idx, ukupan_score)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                        (pattern, tip, kontekst[:500], knjiga, chunk_idx, score),
-                    )
-                conn.commit()
-        except Exception as e:
-            log.debug(f"DB greška pri zapisu kandidata: {e}")
+        """Jedan kandidat odmah u bazu (zadržano za pozive izvan analiziraj)."""
+        paket: list = []
+        if self._dodaj_u_paket(paket, pattern, tip, kontekst, knjiga, chunk_idx, score):
+            self._upisi_paket(paket)
 
     def analiziraj(
         self,
@@ -326,11 +392,13 @@ class DinamickiDetektor:
         Poziva se pasivno, ne utječe na prijevod.
         """
         rezultati = defaultdict(list)
+        paket: list = []  # M01d-1: kandidati bloka, upis odjednom
 
         # 1. Ekavizmi
         for m in EKAVIZMI_REGEX.finditer(prijevod):
             word = m.group(0)
-            self._zapisi_kandidata(
+            self._dodaj_u_paket(
+                paket,
                 pattern=word,
                 tip="ekavizam",
                 kontekst=prijevod[max(0, m.start() - 40) : m.end() + 40],
@@ -344,7 +412,8 @@ class DinamickiDetektor:
         for regex, opis in EN_KALK_RE:
             for m in regex.finditer(prijevod):
                 phrase = m.group(0)
-                self._zapisi_kandidata(
+                self._dodaj_u_paket(
+                    paket,
                     pattern=phrase,
                     tip=f"kalk_en:{opis}",
                     kontekst=prijevod[max(0, m.start() - 40) : m.end() + 40],
@@ -373,26 +442,38 @@ class DinamickiDetektor:
             except Exception as e:
                 log.debug(f"classla analiza greška: {e}")
 
-        # 4. N-gram statistika — ponavljajući obrasci
+        # 4. N-gram statistika — ponavljajući obrasci (M01d-1: najviše NGRAM_MAX_PO_BLOKU po bloku)
         if len(prijevod) > 200:
             ngrami = _ekstraktuj_ngrame(prijevod, n=3)
             frekv = defaultdict(int)
             for ng in ngrami:
                 frekv[ng] += 1
-            # Bilježi trigrade koji se pojavljuju 3+ puta
-            for ng, br in frekv.items():
-                if br >= 3:
-                    phrase = " ".join(ng)
-                    if not _poznat(phrase):
-                        self._zapisi_kandidata(
-                            pattern=phrase,
-                            tip="ngram_ponavljanje",
-                            kontekst=f"Pojavilo se {br}x u chunku",
-                            knjiga=knjiga,
-                            chunk_idx=chunk_idx,
-                            score=quality_score,
-                        )
-                        rezultati["ngrami_ponavljanje"].append((phrase, br))
+            # Trigrami koji se pojavljuju 3+ puta; najčešći prvi, kod iste čestine abecedno
+            cesti = sorted(
+                ((ng, br) for ng, br in frekv.items() if br >= 3),
+                key=lambda x: (-x[1], x[0]),
+            )
+            zapisano = 0
+            for ng, br in cesti:
+                if zapisano >= NGRAM_MAX_PO_BLOKU:
+                    break
+                phrase = " ".join(ng)
+                if _poznat(phrase):
+                    continue
+                if self._dodaj_u_paket(
+                    paket,
+                    pattern=phrase,
+                    tip="ngram_ponavljanje",
+                    kontekst=f"Pojavilo se {br}x u chunku",
+                    knjiga=knjiga,
+                    chunk_idx=chunk_idx,
+                    score=quality_score,
+                ):
+                    zapisano += 1
+                    rezultati["ngrami_ponavljanje"].append((phrase, br))
+
+        # M01d-1: svi kandidati bloka u jednoj konekciji
+        self._upisi_paket(paket)
 
         return dict(rezultati)
 
@@ -400,7 +481,7 @@ class DinamickiDetektor:
         self, limit: int = 50, min_pojavljivanja: int = 3
     ) -> list:
         """Vraća top kandidate sortirane po broju pojavljivanja."""
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(self._spoji()) as conn:
             rows = conn.execute(
                 """
                 SELECT pattern, tip, broj_pojavljivanja,
@@ -430,7 +511,7 @@ class DinamickiDetektor:
 
     def statistika(self) -> dict:
         """Brza statistika karantene."""
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(self._spoji()) as conn:
             ukupno = conn.execute("SELECT COUNT(*) FROM kandidati").fetchone()[0]
             po_tipu = conn.execute("""
                 SELECT tip, COUNT(*) FROM kandidati GROUP BY tip ORDER BY COUNT(*) DESC

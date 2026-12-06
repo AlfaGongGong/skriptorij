@@ -51,3 +51,5 @@ data/odluke.jsonl
 # Dijagnostika (jedan fiksni fajl) i stari backupi (git je backup)
 /DIJAGNOZA.txt
 _backup_f*/
+*.db-wal
+*.db-shm
