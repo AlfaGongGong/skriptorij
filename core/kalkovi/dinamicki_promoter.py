@@ -11,6 +11,13 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from core.kalkovi.dinamicki_validator import (
+    LOS_AVG_SCORE,
+    MAX_AVG_SCORE,
+    avg_score_sql,
+    stupci_kandidata,
+)
+
 log = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -61,12 +68,11 @@ class DinamickiPromoter:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             stupci = {r[1] for r in conn.execute("PRAGMA table_info(kandidati)")}
+            avg_sql = avg_score_sql(stupci)
             zam = "zamjena," if "zamjena" in stupci else "'' AS zamjena,"
             rows = conn.execute(f"""
                 SELECT id, pattern, tip, {zam} broj_pojavljivanja,
-                       CASE WHEN broj_pojavljivanja > 0
-                            THEN ukupan_score / broj_pojavljivanja
-                            ELSE 0 END as avg_score,
+                       {avg_sql} AS avg_score,
                        knjige_set, rollback_count
                 FROM kandidati
                 WHERE status = 'potvrden' AND rollback_count < 2
@@ -75,20 +81,19 @@ class DinamickiPromoter:
         return [dict(r) for r in rows]
 
     def _provjeri_korelaciju(self, pattern: str) -> tuple:
+        """M01d2: prosjek = ukupan_score / broj_ocjena; NULL (nema ocjena) = nepoznato, kandidat čeka."""
         with sqlite3.connect(self.db_path) as conn:
+            avg_sql = avg_score_sql(stupci_kandidata(conn))
             row = conn.execute(
-                """
-                SELECT CASE WHEN broj_pojavljivanja > 0
-                            THEN ukupan_score / broj_pojavljivanja
-                            ELSE 0 END as avg_score
-                FROM kandidati WHERE pattern=?
-            """,
+                f"SELECT {avg_sql} AS avg_score FROM kandidati WHERE pattern=?",
                 (pattern,),
             ).fetchone()
-        avg = row[0] if row else 0.0
-        if avg < 7.5:
+        avg = row[0] if row else None
+        if avg is None:
+            return None, "nema_ocjena"
+        if avg < LOS_AVG_SCORE:
             return avg, "los_score"
-        if avg < 8.2:
+        if avg <= MAX_AVG_SCORE:
             return avg, "prihvatljiv"
         return avg, "dobar_score_mozda_nije_kalk"
 
@@ -127,7 +132,7 @@ class DinamickiPromoter:
 
     def promoviraj(self, dry_run: bool = False) -> dict:
         kandidati = self._dohvati_potvrdjene()
-        rezultat = {"promoviran": [], "odbijen_korelacija": [], "preskocan": []}
+        rezultat = {"promoviran": [], "odbijen_korelacija": [], "preskocan": [], "ceka_ocjene": []}
         postojeci_unosi = self._ucitaj_dinamicki_listu()
         novi_unosi = list(postojeci_unosi)
 
@@ -139,6 +144,9 @@ class DinamickiPromoter:
                 continue
 
             avg_score, ocjena = self._provjeri_korelaciju(pattern)
+            if ocjena == "nema_ocjena":
+                rezultat["ceka_ocjene"].append(pattern)  # M01d2: bez ocjena se ne odlučuje
+                continue
             if ocjena == "dobar_score_mozda_nije_kalk":
                 rezultat["odbijen_korelacija"].append(
                     {"pattern": pattern, "razlog": f"avg_score={avg_score:.2f}"}

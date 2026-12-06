@@ -219,7 +219,8 @@ class DinamickiDetektor:
                     datum_zadnjeg TEXT DEFAULT (datetime('now')),
                     knjige_set TEXT DEFAULT '[]',
                     rollback_count INTEGER DEFAULT 0,
-                    validator_napomena TEXT DEFAULT ''
+                    validator_napomena TEXT DEFAULT '',
+                    broj_ocjena INTEGER DEFAULT 0
                 )
             """)
             conn.execute("""
@@ -241,6 +242,17 @@ class DinamickiDetektor:
                     conn.execute(
                         f"ALTER TABLE kandidati ADD COLUMN {kolona} {tip_sql}"  # noqa: S608
                     )
+            if "broj_ocjena" not in postojece:
+                # M01d2 (R11b-6): stari redovi s ocjenama: ocjena se tada zbrajala uz svako pojavljivanje
+                try:
+                    conn.execute(
+                        "ALTER TABLE kandidati ADD COLUMN broj_ocjena INTEGER DEFAULT 0"
+                    )
+                    conn.execute(
+                        "UPDATE kandidati SET broj_ocjena = broj_pojavljivanja WHERE ukupan_score > 0"
+                    )
+                except sqlite3.OperationalError as e:
+                    log.warning("[M01d2] migracija broj_ocjena: %s", e)
             conn.commit()
             self._ukljuci_wal(conn)
 
@@ -287,7 +299,7 @@ class DinamickiDetektor:
         kontekst: str = "",
         knjiga: str = "",
         chunk_idx: int = 0,
-        score: float = 0.0,
+        score=None,
     ):
         """Filtrira i normalizira kandidata. Vraća torku za upis ili None (smeće / već poznat kalk)."""
         pattern = pattern.strip().lower()[:200]
@@ -309,7 +321,7 @@ class DinamickiDetektor:
         kontekst: str = "",
         knjiga: str = "",
         chunk_idx: int = 0,
-        score: float = 0.0,
+        score=None,
     ) -> bool:
         """Dodaje kandidata u paket jednog bloka (bez upisa u bazu). True ako je prošao filtre."""
         red = self._pripremi_red(pattern, tip, kontekst, knjiga, chunk_idx, score)
@@ -317,6 +329,11 @@ class DinamickiDetektor:
             return False
         paket.append(red)
         return True
+
+    @staticmethod
+    def _ocjena_vrijedi(score) -> bool:
+        """M01d2: ocjena se broji samo ako je stvaran broj > 0 (None i 0.0 = nepoznato, nije ocjena)."""
+        return isinstance(score, (int, float)) and not isinstance(score, bool) and score > 0
 
     def _upisi_paket(self, paket: list) -> int:
         """Upisuje sve kandidate jednog bloka u JEDNOJ konekciji i jednoj transakciji (R11b-9).
@@ -330,27 +347,43 @@ class DinamickiDetektor:
                         "SELECT id FROM kandidati WHERE pattern=? AND tip=?",
                         (pattern, tip),
                     ).fetchone()
+                    ima_ocjenu = self._ocjena_vrijedi(score)
                     if postoji:
                         conn.execute(
                             """
                             UPDATE kandidati
                             SET broj_pojavljivanja = broj_pojavljivanja + 1,
                                 ukupan_score = ukupan_score + ?,
+                                broj_ocjena = COALESCE(broj_ocjena, 0) + ?,
                                 kontekst = ?,
                                 knjiga = ?,
                                 datum_zadnjeg = datetime('now')
                             WHERE id = ?
                             """,
-                            (score, kontekst, knjiga, postoji[0]),
+                            (
+                                float(score) if ima_ocjenu else 0.0,
+                                1 if ima_ocjenu else 0,
+                                kontekst,
+                                knjiga,
+                                postoji[0],
+                            ),
                         )
                     else:
                         conn.execute(
                             """
                             INSERT INTO kandidati
-                            (pattern, tip, kontekst, knjiga, chunk_idx, ukupan_score)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                            (pattern, tip, kontekst, knjiga, chunk_idx, ukupan_score, broj_ocjena)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
                             """,
-                            (pattern, tip, kontekst, knjiga, chunk_idx, score),
+                            (
+                                pattern,
+                                tip,
+                                kontekst,
+                                knjiga,
+                                chunk_idx,
+                                float(score) if ima_ocjenu else 0.0,
+                                1 if ima_ocjenu else 0,
+                            ),
                         )
                 conn.commit()
             return len(paket)
@@ -371,7 +404,7 @@ class DinamickiDetektor:
         kontekst: str = "",
         knjiga: str = "",
         chunk_idx: int = 0,
-        score: float = 0.0,
+        score=None,
     ):
         """Jedan kandidat odmah u bazu (zadržano za pozive izvan analiziraj)."""
         paket: list = []
@@ -384,7 +417,7 @@ class DinamickiDetektor:
         prijevod: str,
         knjiga: str = "",
         chunk_idx: int = 0,
-        quality_score: float = 0.0,
+        quality_score=None,
     ) -> dict:
         """
         Glavna metoda — analizira par (original, prijevod).
@@ -485,14 +518,14 @@ class DinamickiDetektor:
             rows = conn.execute(
                 """
                 SELECT pattern, tip, broj_pojavljivanja,
-                       CASE WHEN broj_pojavljivanja > 0
-                            THEN ukupan_score / broj_pojavljivanja
-                            ELSE 0 END as avg_score,
+                       CASE WHEN broj_ocjena > 0
+                            THEN ukupan_score * 1.0 / broj_ocjena
+                            ELSE NULL END as avg_score,
                        kontekst, datum_zadnjeg
                 FROM kandidati
                 WHERE status = 'kandidat'
                   AND broj_pojavljivanja >= ?
-                ORDER BY broj_pojavljivanja DESC, avg_score ASC
+                ORDER BY broj_pojavljivanja DESC, (broj_ocjena > 0) DESC, avg_score ASC
                 LIMIT ?
             """,
                 (min_pojavljivanja, limit),
@@ -502,7 +535,7 @@ class DinamickiDetektor:
                 "pattern": r[0],
                 "tip": r[1],
                 "pojavljivanja": r[2],
-                "avg_score": round(r[3], 2),
+                "avg_score": round(r[3], 2) if r[3] is not None else None,
                 "kontekst": r[4],
                 "datum": r[5],
             }

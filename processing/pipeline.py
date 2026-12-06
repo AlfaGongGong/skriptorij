@@ -671,7 +671,7 @@ def _primijeni_kalkove_i_validator(
                 from pathlib import Path as _Path
 
                 knjiga_str = _Path(bp).stem
-            quality_score = 0.0
+            quality_score = None  # M01d2: None = nema dosadašnjih ocjena (0.0 bi se brojalo kao prava ocjena)
             qs = getattr(self, "shared_stats", {})
             if qs and isinstance(qs, dict):
                 scores = qs.get("quality_scores", {})

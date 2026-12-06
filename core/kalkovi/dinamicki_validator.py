@@ -16,7 +16,9 @@ DB_PATH = BASE_DIR / "data" / "kalkovi_karantena.db"
 
 # Pragovi za automatsku promociju
 MIN_POJAVLJIVANJA = 5  # Minimum puta viđen
-MAX_AVG_SCORE = 8.2  # Prosječni quality score mora biti ispod ovoga
+MAX_AVG_SCORE = 8.2  # promocija: prosjek <= 8.2 (granica uključena)
+ODBIJ_AVG_SCORE = 8.8  # odbijanje: prosjek > 8.8
+LOS_AVG_SCORE = 7.5  # ispod ovoga je prosjek loš (koristi promoter)
 MIN_KNJIGA_RAZNOLIKOST = 2  # Mora se pojaviti u bar 2 različite knjige
 
 
@@ -24,6 +26,23 @@ MIN_KNJIGA_RAZNOLIKOST = 2  # Mora se pojaviti u bar 2 različite knjige
 # rod_mijesanje: ovisi o imenima likova koji su per-knjiga
 # info: pasivna statistika, ne kalkovi pattern
 NIKAD_PROMOVISATI_TIPOVI: frozenset = frozenset({"rod_mijesanje", "info"})
+
+
+def stupci_kandidata(conn) -> set:
+    """Imena stupaca tablice kandidati (zaštita za stare baze bez novih stupaca)."""
+    return {r[1] for r in conn.execute("PRAGMA table_info(kandidati)").fetchall()}
+
+
+def avg_score_sql(stupci) -> str:
+    """M01d2 (R11b-6): SQL izraz za prosječnu ocjenu kandidata. NULL = nema ocjena (kandidat čeka).
+    Nova baza: ukupan_score / broj_ocjena. Stara baza bez stupca broj_ocjena: dijeli se brojem
+    pojavljivanja, a ukupan_score = 0 znači nema ocjena."""
+    if "broj_ocjena" in stupci:
+        return "CASE WHEN broj_ocjena > 0 THEN ukupan_score * 1.0 / broj_ocjena ELSE NULL END"
+    return (
+        "CASE WHEN broj_pojavljivanja > 0 AND ukupan_score > 0 "
+        "THEN ukupan_score * 1.0 / broj_pojavljivanja ELSE NULL END"
+    )
 
 
 class DinamickiValidator:
@@ -91,8 +110,12 @@ class DinamickiValidator:
         knjige = json.loads(row.get("knjige_set") or "[]")
         raznolikost = len(set(knjige))
 
+        # M01d2: nema ocjena (NULL) = nepoznato; kandidat čeka, ne odlučuje se
+        if avg_score is None:
+            return False, "nema ocjena — kandidat čeka"
+
         # Odbij ako je avg score visok — pattern nije problem
-        if avg_score > 8.8:
+        if avg_score > ODBIJ_AVG_SCORE:
             return False, f"avg_score previsok ({avg_score:.1f}) — pattern nije štetan"
 
         # Odbij ako nema dovoljno podataka
@@ -132,11 +155,10 @@ class DinamickiValidator:
 
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute("""
+            avg_sql = avg_score_sql(stupci_kandidata(conn))
+            rows = conn.execute(f"""
                 SELECT id, pattern, tip, broj_pojavljivanja,
-                       CASE WHEN broj_pojavljivanja > 0
-                            THEN ukupan_score / broj_pojavljivanja
-                            ELSE 0 END as avg_score,
+                       {avg_sql} AS avg_score,
                        knjige_set, rollback_count
                 FROM kandidati
                 WHERE status = 'kandidat'
@@ -174,7 +196,8 @@ class DinamickiValidator:
                         )
                 elif (
                     rdict["broj_pojavljivanja"] >= MIN_POJAVLJIVANJA
-                    and float(rdict["avg_score"]) > 8.8
+                    and rdict["avg_score"] is not None
+                    and float(rdict["avg_score"]) > ODBIJ_AVG_SCORE
                 ):
                     rezultat["odbiti"].append(
                         {
@@ -206,11 +229,10 @@ class DinamickiValidator:
         """Vraća kandidate koji čekaju ručnu potvrdu."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute("""
+            avg_sql = avg_score_sql(stupci_kandidata(conn))
+            rows = conn.execute(f"""
                 SELECT pattern, tip, broj_pojavljivanja,
-                       CASE WHEN broj_pojavljivanja > 0
-                            THEN ukupan_score / broj_pojavljivanja
-                            ELSE 0 END as avg_score,
+                       {avg_sql} AS avg_score,
                        validator_napomena, knjige_set
                 FROM kandidati WHERE status='na_cekanju'
                 ORDER BY broj_pojavljivanja DESC
