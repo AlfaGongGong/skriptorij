@@ -110,7 +110,8 @@ def _get_karantena_detektor():
             from core.kalkovi.dinamicki_detektor import DinamickiDetektor
 
             _karantena_detektor = DinamickiDetektor()
-        except Exception:
+        except Exception as e:
+            logger.warning("[M01d] karantena detektor se nije pokrenuo: %r", e)
             _karantena_detektor = False  # sentinel: ne pokušavaj ponovo
     return _karantena_detektor if _karantena_detektor is not False else None
 

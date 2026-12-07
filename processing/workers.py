@@ -1185,16 +1185,6 @@ except ImportError:
     logger.warning("workers: core.qa_benchmark nije dostupan")
     _qa_benchmark_ok = False
 
-# Korak 11 — Dinamicki detektor (pasivni mod)
-try:
-    from core.kalkovi.dinamicki_detektor import DinamickiDetektor as _DinamickiDetektor
-
-    _detektor = _DinamickiDetektor()
-    _DETEKTOR_AKTIVAN = True
-except Exception:
-    _DETEKTOR_AKTIVAN = False
-    _detektor = None
-
 # Korak 11b — Rod detektor (aktivni mod: korigira miješanje roda)
 # NAPOMENA (popravka): koristi se DIJELJENI singleton (isti objekt kao u
 # processing/pipeline.py::_get_rod_detektor), ne nova instanca — ranije
