@@ -1,10 +1,5 @@
-"""Rute paketa — sve Blueprint module."""
+"""Rute paketa — Blueprint moduli (C01b: mrtvi blueprinti arhivirani u archive/mrtve_rute)."""
 
-from . import books, control, fleet, keys, processing
+from . import processing
 
-try:
-    from . import export as export_routes
-except ImportError:
-    export_routes = None
-
-__all__ = ["books", "processing", "fleet", "keys", "export_routes", "control"]
+__all__ = ["processing"]

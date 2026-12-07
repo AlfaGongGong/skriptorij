@@ -1,0 +1,431 @@
+# --- get_files ['/api/files']
+@bp.route("/api/files")
+def get_files():
+    """Skenira INPUT_DIR i vraća listu dostupnih EPUB fajlova."""
+    try:
+        path = Path(INPUT_DIR)
+        if not path.exists():
+            return jsonify(
+                {"error": "Putanja nije dostupna", "path": str(path), "files": []}
+            ), 404
+
+        files = [f.name for f in path.glob("*.epub")]
+        return jsonify({"files": sorted(files)})
+    except Exception as e:
+        print(f" Greška pri skeniranju fajlova: {e}")
+        return jsonify({"files": [], "error": str(e)}), 500
+
+
+
+# --- get_status ['/api/status']
+@bp.route("/api/status")
+def get_status():
+    """Vraća kompletan status s ETA računanjem."""
+    SHARED_STATS["est"] = _racunaj_eta()
+    # FIX: pošalji ime knjige (origin. .epub, ne HTML)
+    try:
+        _book = SHARED_STATS.get("current_file", "")
+        # Ako je HTML, izvuci iz live_audit
+        if not _book or _book.endswith(".html"):
+            import re as _re
+
+            _la = SHARED_STATS.get("live_audit", "")
+            # Pattern: "Engine inicijaliziran: NAZIV.epub"
+            _m = _re.search(
+                r"Engine inicijaliziran:&#92;s*([^&#92;s&lt;]+&#92;.epub)", _la
+            )
+            if not _m:
+                _m = _re.search(r"Engine inicijaliziran:\s*([^\s<]+\.epub)", _la)
+            if not _m:
+                _m = _re.search(
+                    r"checkpoint:\s*[^\s]*?/_skr_([^\s/]+)/checkpoints", _la
+                )
+            if _m:
+                _name = _m.group(1)
+                _name = _re.sub(r"_[a-f0-9]{20,}", "", _name, flags=_re.IGNORECASE)
+                _name = _re.sub(r"--.*$", "", _name)
+                _name = _name.replace("_", " ").strip()
+                if _name:
+                    SHARED_STATS["book_name"] = _name
+        else:
+            SHARED_STATS["book_name"] = _book
+    except Exception:
+        logger.exception("[C1_http] processing.py:158 Exception")
+    # FIX: ako current_file je prazan, izvuci iz live_audit
+    if not SHARED_STATS.get("current_file"):
+        try:
+            import re as _re
+
+            _la = SHARED_STATS.get("live_audit", "")
+            # Pattern: "Engine inicijaliziran: NAZIV.epub"
+            _m = _re.search(r"Engine inicijaliziran:\s*([^\s<]+\.epub)", _la)
+            if not _m:
+                # Pattern: "checkpoint: .../_skr_NAZIV/checkpoints"
+                _m = _re.search(
+                    r"checkpoint:\s*[^\s]*?/_(?:skr_)([^\s/]+)/checkpoints", _la
+                )
+            if _m:
+                _name = _m.group(1)
+                # Ukloni hashove i sufiksе
+                _name = _re.sub(r"_[a-f0-9]{20,}", "", _name, flags=_re.IGNORECASE)
+                _name = _re.sub(r"--.*$", "", _name)
+                _name = _name.replace("_", " ").strip()
+                if _name:
+                    SHARED_STATS["current_file"] = _name
+        except Exception:
+            logger.exception("[C1_http] processing.py:181 Exception")
+    # FIX: izvuci fazu iz live_audit ako status nije jasan
+    if SHARED_STATS.get("status") in ("ANALIZA KNJIGE...", "POKRETANJE...", None):
+        try:
+            _la = SHARED_STATS.get("live_audit", "")
+            if "Retro re-lektura" in _la:
+                _m = _re.search(r"Retro re-lektura:\s*(\d+)/(\d+)", _la)
+                if _m:
+                    SHARED_STATS["retro_info"] = f"{_m.group(1)}/{_m.group(2)} blokova"
+        except Exception:
+            logger.exception("[C1_http] processing.py:191 Exception")
+    return jsonify(SHARED_STATS)
+
+
+
+# --- start_processing ['/api/start']
+@bp.route("/api/start", methods=["POST"])
+def start_processing():
+    """
+    Pokretanje obrade.
+    IZMJENA: 'mode' parametar se ignorira — engine sam detektuje mod putem
+    _detect_knjiga_mode(). Ako postoje checkpointi → nastavlja; ako ne → počinje od nule.
+    """
+    global _start_time, _start_pct
+    try:
+        data = request.get_json()
+        if not data or "book" not in data:
+            return jsonify({"error": "Nije odabran fajl"}), 400
+
+        book = data["book"]
+        model = data.get("model", "V10_TURBO")
+
+        # Podržavamo tool (novi JS) i mode (stari JS) — ali samo RETRO i TTS
+        # se prosljeđuju dalje; sve ostalo ide kroz auto-detekciju
+        tool = data.get("tool", data.get("mode", "skriptorij")).upper()
+
+        full_path = os.path.join(str(INPUT_DIR), book)
+        if not os.path.exists(full_path):
+            return jsonify(
+                {"error": f"Fajl '{book}' ne postoji na lokaciji: {INPUT_DIR}"}
+            ), 404
+
+        # Signaliziraj zaustavljanje eventualnog tekućeg threada
+        SHARED_CONTROLS["stop"] = True
+        SHARED_CONTROLS["pause"] = False
+        SHARED_CONTROLS["reset"] = False
+
+        # Provjeri da li postoje checkpointi (nova putanja)
+        chk_count, _ = _get_checkpoint_count_base(Path(full_path))
+        has_checkpoints = chk_count > 0
+
+        audit_entry = (
+            f"💾 Nastavljam od checkpointa ({chk_count} blokova)...\n"
+            if has_checkpoints
+            else f"Sistem: Inicijalizacija auto-mode detekcije za: {book}\n"
+        )
+        SHARED_STATS.update(
+            {
+                "status": "POKRETANJE...",
+                "current_file": book,
+                "active_engine": model,
+                "pct": SHARED_STATS.get("pct", 0) if has_checkpoints else 0,
+                "ok": SHARED_STATS.get("ok", "0 / 0") if has_checkpoints else "0 / 0",
+                "live_audit": SHARED_STATS.get("live_audit", "") + audit_entry,
+                "output_file": SHARED_STATS.get("output_file")
+                if has_checkpoints
+                else "",
+                "quality_scores": SHARED_STATS.get("quality_scores", {})
+                if has_checkpoints
+                else {},
+                "glosar_problemi": {},
+                "knjiga_mode": None,  # engine postavlja
+                "knjiga_mode_info": "",
+            }
+        )
+
+        _start_time = time.time()
+        _start_pct = 0
+
+        try:
+            with open(os.path.join(PROJECTS_ROOT, "last_book.json"), "w") as f:
+                json.dump({"last_book": book}, f)
+        except Exception:
+            logger.debug("[C3_fallback] processing.py:262 Exception")
+
+        # Odabir modula: TTS, RETRO ili auto Prevod/Lektura
+        if tool == "TTS":
+            from tts import start_from_master as start_tts
+
+            thread = threading.Thread(
+                target=start_tts,
+                args=(full_path, model, SHARED_STATS, SHARED_CONTROLS),
+                daemon=True,
+            )
+
+        elif tool == "RETRO":
+            import asyncio
+
+            from processing.retro import retroaktivna_relektura_v10
+
+            def _run_retro(fp=full_path, mdl=model):
+                try:
+                    from core.engine import SkriptorijAllInOne
+
+                    engine = SkriptorijAllInOne(fp, mdl, SHARED_STATS, SHARED_CONTROLS)
+                    engine.work_dir.mkdir(parents=True, exist_ok=True)
+                    engine.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+                    SHARED_STATS["status"] = "RETRO RE-LEKTURA"
+                    SHARED_STATS["pct"] = 0
+                    asyncio.run(
+                        retroaktivna_relektura_v10(
+                            engine,
+                            force=False,
+                            only_bad=True,
+                            bad_threshold=6.5,
+                        )
+                    )
+                    SHARED_STATS["status"] = "ZAVRŠENO (RETRO)"
+                    SHARED_STATS["pct"] = 100
+                except Exception as exc:
+                    import traceback as _tb
+
+                    SHARED_STATS["status"] = f"RETRO GREŠKA: {exc}"
+                    SHARED_STATS["live_audit"] = (
+                        SHARED_STATS.get("live_audit", "")
+                        + f"\n[RETRO ERROR] {_tb.format_exc()}"
+                    )
+
+            thread = threading.Thread(target=_run_retro, daemon=True)
+
+        else:
+            # AUTO-MODE: engine sam detektuje PREVOD / LEKTURA
+            try:
+                from run import start_skriptorij_from_master
+            except ImportError:
+                try:
+                    from skriptorij import start_skriptorij_from_master
+                except ImportError:
+
+                    def start_skriptorij_from_master(*a, **kw):
+                        raise RuntimeError("Nije pronađen ni run.py ni skriptorij.py!")
+
+            thread = threading.Thread(
+                target=start_skriptorij_from_master,
+                args=(full_path, model, SHARED_STATS, SHARED_CONTROLS),
+                daemon=True,
+            )
+
+        thread.start()
+        # Za RETRO i standardni pipeline: resetuj stop=False da nova obrada može početi.
+        # Za TTS: stop ostaje True — TTS ne koristi stop flag, a stari thread se zaustavlja.
+        if tool != "TTS":
+            SHARED_CONTROLS["stop"] = False
+        return jsonify(
+            {
+                "status": "Started",
+                "file": book,
+                "tool": tool,
+                "mode": "AUTO",  # engine automatski detektuje
+                "has_checkpoints": has_checkpoints,
+            }
+        )
+
+    except Exception as e:
+        err_msg = traceback.format_exc()
+        SHARED_STATS["status"] = "KRITIČNA GREŠKA"
+        SHARED_STATS["live_audit"] += (
+            f"<div class='p-2 text-red-500'>Greška pri startu: {str(e)}</div>"
+        )
+        print(f"\n[BACKEND ERROR]\n{err_msg}\n")
+        return jsonify({"error": str(e)}), 500
+
+
+
+# --- reset_route ['/api/reset']
+@bp.route("/api/reset", methods=["POST"])
+def reset_route():
+    """
+    Briše checkpointe i keš za aktivnu (ili zadanu) knjigu, resetuje SHARED_STATS.
+    Body (opcionalno): {"book": "ime.epub"}
+    """
+    data = request.get_json(silent=True) or {}
+    book = data.get("book") or SHARED_STATS.get("current_file", "")
+
+    SHARED_CONTROLS["reset"] = True
+    SHARED_CONTROLS["stop"] = True
+
+    reset_result = {}
+    if book:
+        reset_result = _obrisi_checkpoint_i_kes(book)
+
+    SHARED_STATS.update(
+        {
+            "pct": 0,
+            "ok": "0 / 0",
+            "status": "IDLE",
+            "live_audit": "Sistem resetovan.\n",
+            "quality_scores": {},
+            "glosar_problemi": {},
+            "knjiga_mode": None,
+            "knjiga_mode_info": "",
+        }
+    )
+    return jsonify({"status": "reset", "reset": reset_result})
+
+
+
+# --- reset_full_route ['/api/reset_full']
+@bp.route("/api/reset_full", methods=["POST"])
+def reset_full_route():
+    """
+    Potpuni reset: briše checkpoint dir + keš za zadanu knjugu.
+    Body: {"book": "ime.epub"}  (obavezno)
+    """
+    data = request.get_json(force=True) or {}
+    book = data.get("book", "").strip()
+    if not book:
+        return jsonify({"error": "Nedostaje parametar 'book'"}), 400
+
+    SHARED_CONTROLS["stop"] = True
+    SHARED_CONTROLS["pause"] = False
+    SHARED_CONTROLS["reset"] = True
+
+    reset_result = _obrisi_checkpoint_i_kes(book)
+
+    SHARED_STATS.update(
+        {
+            "status": "IDLE",
+            "pct": 0,
+            "ok": "0 / 0",
+            "skipped": 0,
+            "current_file": "",
+            "active_engine": "---",
+            "live_audit": "Sistem u potpunosti resetovan.\n",
+            "output_file": "",
+            "quality_scores": {},
+            "glosar_problemi": {},
+            "knjiga_mode": None,
+            "knjiga_mode_info": "",
+        }
+    )
+    return jsonify(
+        {
+            "ok": reset_result.get("ok", False),
+            "book": book,
+            "reset": reset_result,
+        }
+    )
+
+
+
+# --- cache_clear_bad ['/api/cache/clear_bad']
+@bp.route("/api/cache/clear_bad", methods=["POST"])
+def cache_clear_bad():
+    """
+    Briše SAMO loše .chk fajlove (score ispod praga).
+    POST body (opcionalno): {"book": "...", "threshold": 6.5}
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        book = data.get("book") or SHARED_STATS.get("current_file", "")
+        threshold = float(data.get("threshold", 6.5))
+        if not book:
+            return jsonify({"error": "Nije odabrana knjiga"}), 400
+
+        from core.engine import SkriptorijAllInOne
+
+        engine = SkriptorijAllInOne(
+            str(Path(INPUT_DIR) / book), "dummy", SHARED_STATS, SHARED_CONTROLS
+        )
+        obrisano = engine.obrisi_cache(samo_losi=True, threshold=threshold)
+        return jsonify(
+            {
+                "status": "ok",
+                "obrisano": obrisano,
+                "threshold": threshold,
+                "poruka": f"Obrisano {obrisano} loših blokova (score < {threshold})",
+            }
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+
+# --- fix_bad_blocks ['/api/fix/bad_blocks']
+@bp.route("/api/fix/bad_blocks", methods=["POST"])
+def fix_bad_blocks():
+    """
+    Automatski ispravlja blokove s lošim scoreom:
+      1. Briše njihove .chk fajlove
+      2. Pokreće RETRO re-lekturu samo za te blokove
+    POST body (opcionalno): {"book": "...", "threshold": 6.5}
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        book = data.get("book") or SHARED_STATS.get("current_file", "")
+        threshold = float(data.get("threshold", 6.5))
+        model = data.get("model", SHARED_STATS.get("active_engine", "V10_TURBO"))
+
+        if not book:
+            return jsonify({"error": "Nije odabrana knjiga"}), 400
+
+        full_path = str(Path(INPUT_DIR) / book)
+        if not Path(full_path).exists():
+            return jsonify({"error": f"Fajl nije pronađen: {book}"}), 404
+
+        SHARED_CONTROLS.update({"pause": False, "stop": False, "reset": False})
+        SHARED_STATS.update(
+            {
+                "status": "FIX LOŠIH BLOKOVA...",
+                "current_file": book,
+                "active_engine": model,
+                "pct": 0,
+            }
+        )
+
+        import asyncio
+        import threading
+
+        from processing.retro import send_to_fix
+
+        def _run_fix():
+            try:
+                from core.engine import SkriptorijAllInOne
+
+                engine = SkriptorijAllInOne(
+                    full_path, model, SHARED_STATS, SHARED_CONTROLS
+                )
+                SHARED_STATS["status"] = "FIX: BRISANJE LOŠEG CACHE-A..."
+                asyncio.run(send_to_fix(engine, score_threshold=threshold))
+                SHARED_STATS["status"] = "FIX ZAVRŠEN"
+                SHARED_STATS["pct"] = 100
+            except Exception as exc:
+                import traceback as _tb
+
+                SHARED_STATS["status"] = f"FIX GREŠKA: {exc}"
+                SHARED_STATS["live_audit"] = (
+                    SHARED_STATS.get("live_audit", "")
+                    + f"\n[FIX ERROR] {_tb.format_exc()}"
+                )
+
+        thread = threading.Thread(target=_run_fix, daemon=True)
+        thread.start()
+
+        return jsonify(
+            {
+                "status": "Started",
+                "book": book,
+                "threshold": threshold,
+                "poruka": f"Pokrenuto automatsko ispravljanje blokova s scoreom < {threshold}",
+            }
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
