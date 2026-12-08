@@ -9,7 +9,6 @@ Pokriva:
   core/kalkovi           važi / servis / kako god / Ok / izvinjavaj (+ HTML, + tipografija)
   epub/styler.py         _dodaj_dropcap (dijalog -> crtica, kratki p, prazna mapa)
   epub/normalizer.py     _strip_legacy_dropcap_span, _strip_booklyfi_dropcap
-  epub/name_replacer.py  zamjena imena preko <img> drop-capa + skrivenog <span>
 """
 import pytest
 from bs4 import BeautifulSoup
@@ -19,7 +18,6 @@ from core.kalkovi.engine import KalkoviEngine
 from core.text_utils import _automatska_korekcija, _ocisti_ai_markere
 from core.tipografija import normaliziraj, normaliziraj_soup
 from epub import styler
-from epub.name_replacer import _word_boundary_replace
 from epub.normalizer import _strip_booklyfi_dropcap, _strip_legacy_dropcap_span
 
 
@@ -219,13 +217,6 @@ def test_strip_booklyfi_dropcap_vraca_slovo_i_je_idempotentan(h):
     jednom = str(soup)
     _strip_booklyfi_dropcap(soup)
     assert str(soup) == jednom
-
-
-def test_ime_preko_img_dropcapa_i_skrivenog_spana():
-    skriveni = '<span style="color:transparent;font-size:1px;line-height:0;">'
-    ulaz = f'<p><img class="booklyfi-dropcap" src="a.png"/>{skriveni}K</span>lover je došao.</p>'
-    ocekivano = f'<p><img class="booklyfi-dropcap" src="a.png"/>{skriveni}K</span>alder je došao.</p>'
-    assert _word_boundary_replace(ulaz, "Klover", "Kalder") == ocekivano
 
 
 # ── _ocisti_ai_markere: citat u tipografskim navodnicima ────────────────────

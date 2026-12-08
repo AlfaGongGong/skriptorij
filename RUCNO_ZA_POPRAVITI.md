@@ -98,54 +98,6 @@ Function definition does not bind loop variable `rule`
      108                  Fire(
 ```
 
-## F841 — epub/name_replacer.py:274
-Local variable `sample` is assigned to but never used
-```python
-     269      groups_txt = ""
-     270      for i, grp in enumerate(groups, 1):
-     271          groups_txt += f"{i}. {' | '.join(grp)}\n"
-     272  
-     273      # Uzmemo sample teksta (prvih ~2000 znakova čistog teksta)
->>   274      sample = full_text_sample[:2000].strip()
-     275  
-     276      return """Ti si ekspert za književni prijevod na hrvatski jezik.
-     277  
-     278  Analziraš EPUB knjigu i trebaš normalizovati vlastita imena i nazive entiteta.
-     279  
-```
-
-## B018 — epub/name_replacer.py:284
-Found useless expression. Either assign it to a variable or remove it.
-```python
-     279  
-     280  KONTEKST KNJIGE (uzorak teksta):
-     281  """
-     282  
-     283  
->>   284  {sample}
-     285  """
-     286  
-     287  KANDIDATI ZA NORMALIZACIJU (grupe srodnih oblika):
-     288  {groups_txt}
-     289  
-```
-
-## F821 — epub/name_replacer.py:284
-Undefined name `sample`
-```python
-     279  
-     280  KONTEKST KNJIGE (uzorak teksta):
-     281  """
-     282  
-     283  
->>   284  {sample}
-     285  """
-     286  
-     287  KANDIDATI ZA NORMALIZACIJU (grupe srodnih oblika):
-     288  {groups_txt}
-     289  
-```
-
 ## F841 — epub/packager.py:195
 Local variable `images_dir` is assigned to but never used
 ```python

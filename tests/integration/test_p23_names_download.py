@@ -16,17 +16,9 @@ def client():
         yield c
 
 
-def test_names_rute_registrirane(client):
-    pravila = {(r.rule, m) for r in client.application.url_map.iter_rules() for m in r.methods}
-    assert ("/api/names/status", "GET") in pravila
-    assert ("/api/names/replacement", "GET") in pravila
-    assert ("/api/names/apply", "POST") in pravila
-
-
-def test_names_get_nije_flask_404(client):
-    for u in ("/api/names/status", "/api/names/replacement"):
-        r = client.get(u)
-        assert r.status_code != 404 or r.is_json, (u, r.status_code)
+def test_names_i_tts_filter_rute_uklonjene(client):
+    pravila = {r.rule for r in client.application.url_map.iter_rules()}
+    assert not [x for x in pravila if x.startswith(("/api/names", "/api/tts"))]
 
 
 def test_nema_duplikata(client):

@@ -1,0 +1,265 @@
+Izrezano u koraku C02 (2026-12-08). Za vracanje: kod ispod vrati na naznaceno mjesto.
+
+======================================================================
+# api/routes/processing.py: /api/names/*
+======================================================================
+# ── 2026-11-02: names endpoints (UI ih zvao → 404) ──────────────────────────
+
+@bp.route("/api/names/status", methods=["GET"])
+def names_status():
+    book = request.args.get("book", "")
+    if not book:
+        return jsonify({"error": "Nema book parametra", "exists": False, "count": 0}), 200
+    from pathlib import Path as _NPath
+    candidates = [
+        _NPath(str(INPUT_DIR)) / f"{book}.replacement",
+        _NPath(str(INPUT_DIR)).parent / "STYLED" / f"{book}.replacement",
+    ]
+    for p in candidates:
+        if p.exists():
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+                lines = [l for l in txt.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+                return jsonify({"book": book, "exists": True, "count": len(lines), "path": str(p)})
+            except Exception:
+                pass
+    return jsonify({"book": book, "exists": False, "count": 0})
+
+
+@bp.route("/api/names/replacement", methods=["GET"])
+def names_replacement():
+    book = request.args.get("book", "")
+    if not book:
+        return jsonify({"error": "Nema book parametra", "text": ""})
+    from pathlib import Path as _NPath
+    candidates = [
+        _NPath(str(INPUT_DIR)) / f"{book}.replacement",
+        _NPath(str(INPUT_DIR)).parent / "STYLED" / f"{book}.replacement",
+    ]
+    for p in candidates:
+        if p.exists():
+            try:
+                return jsonify({"book": book, "text": p.read_text(encoding="utf-8", errors="ignore"), "path": str(p)})
+            except Exception:
+                pass
+    return jsonify({"book": book, "text": ""})
+
+
+@bp.route("/api/names/apply", methods=["POST"])
+def names_apply():
+    data = request.get_json() or {}
+    book = data.get("book", "")
+    text = data.get("text", "")
+    if not book:
+        return jsonify({"error": "Nema book parametra"}), 400
+    from pathlib import Path as _NPath
+    p = _NPath(str(INPUT_DIR)) / f"{book}.replacement"
+    try:
+        atomic_write_text(p, text, encoding="utf-8")
+        return jsonify({"ok": True, "path": str(p)})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+
+
+======================================================================
+# app.py: TTS grana u /api/start
+======================================================================
+if mode == "TTS":
+                        from tts import start_from_master as start_tts_from_master
+
+                        start_tts_from_master(
+                            str(book_path), model, SHARED_STATS, SHARED_CONTROLS
+                        )
+
+                    elif mode == "RETRO":
+======================================================================
+# app.py: P2.3 hook za /api/names i /api/download
+======================================================================
+    # P2.3 names: blueprinti u api/routes koji nisu registrirani; prenosimo samo /api/names* i /api/download* koje jos nema
+    try:
+        import importlib as _il
+        import pkgutil as _pk
+
+        import api.routes as _ar
+        from flask import Blueprint as _BP, Flask as _NF
+
+        for _mi in _pk.iter_modules(_ar.__path__):
+            try:
+                _mod = _il.import_module("api.routes." + _mi.name)
+            except Exception as _ie:
+                print("[P2.3] modul nije uvezen:", _mi.name, repr(_ie))
+                continue
+            for _bp in {v for v in vars(_mod).values() if isinstance(v, _BP)}:
+                _nt = _NF("_ntmp_" + _mi.name + "_" + _bp.name)
+                try:
+                    _nt.register_blueprint(_bp)
+                except Exception as _re:
+                    print("[P2.3] bp nije registriran na pomocnu app:", _bp.name, repr(_re))
+                    continue
+                for _nr in _nt.url_map.iter_rules():
+                    if not _nr.rule.startswith(("/api/names", "/api/download")):
+                        continue
+                    _nm = _nr.methods - {"HEAD", "OPTIONS"}
+                    _po = {(r.rule, m) for r in app.url_map.iter_rules() for m in r.methods}
+                    if any((_nr.rule, m) in _po for m in _nm):
+                        continue
+                    try:
+                        app.add_url_rule(
+                            _nr.rule,
+                            endpoint="n_" + _mi.name + "_" + _nr.endpoint.split(".")[-1],
+                            view_func=_nt.view_functions[_nr.endpoint],
+                            methods=sorted(_nm),
+                        )
+                    except Exception as _ae:
+                        print("[P2.3] ruta nije dodana:", _nr.rule, repr(_ae))
+    except Exception as _ne:
+        print("[P2.3] names/download rute nisu registrirane:", repr(_ne))
+
+
+======================================================================
+# main.py: TTS filter (_TTS_JOB, /api/tts/start, /api/tts/status)
+======================================================================
+# ── TTS filter: zaseban thread i status (ne gazi prevod) ──────────────────
+_TTS_JOB = {"stats": None, "thread": None}
+
+
+@app.route("/api/tts/start", methods=["POST"])
+def api_tts_start():
+    import copy
+    import os
+    import threading
+    from flask import request, jsonify
+    from config.settings import INPUT_DIR, SHARED_STATS
+
+    data = request.get_json(silent=True) or {}
+    book = data.get("book")
+    model = data.get("model") or "V10_TURBO"
+    if not book:
+        return jsonify({"error": "Nije odabrana knjiga"}), 400
+    th = _TTS_JOB.get("thread")
+    if th is not None and th.is_alive():
+        return jsonify({"error": "TTS filter je već u toku"}), 409
+    full_path = os.path.join(str(INPUT_DIR), book)
+    if not os.path.exists(full_path):
+        return jsonify({"error": "Fajl '" + str(book) + "' ne postoji u " + str(INPUT_DIR)}), 404
+    try:
+        stats = copy.deepcopy(SHARED_STATS)
+    except Exception:
+        stats = dict(SHARED_STATS)
+    stats.update({
+        "status": "POKRETANJE (TTS)...", "pct": 0, "live_audit": "",
+        "output_file": "", "current_file": book,
+        "audit_events": [], "audit_next_id": 1,
+    })
+    try:
+        from config.settings import SHARED_CONTROLS
+        controls = dict(SHARED_CONTROLS)
+    except Exception:
+        controls = {}
+    controls.update({"stop": False, "pause": False, "reset": False})
+    _TTS_JOB["stats"] = stats
+
+    def _run():
+        try:
+            from tts import start_from_master as _start_tts
+            _start_tts(full_path, model, stats, controls)
+        except Exception as exc:
+            stats["status"] = "GREŠKA (TTS): " + type(exc).__name__
+            stats["live_audit"] = str(stats.get("live_audit", "")) + "<div>" + str(exc) + "</div>"
+
+    t = threading.Thread(target=_run, daemon=True)
+    _TTS_JOB["thread"] = t
+    t.start()
+    return jsonify({"status": "Started", "file": book, "tool": "TTS"})
+
+
+@app.route("/api/tts/status", methods=["GET"])
+def api_tts_status():
+    from flask import jsonify
+    st = _TTS_JOB.get("stats")
+    if not st:
+        return jsonify({"status": "IDLE", "pct": 0, "live_audit": "", "output_file": ""})
+    return jsonify({
+        "status": str(st.get("status", "")),
+        "pct": st.get("pct", 0),
+        "live_audit": str(st.get("live_audit", "")),
+        "output_file": str(st.get("output_file", "")),
+    })
+
+
+
+======================================================================
+# tests/integration/test_p23_names_download.py: names testovi
+======================================================================
+def test_names_rute_registrirane(client):
+    pravila = {(r.rule, m) for r in client.application.url_map.iter_rules() for m in r.methods}
+    assert ("/api/names/status", "GET") in pravila
+    assert ("/api/names/replacement", "GET") in pravila
+    assert ("/api/names/apply", "POST") in pravila
+
+
+def test_names_get_nije_flask_404(client):
+    for u in ("/api/names/status", "/api/names/replacement"):
+        r = client.get(u)
+        assert r.status_code != 404 or r.is_json, (u, r.status_code)
+
+
+
+======================================================================
+# tests/unit/test_regresija_p0.py: testovi imena
+======================================================================
+# ── P0.3: tag-aware imena ───────────────────────────────────────────────────
+
+def test_ime_obicna_zamjena():
+    assert _word_boundary_replace("<p>Nail je došao.</p>", "Nail", "Nejl") == "<p>Nejl je došao.</p>"
+
+
+def test_ime_dropcap_span():
+    out = _word_boundary_replace('<p><span class="dc">N</span>ail je došao.</p>', "Nail", "Nejl")
+    assert out == '<p><span class="dc">N</span>ejl je došao.</p>'
+
+
+def test_ime_em_podijeljeno():
+    out = _word_boundary_replace("<p><em>Nai</em>l je došao.</p>", "Nail", "Nejl")
+    assert "<em>" in out and "</em>" in out
+    assert out.replace("<em>", "").replace("</em>", "") == "<p>Nejl je došao.</p>"
+
+
+def test_ime_ne_spaja_preko_blok_tagova():
+    ulaz = "<p>Na</p><p>il</p>"
+    assert _word_boundary_replace(ulaz, "Nail", "Nejl") == ulaz
+
+
+def test_ime_ne_kvari_podrijeci():
+    ulaz = "<p>Nailon je tkanina.</p>"
+    assert _word_boundary_replace(ulaz, "Nail", "Nejl") == ulaz
+
+
+def test_ime_atribut_netaknut():
+    ulaz = '<p title="Nail">Nail</p>'
+    out = _word_boundary_replace(ulaz, "Nail", "Nejl")
+    assert 'title="Nail"' in out and ">Nejl<" in out
+
+
+def test_ime_cuva_casing():
+    assert _word_boundary_replace("<p>NAIL viče.</p>", "Nail", "Nejl") == "<p>NEJL viče.</p>"
+
+
+def test_ime_apply_lista():
+    html, primijenjeno = _apply_replacements_to_html(
+        "<p>Nail i Nail.</p>", [("Nail", "Nejl"), ("X", "X")]
+    )
+    assert html == "<p>Nejl i Nejl.</p>" and primijenjeno == [("Nail", "Nejl")]
+
+======================================================================
+# tests/unit/test_regresija_twoc.py: test imena
+======================================================================
+def test_ime_preko_img_dropcapa_i_skrivenog_spana():
+    skriveni = '<span style="color:transparent;font-size:1px;line-height:0;">'
+    ulaz = f'<p><img class="booklyfi-dropcap" src="a.png"/>{skriveni}K</span>lover je došao.</p>'
+    ocekivano = f'<p><img class="booklyfi-dropcap" src="a.png"/>{skriveni}K</span>alder je došao.</p>'
+    assert _word_boundary_replace(ulaz, "Klover", "Kalder") == ocekivano
+
+

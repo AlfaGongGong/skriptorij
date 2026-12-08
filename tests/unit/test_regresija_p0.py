@@ -4,7 +4,6 @@ tests/unit/test_regresija_p0.py — P1.1 regresioni testovi za ispravke 2026-11-
 
 Pokriva:
   P0.2  core/tipografija.py          (navodnici, crtice, trotočje, idempotentnost)
-  P0.3  epub/name_replacer.py        (tag-aware zamjena imena, čuvanje casinga)
   P0.6  core/text_utils.py           (_strip_out_tag / _smart_extract)
   ENG   core/kalkovi/engine.py       (_repl čuva malo početno slovo)
   P1.4  core/kalkovi/dijalog.py      (zamrznuta pravila: važi, servis, kako god, OK, izvini)
@@ -15,7 +14,6 @@ from core import tipografija as tip
 from core.kalkovi.engine import KalkoviEngine
 from core.kalkovi.dijalog import DIJALOG_KALKOVI
 from core.text_utils import _smart_extract, _strip_out_tag
-from epub.name_replacer import _apply_replacements_to_html, _word_boundary_replace
 
 OTV, ZAT = "„", "”"
 
@@ -139,47 +137,3 @@ def test_tip_provjeri_hvata_ascii():
     assert tip.provjeri('<p>Rekao je "x"</p>')
     with pytest.raises(AssertionError):
         tip.provjeri('<p>Rekao je "x"</p>', strogo=True)
-
-
-# ── P0.3: tag-aware imena ───────────────────────────────────────────────────
-
-def test_ime_obicna_zamjena():
-    assert _word_boundary_replace("<p>Nail je došao.</p>", "Nail", "Nejl") == "<p>Nejl je došao.</p>"
-
-
-def test_ime_dropcap_span():
-    out = _word_boundary_replace('<p><span class="dc">N</span>ail je došao.</p>', "Nail", "Nejl")
-    assert out == '<p><span class="dc">N</span>ejl je došao.</p>'
-
-
-def test_ime_em_podijeljeno():
-    out = _word_boundary_replace("<p><em>Nai</em>l je došao.</p>", "Nail", "Nejl")
-    assert "<em>" in out and "</em>" in out
-    assert out.replace("<em>", "").replace("</em>", "") == "<p>Nejl je došao.</p>"
-
-
-def test_ime_ne_spaja_preko_blok_tagova():
-    ulaz = "<p>Na</p><p>il</p>"
-    assert _word_boundary_replace(ulaz, "Nail", "Nejl") == ulaz
-
-
-def test_ime_ne_kvari_podrijeci():
-    ulaz = "<p>Nailon je tkanina.</p>"
-    assert _word_boundary_replace(ulaz, "Nail", "Nejl") == ulaz
-
-
-def test_ime_atribut_netaknut():
-    ulaz = '<p title="Nail">Nail</p>'
-    out = _word_boundary_replace(ulaz, "Nail", "Nejl")
-    assert 'title="Nail"' in out and ">Nejl<" in out
-
-
-def test_ime_cuva_casing():
-    assert _word_boundary_replace("<p>NAIL viče.</p>", "Nail", "Nejl") == "<p>NEJL viče.</p>"
-
-
-def test_ime_apply_lista():
-    html, primijenjeno = _apply_replacements_to_html(
-        "<p>Nail i Nail.</p>", [("Nail", "Nejl"), ("X", "X")]
-    )
-    assert html == "<p>Nejl i Nejl.</p>" and primijenjeno == [("Nail", "Nejl")]

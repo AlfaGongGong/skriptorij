@@ -810,64 +810,6 @@ def epub_plain(book):
     except Exception as e:
         return jsonify({"error": str(e), "blocks": []}), 500
 
-# ── 2026-11-02: names endpoints (UI ih zvao → 404) ──────────────────────────
-
-@bp.route("/api/names/status", methods=["GET"])
-def names_status():
-    book = request.args.get("book", "")
-    if not book:
-        return jsonify({"error": "Nema book parametra", "exists": False, "count": 0}), 200
-    from pathlib import Path as _NPath
-    candidates = [
-        _NPath(str(INPUT_DIR)) / f"{book}.replacement",
-        _NPath(str(INPUT_DIR)).parent / "STYLED" / f"{book}.replacement",
-    ]
-    for p in candidates:
-        if p.exists():
-            try:
-                txt = p.read_text(encoding="utf-8", errors="ignore")
-                lines = [l for l in txt.splitlines() if l.strip() and not l.lstrip().startswith("#")]
-                return jsonify({"book": book, "exists": True, "count": len(lines), "path": str(p)})
-            except Exception:
-                pass
-    return jsonify({"book": book, "exists": False, "count": 0})
-
-
-@bp.route("/api/names/replacement", methods=["GET"])
-def names_replacement():
-    book = request.args.get("book", "")
-    if not book:
-        return jsonify({"error": "Nema book parametra", "text": ""})
-    from pathlib import Path as _NPath
-    candidates = [
-        _NPath(str(INPUT_DIR)) / f"{book}.replacement",
-        _NPath(str(INPUT_DIR)).parent / "STYLED" / f"{book}.replacement",
-    ]
-    for p in candidates:
-        if p.exists():
-            try:
-                return jsonify({"book": book, "text": p.read_text(encoding="utf-8", errors="ignore"), "path": str(p)})
-            except Exception:
-                pass
-    return jsonify({"book": book, "text": ""})
-
-
-@bp.route("/api/names/apply", methods=["POST"])
-def names_apply():
-    data = request.get_json() or {}
-    book = data.get("book", "")
-    text = data.get("text", "")
-    if not book:
-        return jsonify({"error": "Nema book parametra"}), 400
-    from pathlib import Path as _NPath
-    p = _NPath(str(INPUT_DIR)) / f"{book}.replacement"
-    try:
-        atomic_write_text(p, text, encoding="utf-8")
-        return jsonify({"ok": True, "path": str(p)})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 
 # ── P2.6 odluke: pamcenje korisnickih odluka s kartica revizije ──────────────
 @bp.route("/api/review/odluka", methods=["POST"])

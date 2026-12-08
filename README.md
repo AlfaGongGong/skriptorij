@@ -17,7 +17,7 @@ Ulaz je EPUB (ili MOBI uz opcionalnu ovisnost), izlaz je stiliziran EPUB na cilj
 - **Stilizator** (`epub/styler.py`) koji iz `.chk` datoteka gradi završni EPUB: naslovna, TOC, drop caps, ukrasi, tipografija, čišćenje duplikata i preklopa među blokovima.
 - **Otpornost na kvote**: praćenje dnevnih limita po ključu, cooldown ključeva, prebacivanje na drugog provajdera, čekanje reseta kvote umjesto prekida.
 - **Web sučelje** (Flask) s pogledima Rad, Kvaliteta, Knjiga i Alati, upravljanjem ključevima i monitorom flote.
-- Pomoćno: audiobook/TTS (`tts.py`, `tools/audiobook_batch.py`), alati za reviziju EPUB-ova (`tools/`).
+- Pomoćno: audiobook (`tools/audiobook_batch.py`), alati za reviziju EPUB-ova (`tools/`).
 
 ## Kako teče obrada (pojednostavljeno)
 
@@ -111,7 +111,7 @@ Za pristup s drugog uređaja u mreži postavi `BOOKLYFI_HOST=0.0.0.0`; token će
 2. U pogledu **Rad** dodaj ključeve, odaberi knjigu i pokreni obradu; pratiš progres, flotu i logove.
 3. **Kvaliteta**: ocjene blokova, označeni blokovi, verifikator.
 4. **Knjiga**: pregled EPUB-a, ručna revizija, povijest.
-5. **Alati**: stilizator, TTS filter, stručni alati, monitor.
+5. **Alati**: stilizator, stručni alati, monitor.
 6. `/revizija` je zaseban ekran za pregled i odluke o označenim blokovima; `/intro` je uvodni ekran.
 7. Gotov EPUB se preuzima preko `/api/download/<ime.epub>` (traži samo po imenu datoteke u izlaznom, ulaznom i STYLED direktoriju).
 
@@ -126,7 +126,6 @@ Za pristup s drugog uređaja u mreži postavi `BOOKLYFI_HOST=0.0.0.0`; token će
 | `/api/quality*`, `/api/qa_flags*` | ocjene i oznake kvalitete |
 | `/api/review/*`, `/api/human_review` | ručna revizija blokova |
 | `/api/style_epub` | stilizacija EPUB-a |
-| `/api/names/*` | zamjena imena |
 | `/api/download/<ime>`, `/api/export/<fmt>` | preuzimanje i izvoz |
 
 Potpun popis: `grep -rhoE 'route\("[^"]+"' app.py api/routes/*.py`

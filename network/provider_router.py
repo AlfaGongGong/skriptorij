@@ -283,8 +283,7 @@ async def call_provider(
     Lagani, samostalni AI poziv — BEZ pune _call_ai_engine/SkriptorijAllInOne
     mašinerije (nema cross-provider retry loop, nema cooldown-svjesnu
     rotaciju kroz više pokušaja). Za jednokratne ANALIZA pozive izvan
-    glavnog pipeline-a (TOC naslovi u epub/styler.py, name-replacer
-    prijedlozi u epub/name_replacer.py).
+    glavnog pipeline-a (TOC naslovi u epub/styler.py).
 
     Rekonstruisano 11.09.2026 — call_provider je pozivan na oba gornja
     mjesta ali je definicija bila izgubljena (vjerovatno u nekom ranijem
