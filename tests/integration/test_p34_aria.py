@@ -14,7 +14,7 @@ def test_tabovi_aria():
     h = _c("templates/index.html")
     assert 'role="tablist"' in h
     tabs = re.findall(r'<button class="tab-btn[^"]*" role="tab" aria-controls="([^"]+)" aria-selected="(true|false)"', h)
-    assert len(tabs) == 8
+    assert len(tabs) == 7
     assert sum(1 for _, s in tabs if s == "true") == 1
     for cil, _ in tabs:
         assert 'role="tabpanel" class="tab-panel' in h and 'id="%s"' % cil in h

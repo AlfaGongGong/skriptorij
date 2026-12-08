@@ -12,8 +12,6 @@ const STATE = {
     book: null,
     model: "V10_TURBO",
     mode: "FUSION",
-    ttsMode: false,
-    ttsBook: null,
     processing: false,
     paused: false,
     startTime: null,
@@ -461,20 +459,6 @@ function onBookChange(val) {
     if (val) localStorage.setItem("bf_last_book", val);
 }
 
-// TTS mode
-function selectTTSMode() {
-    STATE.ttsMode = true;
-    document.getElementById("tts-panel")?.classList.remove("hidden");
-    document.getElementById("auto-mode-display").style.opacity = "0.4";
-    showToast("TTS mod aktiviran", "info");
-}
-
-function cancelTTSMode() {
-    STATE.ttsMode = false;
-    document.getElementById("tts-panel")?.classList.add("hidden");
-    document.getElementById("auto-mode-display").style.opacity = "";
-}
-
 // Tier filter
 const TIER_MAP = {
     fast: ["CEREBRAS", "GROQ", "SAMBANOVA"],
@@ -704,7 +688,7 @@ async function _doStart(book, model, mode) {
 async function startProcessing() {
     const book = STATE.book;
     const model = document.getElementById("model-select")?.value || STATE.model;
-    const mode = STATE.ttsMode ? "TTS" : "FUSION";
+    const mode = "FUSION";
 
     if (!book) {
         showToast("Odaberi ili učitaj knjigu!", "warning");
@@ -1341,15 +1325,13 @@ function updateStatus(s) {
             PREVOD: "🌐",
             LEKTURA: "✍️",
             "AUTO-RETRO": "🔁",
-            FUSION: "⚡",
-            TTS: "🔊"
+            FUSION: "⚡"
         };
         const descs = {
             PREVOD: "Prevod: EN → BS/HR",
             LEKTURA: "Samo lektura",
             "AUTO-RETRO": "Auto re-lektura loših blokova",
-            FUSION: "Prevod + lektura u jednom prolazu",
-            TTS: "TTS filter mod"
+            FUSION: "Prevod + lektura u jednom prolazu"
         };
         setVal("auto-mode-icon", icons[km] || "🤖");
         setVal("auto-mode-label", km);
@@ -2443,7 +2425,6 @@ function switchTab(tabId) {
     if (tabId === "tab-quality") loadQualityScores();
     if (tabId === "tab-history") renderHistory();
     if (tabId === "tab-epub") loadEpubPreview();
-    // TTS Filter vise nema listu za osvjezavanje pri prelasku na tab
 }
 
 // ═══════════════ QUALITY SCORES ═════════════════════
@@ -3262,14 +3243,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 
-    // TTS dugmad
-    document
-        .getElementById("btn-select-tts")
-        ?.addEventListener("click", selectTTSMode);
-    document
-        .getElementById("btn-cancel-tts")
-        ?.addEventListener("click", cancelTTSMode);
-
     // Upload zona klik
     document
         .getElementById("upload-zone")
@@ -3714,238 +3687,6 @@ function applyHighlights(container, patterns) {
 
 
 
-// ═══════════════════════════════════════════════════════════
-// TTS FILTER TAB — identična logika kao NR, ali poziva
-// /api/tts/* endpoint (ili isti /api/names/* ako backend isti)
-// ═══════════════════════════════════════════════════════════
-
-async function _ttsCheckReplacementFile(book) {
-    if (!book) return;
-    const infoRow = document.getElementById("tts-replacement-info");
-    const statusBadge = document.getElementById("tts-replacement-status");
-    const btnPreview = document.getElementById("tts-btn-preview");
-    const btnScan = document.getElementById("tts-btn-scan");
-    const btnApply = document.getElementById("tts-btn-apply-file");
-    if (!infoRow) return;
-    try {
-        // TTS koristi isti .replacement fajl kao NR — endpoint može biti isti ili /api/tts/status
-        const r = await fetch(`/api/names/status?book=${encodeURIComponent(book)}`);
-        const d = await r.json();
-        infoRow.style.display = "";
-        if (d.has_replacement) {
-            if (statusBadge) {
-                statusBadge.textContent = `✅ .replacement: ${d.pairs_count || 0} parova`;
-                statusBadge.className = "nr-badge nr-badge-ok";
-            }
-            if (btnPreview) btnPreview.style.display = "";
-            if (btnApply) { btnApply.disabled = false; btnApply.style.display = ""; }
-        } else {
-            if (statusBadge) {
-                statusBadge.textContent = "ℹ Nema .replacement fajla — generiraj TTS filter";
-                statusBadge.className = "nr-badge nr-badge-info";
-            }
-            if (btnPreview) btnPreview.style.display = "none";
-            if (btnApply) { btnApply.disabled = true; btnApply.style.display = "none"; }
-        }
-        if (btnScan) btnScan.disabled = false;
-    } catch (_) {
-        if (btnScan) btnScan.disabled = false;
-    }
-}
-
-async function _ttsRunScan() {
-    const book = STATE.ttsBook;
-    if (!book) { showToast("Odaberi knjigu!", "warning"); return; }
-
-    const model = document.getElementById("model-select")?.value || STATE.model;
-    if (!model) { showToast("Odaberi model na glavnom tabu!", "warning"); return; }
-
-    const btnScan = document.getElementById("tts-btn-scan");
-    const statusRow = document.getElementById("tts-status-row");
-    const statusTxt = document.getElementById("tts-status-text");
-    const resultsCard = document.getElementById("tts-results-card");
-    const logCard = document.getElementById("tts-log-card");
-    const auditLog = document.getElementById("tts-audit-log");
-
-    if (btnScan) { btnScan.disabled = true; btnScan.querySelector(".btn-label").textContent = "Generira..."; }
-    if (statusRow) statusRow.style.display = "";
-    if (statusTxt) statusTxt.textContent = "Pokrećem TTS filter...";
-    if (logCard) logCard.style.display = "";
-    if (auditLog) auditLog.innerHTML = "";
-
-    function ttsLog(msg, cls = "log-info") {
-        if (!auditLog) return;
-        const d = document.createElement("div");
-        d.className = "log-entry " + cls;
-        d.innerHTML = `<span class="log-time">${new Date().toLocaleTimeString("bs-BA",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</span><span class="log-msg">${msg}</span>`;
-        auditLog.appendChild(d);
-        auditLog.scrollTop = auditLog.scrollHeight;
-    }
-
-    try {
-        ttsLog("🔊 Pokrenuto generiranje TTS filtera...", "log-system");
-        // ISPRAVKA: /api/tts/scan i /api/names/scan nikad nisu postojali.
-        // Prava logika (tts.py / start_from_master) vec se pokrece
-        // preko /api/start sa mode:"TTS", isto kao glavna obrada —
-        // pa se prati preko /api/status kao i glavni dashboard.
-        const startResp = await fetch("/api/tts/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ book, model, mode: "TTS" })
-        });
-        const startData = await startResp.json();
-        if (startData.error) throw new Error(startData.error);
-
-        const finalStats = await new Promise((resolve, reject) => {
-            const timer = setInterval(async () => {
-                try {
-                    const sr = await fetch("/api/tts/status");
-                    const sd = await sr.json();
-                    const st = (sd.status || "").toUpperCase();
-                    if (statusTxt) statusTxt.textContent = sd.status || "...";
-                    if (st.includes("ZAVRŠEN")) {
-                        clearInterval(timer);
-                        resolve(sd);
-                    } else if (st.includes("GREŠKA")) {
-                        clearInterval(timer);
-                        reject(new Error(sd.status || "Nepoznata greška"));
-                    }
-                } catch (e) {
-                    clearInterval(timer);
-                    reject(e);
-                }
-            }, 2000);
-        });
-
-        if (resultsCard) resultsCard.style.display = "";
-        const setTTS = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-        const zamjenaMatch = /\(([\d]+)\s*zamjena\)/.exec(finalStats.live_audit || "");
-        setTTS("tts-stat-applied", zamjenaMatch ? zamjenaMatch[1] : "—");
-        setTTS("tts-stat-entities", "—");
-        setTTS("tts-stat-found", "—");
-
-        if (statusRow) statusRow.style.display = "none";
-        ttsLog(`✅ TTS filter generisan!`, "log-success");
-        showToast("TTS Filter generisan!", "success");
-        if (finalStats.output_file) {
-            ttsLog(`📄 Fajl: ${finalStats.output_file.split("/").pop()}`, "log-info");
-        }
-
-    } catch (e) {
-        ttsLog(`❌ Greška: ${e.message}`, "log-critical");
-        showToast("TTS greška: " + e.message, "error");
-        if (statusRow) statusRow.style.display = "none";
-    } finally {
-        if (btnScan) { btnScan.disabled = false; btnScan.querySelector(".btn-label").textContent = "Generiraj TTS filter"; }
-    }
-}
-
-async function _ttsPreviewFile() {
-    const book = STATE.ttsBook;
-    if (!book) return;
-    const previewCard = document.getElementById("tts-preview-card");
-    const textarea = document.getElementById("tts-replacement-textarea");
-    const countEl = document.getElementById("tts-pairs-count");
-    if (!previewCard || !textarea) return;
-    try {
-        const r = await fetch(`/api/names/replacement?book=${encodeURIComponent(book)}`);
-        const d = await r.json();
-        if (d.error) throw new Error(d.error);
-        textarea.value = d.content || "";
-        const pairs = (d.content || "").split("\n").filter(l => l.includes("#->#") && !l.startsWith("#!")).length;
-        if (countEl) countEl.textContent = pairs + " parova";
-        previewCard.style.display = "";
-    } catch (e) {
-        showToast("Greška pri učitavanju: " + e.message, "error");
-    }
-}
-
-async function _ttsApplyEdited() {
-    const book = STATE.ttsBook;
-    if (!book) return;
-    const textarea = document.getElementById("tts-replacement-textarea");
-    const content = textarea?.value || "";
-    try {
-        const r = await fetch("/api/names/replacement", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ book, content })
-        });
-        const d = await r.json();
-        if (d.error) throw new Error(d.error);
-        showToast("✅ TTS zamjene sačuvane!", "success");
-        const previewCard = document.getElementById("tts-preview-card");
-        if (previewCard) previewCard.style.display = "none";
-        await _ttsCheckReplacementFile(book);
-    } catch (e) {
-        showToast("Greška pri snimanju: " + e.message, "error");
-    }
-}
-
-function initTTSFilter() {
-    const btnScan = document.getElementById("tts-btn-scan");
-    if (btnScan && !btnScan.dataset.ttsBound) {
-        btnScan.addEventListener("click", _ttsRunScan);
-        btnScan.dataset.ttsBound = "1";
-    }
-    const btnPreview = document.getElementById("tts-btn-preview");
-    if (btnPreview && !btnPreview.dataset.ttsBound) {
-        btnPreview.addEventListener("click", _ttsPreviewFile);
-        btnPreview.dataset.ttsBound = "1";
-    }
-    const btnApplyEdited = document.getElementById("tts-btn-apply-edited");
-    if (btnApplyEdited && !btnApplyEdited.dataset.ttsBound) {
-        btnApplyEdited.addEventListener("click", _ttsApplyEdited);
-        btnApplyEdited.dataset.ttsBound = "1";
-    }
-    const btnClosePreview = document.getElementById("tts-btn-close-preview");
-    if (btnClosePreview && !btnClosePreview.dataset.ttsBound) {
-        btnClosePreview.addEventListener("click", () => {
-            const card = document.getElementById("tts-preview-card");
-            if (card) card.style.display = "none";
-        });
-        btnClosePreview.dataset.ttsBound = "1";
-    }
-    const btnApplyFile = document.getElementById("tts-btn-apply-file");
-    if (btnApplyFile && !btnApplyFile.dataset.ttsBound) {
-        btnApplyFile.addEventListener("click", async () => {
-            const book = STATE.ttsBook;
-            if (!book) return;
-            try {
-                const r = await fetch("/api/names/apply", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ book, mode: "tts" })
-                });
-                const d = await r.json();
-                if (d.error) throw new Error(d.error);
-                showToast(`✅ TTS: ${d.applied ?? 0} zamjena primijenjeno`, "success");
-            } catch (e) {
-                showToast("Greška: " + e.message, "error");
-            }
-        });
-        btnApplyFile.dataset.ttsBound = "1";
-    }
-    const btnClearLog = document.getElementById("tts-btn-clear-log");
-    if (btnClearLog && !btnClearLog.dataset.ttsBound) {
-        btnClearLog.addEventListener("click", () => {
-            const log = document.getElementById("tts-audit-log");
-            if (log) log.innerHTML = "";
-            const logCard = document.getElementById("tts-log-card");
-            if (logCard) logCard.style.display = "none";
-        });
-        btnClearLog.dataset.ttsBound = "1";
-    }
-}
-
-// ── Auto-init NR + TTS kad DOM bude spreman ────────────────
-document.addEventListener("DOMContentLoaded", function() {
-    initTTSFilter();
-});
-
-
-
-
 /* ═══════════════════════════════════════════════════════════
    EPUB STYLER UI — Skriptorij 02.06.2026
    ═══════════════════════════════════════════════════════════ */
@@ -4150,7 +3891,7 @@ const EpubStyler = (() => {
 })();
 
 
-// ═══════════════════════ UPLOAD ZONE: Stil + TTS Filter paneli ═════════════
+// ═══════════════════════ UPLOAD ZONE: Stil panel ═════════════
 // Isti mehanizam kao glavni "upload-zone" (POST /api/upload_book).
 // Ovo je JEDINI nacin odabira knjige u ovim panelima - nema liste
 // postojecih fajlova, iskljucivo native file picker / drag&drop.
@@ -4215,16 +3956,6 @@ function setupPanelUploads() {
     // Stil panel: knjiga dolazi iskljucivo iz upload callback-a.
     wire("st-upload-zone", "st-file-input", "st-upload-status", (name) => {
         EpubStyler.setBook(name);
-    });
-
-    // TTS Filter panel: isto - direktno iz upload callback-a, bez liste.
-    wire("tts-upload-zone", "tts-file-input", "tts-upload-status", async (name) => {
-        STATE.ttsBook = name;
-        const el  = document.getElementById("tts-selected-book");
-        const row = document.getElementById("tts-selected-row");
-        if (el) el.textContent = name;
-        if (row) row.style.display = "flex";
-        await _ttsCheckReplacementFile(name);
     });
 }
 if (document.readyState === 'loading') {
@@ -4456,7 +4187,7 @@ document.addEventListener("DOMContentLoaded", () => {
     console.log("[ZEN MODE] Dashboard očišćen. Fokus: Human Timeline.");
 });
 
-// P2.15 alati: nakon klika na TTS/Stil skrolaj na panel s tabovima
+// P2.15 alati: nakon klika na Stil skrolaj na panel s tabovima
 (function () {
     document.querySelectorAll(".tool-nav .tab-btn").forEach(b => {
         b.addEventListener("click", () => {

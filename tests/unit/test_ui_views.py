@@ -13,14 +13,14 @@ SW = (ROOT / "static/sw.js").read_text("utf-8")
 VJS = ROOT / "static/js/ui/views.js"
 
 GRUPA = {"tab-quality": "kvaliteta", "tab-epub": "knjiga", "tab-review": "knjiga", "tab-history": "knjiga",
-         "panel-stil": "alati", "panel-tts-filter": "alati", "tab-expert": "alati", "tab-monitor": "alati"}
+         "panel-stil": "alati", "tab-expert": "alati", "tab-monitor": "alati"}
 
 
 def _tab_gumbi():
     return re.findall(r'<button class="tab-btn[^"]*"[^>]*data-tab="([^"]+)"[^>]*data-group="([^"]+)"', HTML)
 
 
-def test_svih_8_tabova_ima_grupu():
+def test_svih_7_tabova_ima_grupu():
     nadjeno = dict(_tab_gumbi())
     assert nadjeno == GRUPA
 

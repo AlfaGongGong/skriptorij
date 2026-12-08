@@ -10,7 +10,7 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" /></noscript>
     <link rel="manifest" href="/static/manifest.json" />
     <meta name="theme-color" content="#070b14" />
-    <link rel="stylesheet" href="/static/css/style.css?v=20261110a" />
+    <link rel="stylesheet" href="/static/css/style.css?v=20261208a" />
     <link rel="stylesheet" href="/static/css/design.css?v=20261117r6" />
 </head>
 <body data-view="rad">
@@ -206,19 +206,6 @@
                                 <p class="auto-mode-desc" id="auto-mode-desc">Sistem određuje: prevod, lektura ili retro obrada</p>
                             </div>
                         </div>
-                        <div class="auto-mode-tts">
-                            <span class="tts-hint">Trebaš TTS filter za Moon+ Reader?</span>
-                            <button id="btn-select-tts" class="link-btn">Klikni ovdje</button>
-                        </div>
-                    </div>
-
-                    <div id="tts-panel" class="tts-panel hidden">
-                        <div class="tts-header">
-                            <span>🔊</span>
-                            <span class="tts-label">TTS mod aktiviran</span>
-                            <button id="btn-cancel-tts" class="link-btn tts-cancel">✕ Otkaži</button>
-                        </div>
-                        <div class="tts-desc">Generisaće .ttsfilter output kompatibilan sa Moon+ Reader i drugim TTS aplikacijama.</div>
                     </div>
 
                     <label class="checkbox-row">
@@ -329,7 +316,6 @@
                 <button class="tab-btn" role="tab" aria-controls="tab-review" aria-selected="false" data-tab="tab-review" data-group="knjiga">✏️ Revizija</button>
                 <button class="tab-btn" role="tab" aria-controls="tab-history" aria-selected="false" data-tab="tab-history" data-group="knjiga">📚 Povijest</button>
                 <button class="tab-btn" role="tab" aria-controls="panel-stil" aria-selected="false" data-tab="panel-stil" data-group="alati" id="tab-btn-stil">✨ Stil</button>
-                <button class="tab-btn" role="tab" aria-controls="panel-tts-filter" aria-selected="false" data-tab="panel-tts-filter" data-group="alati">🔊 TTS</button>
                 <button class="tab-btn" role="tab" aria-controls="tab-expert" aria-selected="false" data-tab="tab-expert" data-group="alati" aria-label="Stručnjak — API ključevi i dijagnostika">🔬 Stručnjak</button>
                 <button class="tab-btn" role="tab" aria-controls="tab-monitor" aria-selected="false" data-tab="tab-monitor" data-group="alati" id="tab-btn-monitor" aria-label="Monitor — live audit i dnevnik">📊 Monitor</button>
             </nav>
@@ -697,92 +683,6 @@
                 </div>
             </div>
 
-            <!-- ═══ TAB: TTS FILTER ═══ -->
-            <div role="tabpanel" class="tab-panel" id="panel-tts-filter">
-                <div class="nr-card">
-                    <div class="upload-zone" id="tts-upload-zone">
-                        <div class="upload-icon">📖</div>
-                        <div class="upload-label">Učitaj knjigu (bilo gdje s telefona)</div>
-                        <div class="upload-sub">.epub, .mobi ili .pdf</div>
-                        <input type="file" id="tts-file-input" aria-label="Odaberi knjigu za TTS" accept=".epub,.mobi,.pdf" />
-                    </div>
-                    <div id="tts-upload-status" class="upload-status"></div>
-                    <div class="nr-row" id="tts-selected-row" style="display:none">
-                        <label class="nr-label">📚 Odabrano</label>
-                        <span class="nr-badge nr-badge-ok" id="tts-selected-book"></span>
-                    </div>
-                    <div class="nr-row" id="tts-replacement-info" style="display:none">
-                        <span class="nr-badge nr-badge-info" id="tts-replacement-status"></span>
-                        <button class="btn btn-sm" id="tts-btn-preview" style="display:none">👁 Pregledaj fajl</button>
-                    </div>
-                </div>
-
-                <div class="nr-card tts-info-card">
-                    <div class="tts-info-text">
-                        🔊 <strong>TTS Filter</strong> — generira <code>.ttsfilter</code> fajl kompatibilan sa Moon+ Reader i drugim TTS aplikacijama.<br>
-                        Skenirat će prevedenu knjigu i primijeniti zamjene iz <code>.replacement</code> fajla.
-                    </div>
-                </div>
-
-                <div class="nr-card nr-actions-card">
-                    <div class="nr-actions-row">
-                        <button class="btn btn-primary" id="tts-btn-scan" disabled>
-                            <span class="btn-icon">🔊</span>
-                            <span class="btn-label">Generiraj TTS filter</span>
-                        </button>
-                        <button class="btn btn-sm btn-outline" id="tts-btn-apply-file" disabled style="display:none">
-                            <span class="btn-icon">⚡</span>
-                            <span class="btn-label">Primijeni .replacement</span>
-                        </button>
-                    </div>
-                    <div class="nr-status-row" id="tts-status-row" style="display:none">
-                        <span class="dot dot-active" id="tts-status-dot"></span>
-                        <span id="tts-status-text" class="nr-status-text">Obrada u toku...</span>
-                    </div>
-                </div>
-
-                <div class="nr-card" id="tts-results-card" style="display:none">
-                    <div class="nr-stats-row">
-                        <div class="nr-stat">
-                            <span class="nr-stat-num" id="tts-stat-entities">—</span>
-                            <span class="nr-stat-label">entiteta</span>
-                        </div>
-                        <div class="nr-stat">
-                            <span class="nr-stat-num" id="tts-stat-found">—</span>
-                            <span class="nr-stat-label">varijanti</span>
-                        </div>
-                        <div class="nr-stat nr-stat-accent">
-                            <span class="nr-stat-num" id="tts-stat-applied">—</span>
-                            <span class="nr-stat-label">zamjena</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="nr-card nr-log-card" id="tts-log-card" style="display:none">
-                    <div class="nr-log-header">
-                        <span class="nr-log-title">Log</span>
-                        <button class="btn btn-sm nr-log-clear" id="tts-btn-clear-log">× Očisti</button>
-                    </div>
-                    <details class="log-details"><summary>Prikaži log</summary><div class="audit-log" id="tts-audit-log"></div></details>
-                </div>
-
-                <div class="nr-card nr-preview-card" id="tts-preview-card" style="display:none">
-                    <div class="nr-preview-header">
-                        <span class="nr-preview-title">📄 TTS Zamjene</span>
-                        <div class="nr-preview-actions">
-                            <button class="btn btn-sm btn-success" id="tts-btn-apply-edited">⚡ Primijeni</button>
-                            <button class="btn btn-sm" id="tts-btn-close-preview">× Zatvori</button>
-                        </div>
-                    </div>
-                    <div class="nr-preview-hint">
-                        Format: <code>original#->#ispravka</code> — jedan po red.
-                        Redovi koji počinju s <code>#!</code> su komentari.
-                    </div>
-                    <textarea class="nr-textarea" id="tts-replacement-textarea" aria-label="Popis zamjena za TTS" placeholder="original#->#ispravka&#10;varijanta#->#kanonska_forma" spellcheck="false"></textarea>
-                    <div class="nr-pairs-count" id="tts-pairs-count"></div>
-                </div>
-            </div>
-
             <!-- ═══ TAB: MONITOR ═══ -->
             <div role="tabpanel" class="tab-panel" id="tab-monitor">
                 <div class="card monitor-head">
@@ -864,10 +764,10 @@
     })();
     </script>
 
-    <script src="/static/js/main.js?v=20261121a"></script>
+    <script src="/static/js/main.js?v=20261208a"></script>
     <script src="/static/js/heatmap.js?v=1791803042"></script>
     <script src="/static/js/ui/fleet.js?v=1791803042"></script>
-    <script src="/static/js/ui/views.js?v=20261121a"></script>
+    <script src="/static/js/ui/views.js?v=20261208a"></script>
     <script src="/static/js/ui/dashboard.js?v=20261116e"></script>
 <nav id="bottom-nav" class="bottom-nav" aria-label="Pogledi">
     <button type="button" class="bn-btn active" data-view="rad" aria-current="page"><span class="bn-ico" aria-hidden="true">▶</span><span class="bn-lbl">Rad</span></button>

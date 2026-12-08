@@ -7,7 +7,7 @@
     var GROUPS = {
         kvaliteta: ["tab-quality"],
         knjiga: ["tab-epub", "tab-review", "tab-history"],
-        alati: ["panel-stil", "panel-tts-filter", "tab-expert", "tab-monitor"],
+        alati: ["panel-stil", "tab-expert", "tab-monitor"],
     };
     var VIEWS = ["rad", "kvaliteta", "knjiga", "alati"];
     var lastTab = {};
