@@ -154,7 +154,9 @@ def test_503_oslobada_brave_prije_cekanja(monkeypatch):
     d, _ = _pripremi(monkeypatch, s)
     assert _posalji("MISTRAL") is None
     assert d.count("release") == 1, d
-    assert d.index("release") < d.index(("sleep", 5.0)), d
+    _cekanja = [i for i, x in enumerate(d) if isinstance(x, tuple) and x[0] == "sleep"]
+    assert _cekanja, d
+    assert d.index("release") < _cekanja[0], d
 
 
 def test_500_oslobada_brave_prije_cekanja(monkeypatch):

@@ -873,19 +873,21 @@ async def _async_http_post(
                 try:
                     from network.quota_tracker import quota_tracker as _qt
 
-                    _qt.set_key_cooldown(
-                        prov,
-                        key,
-                        5.0,
-                        "503 high demand (kratki backoff)",
-                    )
+                    _kd503 = float(_os_f09.environ.get("BOOKLYFI_503_KEY_COOLDOWN", "0"))
+                    if _kd503 > 0:
+                        _qt.set_key_cooldown(
+                            prov,
+                            key,
+                            _kd503,
+                            "503 high demand (kratki backoff)",
+                        )
                 except Exception:
                     logger.debug("[C3_fallback] http_client.py:648 Exception")
                 _oslobodi_brave()
-                await asyncio.sleep(5.0)
+                await asyncio.sleep(float(_os_f09.environ.get("BOOKLYFI_503_BACKOFF_S", "0.3")))
                 self.log(
                     f"[{prov_upper}] 503 UNAVAILABLE (Google high demand) — "
-                    f"5s backoff, kljuc valjan",
+                    f"kratki backoff, kljuc valjan",
                     "warning",
                 )
                 return None
@@ -2302,3 +2304,54 @@ try:
     _google_audit._instaliraj()
 except Exception:  # noqa: BLE001
     pass
+
+
+# [MODEL_HEALTH] pracenje zdravlja Gemini/Gemma modela: model koji ne radi privremeno se parkira
+try:
+    import inspect as _mh_inspect
+    import re as _mh_re
+
+    from network import model_health as _mh
+
+    _mh_slobodan_stari = _model_slobodan
+
+    def _model_slobodan(prov, key, model):  # noqa: F811
+        if _mh.parkiran(model):
+            return False
+        return _mh_slobodan_stari(prov, key, model)
+
+    _mh_preopt_stari = _f14_preopterecen
+
+    def _f14_preopterecen(model):  # noqa: F811
+        return _mh.parkiran(model) or _mh_preopt_stari(model)
+
+    _mh_post_stari = _async_http_post
+    _mh_sig = _mh_inspect.signature(_mh_post_stari)
+
+    async def _async_http_post(*args, **kwargs):  # noqa: F811
+        data = await _mh_post_stari(*args, **kwargs)
+        try:
+            b = _mh_sig.bind(*args, **kwargs).arguments
+            url = b.get("url") or ""
+            key = b.get("key") or ""
+            prov = str(b.get("prov_upper") or "").upper()
+            m = _mh_re.search(r"/models/([^:/?]+)", url)
+            if m and prov in ("GEMINI", "GEMMA"):
+                model = m.group(1)
+                if data is None:
+                    st = str(_F12_STATUS.get((key, url)) or "")
+                    if not st.startswith("429"):
+                        _mh.zabiljezi(model, False, st or "greska", key)
+                else:
+                    if _extract_gemini_native(data):
+                        _mh.zabiljezi(model, True)
+                    else:
+                        razlog = _diagnose_empty_gemini_response(data)
+                        if not any(r in razlog for r in ("PROHIBITED", "SAFETY", "BLOCK")):
+                            _mh.zabiljezi(model, False, "prazno", key)
+        except Exception:
+            pass
+        return data
+
+except Exception:  # noqa: BLE001
+    logger.exception("[MODEL_HEALTH] omotac nije postavljen")

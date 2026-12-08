@@ -212,7 +212,9 @@ class KeyQuota:
                 try:
                     from network.quota_tracker import quota_tracker as _qt
 
-                    _qt.set_provider_cooldown(self.provider, 10.0, "503 server")
+                    _s503 = float(__import__("os").environ.get("BOOKLYFI_503_PROVIDER_COOLDOWN", "0"))
+                    if _s503 > 0:
+                        _qt.set_provider_cooldown(self.provider, _s503, "503 server")
                 except Exception:
                     logger.exception("[C1_http] quota_tracker.py:141 Exception")
                 logger.warning(
