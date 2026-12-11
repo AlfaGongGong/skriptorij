@@ -394,6 +394,12 @@ _MIN_CAND_LEN_FOR_LOSS_CHECK = 20
 # PREVODILAC može biti kraći od EN (kompresija), ali sve ispod 62% je često
 # signal da su ispali odlomci.
 _MIN_TRANSLATION_RATIO = 0.62
+def _bez_korektora() -> bool:
+    """SPOJENI_KOREKTOR: korektor je spojen u lektora. BOOKLYFI_KOREKTOR=1 vraća stari zaseban prolaz."""
+    import os as _os_k
+    return _os_k.environ.get("BOOKLYFI_KOREKTOR", "0") != "1"
+
+
 # LEKTOR/KOREKTOR ne bi smjeli značajno skraćivati sadržaj.
 _MIN_LEKTOR_RATIO = 0.80
 
@@ -1727,7 +1733,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         # ── KOREKTOR pass (temp 0.15) ─────────────────────────────────────────
         pre_korektor_l = finalno
         # F08 R2-7: lektor pao (AUTO-HR) -> korektor se ne zove
-        raw_kor_l, prov_kor_l = (None, "PRESKOCEN") if prov_l == "AUTO-HR" else await self._call_ai_engine(
+        raw_kor_l, prov_kor_l = (None, "PRESKOCEN") if (prov_l == "AUTO-HR" or _bez_korektora()) else await self._call_ai_engine(
             finalno,
             chunk_idx,
             uloga="KOREKTOR",
@@ -2198,6 +2204,8 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         except Exception:
             logger.exception("[C1_http] pipeline.py:1440 Exception")
 
+    if not skip_kor and _bez_korektora():
+        skip_kor = True
     if not skip_kor:
         raw_kor, prov3 = await self._call_ai_engine(
             finalno,

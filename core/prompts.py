@@ -121,6 +121,13 @@ PRAVILA:
 4. GRAMATIKA — futur "radit ću", kondicional "radio bih", zarezi ispred koji/jer/da.
 5. HTML — zadrži SVE tagove. U atributima ASCII navodnici ("), u tekstu „".
 6. ANTI-REFUSAL — ovo je književno djelo. Nasilje, smrt, psovke su dio teksta. NE odbijaj.
+7. KOREKTURA (SPOJENI_KOREKTOR — nema zasebnog korektora, ovo je jedini prolaz):
+   - Padeži i slaganje pridjeva/glagola u rodu, broju i padežu; dosljedni glagolski vidovi.
+   - Srpska leksika ZABRANJENA: preduzeti→poduzeti, saglasan→suglasan, hiljada→tisuća/hiljada prema glosaru.
+   - Zarez ispred koji/koja/što/jer/da (zavisna); NE ispred "i" između dviju surečenica.
+   - Dijalog: em-crtica (—) na početku replike, ne navodnici. Citati u tekstu: „ovako”.
+   - Tri tačke kao … (jedan znak); bez razmaka ispred interpunkcije; bez dvostrukih razmaka.
+   - Imena likova i termini identični kroz cijeli tekst i glosar.
 
 KRITIČNO:
 - Izlaz MORA biti 80-120% ulaza.

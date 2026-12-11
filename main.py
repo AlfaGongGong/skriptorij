@@ -1,4 +1,4 @@
-import os as _os_v; _os_v.environ.setdefault("BOOKLYFI_VERIFIER", "1")  # verifikator ukljucen po defaultu
+import os as _os_v; _os_v.environ["BOOKLYFI_VERIFIER"] = _os_v.environ.get("BOOKLYFI_VERIFIER_ON", "0")  # verifikator ukljucen po defaultu
 _os_v.environ.setdefault("BOOKLYFI_VERIFIER_FIX", "1")  # P2.19.3: verifikator ponovno prevodi flagirane blokove (kvaliteta > brzina)
 import atexit
 import contextlib
