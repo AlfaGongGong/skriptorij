@@ -320,7 +320,25 @@ async def retroaktivna_relektura_v10(
             )
             finalno = old_text_raw
 
-        # Quality scoring s relektura penalizacijom
+        # RETRO_OCJENE: prethodna ocjena bloka (retro je ne smije pogorsati)
+        _stem_ro = chk.stem
+        for _suf_ro in (".prevod", ".lektura"):
+            if _stem_ro.endswith(_suf_ro):
+                _stem_ro = _stem_ro[: -len(_suf_ro)]
+        _prev_ro = None
+        try:
+            _qs_ro = chk_dir / "quality_scores.json"
+            if _qs_ro.exists():
+                _v_ro = json.loads(_qs_ro.read_text("utf-8")).get(_stem_ro)
+                if isinstance(_v_ro, dict):
+                    _v_ro = _v_ro.get("score")
+                if isinstance(_v_ro, (int, float)):
+                    _prev_ro = float(_v_ro)
+        except Exception:
+            _prev_ro = None
+        _meta_ro = {}
+        _qa_ok_ro = False
+
         ocjena = await _scoruj_kvalitetu(
             finalno,
             self._call_ai_engine,
@@ -329,6 +347,7 @@ async def retroaktivna_relektura_v10(
             self_obj=self,
             stari_tekst=old_text_raw,
             tip_ocjenjivanja="relektura",
+            meta_out=_meta_ro,
         )
 
         if ocjena is None or not isinstance(ocjena, (int, float)):
@@ -366,6 +385,7 @@ async def retroaktivna_relektura_v10(
                 )
                 if res_novi and _retry_ok and (uspjeh or novi_score > ocjena):
                     finalno = res_novi
+                    _qa_ok_ro = True
                     ocjena = round(float(max(1.0, min(10.0, novi_score))), 1)
                     self.log(
                         f"[{file_name}] Blok {chunk_idx}: 🔁 QA retry poboljšao "
@@ -380,6 +400,24 @@ async def retroaktivna_relektura_v10(
                     )
             except Exception as _e:
                 self.log(f"⚠️ QA retry greška: {_e}", "warning")
+
+        # RETRO_OCJENE: bez AI ocjene ili s losijom ocjenom ostaje stari tekst i stara ocjena
+        if _prev_ro is not None and (
+            (_meta_ro.get("status") == "heur_only" and not _qa_ok_ro)
+            or ocjena < _prev_ro
+        ):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ↩️ Retro nije poboljšao "
+                f"({ocjena:.1f} prema {_prev_ro:.1f}) — ostaje stari tekst",
+                "info",
+            )
+            self._quality_scores[_stem_ro] = _prev_ro
+            if "quality_scores" not in self.shared_stats:
+                self.shared_stats["quality_scores"] = {}
+            self.shared_stats["quality_scores"][_stem_ro] = _prev_ro
+            if stems_whitelist is not None and "refix_scores" in self.shared_stats:
+                self.shared_stats["refix_scores"][chk.stem] = _prev_ro
+            continue
 
         # F0.31: skini .prevod/.lektura iz imena pre upisa ocene
         def _clean_stem(p):

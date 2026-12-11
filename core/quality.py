@@ -489,10 +489,9 @@ async def _scoruj_kvalitetu(
     relektura_kazna = 0.0
     if stari_tekst is not None and tip_ocjenjivanja == "relektura":
         slicnost = _provjeri_nepromjenjenost(stari_tekst, tekst)
-        if slicnost > 0.97:
-            relektura_kazna = 2.0
-        elif slicnost > 0.90:
-            relektura_kazna = 0.8
+        # RETRO_OCJENE: lektor koji ne mijenja dobar tekst nije greska, bez kazne
+        if meta_out is not None:
+            meta_out["slicnost"] = round(slicnost, 3)
 
     # ── 3. AI pass ───────────────────────────────────────────────────────────
     ai_score = None
