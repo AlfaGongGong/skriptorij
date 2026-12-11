@@ -54,3 +54,5 @@ _backup_f*/
 *.db-wal
 *.db-shm
 data/model_health.json
+gemini_gemma_paket.txt
+*_paket.txt
