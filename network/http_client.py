@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 # FIX: NVIDIA NIM timeout 180s je bio predug — ako model ne odgovori u 90s,
 # vjerojatno je zagušen. Bolje failati brže i probati drugi provider.
 _NVIDIA_TIMEOUT = 90  # sekundi (bilo 180)
-_GEMINI_TIMEOUT = 20  # 2026-10-22: bilo 45 — high demand 40-80s; 20s dovoljno
+_GEMINI_TIMEOUT = int(__import__("os").environ.get("BOOKLYFI_GEMINI_TIMEOUT") or "40")  # 2026-12-14: 20s rezao spore modele (3.6/3.7-flash prosjek 13-17s) -> -1 greške i parkiranje; env prekidač
 
 # ── F09-PATCH: Gemma timeout/budžet/thinking + PROHIBITED audit ──────────────
 import json as _json_f09
