@@ -1,4 +1,4 @@
-# HANDOFF — stanje na dan 2026-12-11 20:17 (HEAD 5f955fb)
+# HANDOFF — stanje na dan 2026-12-14 12:48 (HEAD 7e2862b)
 
 ## LEDGER
 - [x] DIJAGNOZA1 (HEAD e701092) Prikupiti podatke o lošijem prevodu, padu ocjena nakon retro lekture i sporosti
@@ -6,6 +6,7 @@
 - [x] RETRO_OCJENE (HEAD 5785cf0) Retro: bez kazne za nepromijenjen tekst; retro ne smije pogoršati blok
 - [x] SPOJI_LEKTOR (HEAD 5f955fb) Korektor spojen u lektora; verifier ugašen po defaultu
 - [x] VERIFIER_VRIJEME Verifier ugašen po defaultu u main.py (BOOKLYFI_VERIFIER_ON=1 ga vraća)
+- [x] GEMINI_ROK (HEAD 7e2862b) Gemini rok za rotaciju 100 s; 6000 tokena za prevod i lekturu
 - [ ] NEPREVEDENO_PREVOD Knjiga 2: 87 blokova NEPREVEDENO: uzrok iz D7-D9 u DIJAGNOZA.txt, pa popravak pipelinea
 - [ ] MODEL_PREVODA Prevod ne smije ići na slabiji 'lite' model (config/model_roles.py, config/ai_config.py)
 - [ ] RETRO_BRZINA Ubrzati retro obradu (processing/retro.py)
@@ -22,10 +23,10 @@ Lošiji prevod, obrada do 24 h po knjizi; zatim Gemini/Gemma rotacija.
 - Zadnja skripta (spoji lektor v2): HEAD 5f955fb; ishod u .logs/spoji_lektor_20261211_183347.log. gitignore popravak pusha (gemini_gemma_paket.txt) prošao (add7c9b).
 
 ## Gdje sam stao
-SPOJI_LEKTOR isporučen; DIJAGNOZA.txt sadrži D7-D10 za NEPREVEDENO_PREVOD i MODEL_PREVODA.
+GEMINI_ROK isporučen (Pali testovi: prije 8, poslije 8). Učinak na NEPREVEDENO blokove je nepotvrđen.
 
 ## Sljedeći korak
-Pročitati D7-D9 u DIJAGNOZA.txt i isporučiti NEPREVEDENO_PREVOD.
+Korisnik šalje DIJAGNOZA.txt; pročitati D7-D9 i dovršiti NEPREVEDENO_PREVOD.
 
 ## NALAZI
 - Knjiga 2: 87 finalnih .chk s NEPREVEDENO (knjiga 1: 2); ALL_FAILED 25 (prosj. 624 s), ISHOD_ALL_FAILED 95.
