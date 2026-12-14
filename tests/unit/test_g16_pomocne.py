@@ -61,6 +61,11 @@ def _pokreni(monkeypatch, uloga, odgovori, tmp_path):
     monkeypatch.setattr(pr, "_call_single_provider", lazni)
     monkeypatch.setattr("network.quota_tracker.quota_tracker", _QT())
     monkeypatch.setattr("asyncio.sleep", bez_sna)
+
+    async def bez_cekanja(*_a):  # TEST_BRZINA: _cekaj_stop mjeri pravi sat
+        return False
+
+    monkeypatch.setattr(pr, "_cekaj_stop", bez_cekanja)
     monkeypatch.setenv("BOOKLYFI_AI_STAT", str(tmp_path / "stat.json"))
     res = asyncio.run(pr._call_ai_engine(_Engine(), "p", 0, uloga=uloga, sys_override="s"))
     return res, pozvani

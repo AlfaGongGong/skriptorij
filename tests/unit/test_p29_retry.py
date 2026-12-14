@@ -33,7 +33,11 @@ def _run(ishodi):
     e = _Eng(ishodi)
     ap = P.AdaptiveParallelism(e)
     ap._human_delay = (0, 0)
-    res = asyncio.run(ap.process_chunks_parallel(["x"], "f.html", lambda c, i: "", lambda c, i: ""))
+    staro, P._DRUGI_PROLAZ = P._DRUGI_PROLAZ, 0  # TEST_BRZINA: bez drugog prolaza (180s + 360s)
+    try:
+        res = asyncio.run(ap.process_chunks_parallel(["x"], "f.html", lambda c, i: "", lambda c, i: ""))
+    finally:
+        P._DRUGI_PROLAZ = staro
     return e, res
 
 

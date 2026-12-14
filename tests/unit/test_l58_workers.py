@@ -88,7 +88,11 @@ def test_poglavlje_se_prevodi_i_prepisuje(engine):  # noqa: F811
     assert list((Path(engine.checkpoint_dir) / "izvor_en").glob("*.en"))
 
 
-def test_provider_pada_upisuje_marker_i_poglavlje_ostaje_citljivo(engine):  # noqa: F811
+def test_provider_pada_upisuje_marker_i_poglavlje_ostaje_citljivo(engine, monkeypatch):  # noqa: F811
+    import processing.parallel as par  # TEST_BRZINA: bez stvarnih pauza
+
+    monkeypatch.setattr(par, "_RETRY_PAUZA", 0)
+    monkeypatch.setattr(par, "_DRUGI_PROLAZ_PAUZA", 0)
     f = _pripremi(engine)
     _lazni(engine, lambda u, p: (None, ""))
     asyncio.run(engine.process_single_file_worker(f))
