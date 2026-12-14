@@ -9,3 +9,10 @@
 **Šta je urađeno:** rok rotacije 100 s, 6000 tokena za prevod i lekturu. Pali testovi: prije 8, poslije 8. Log: .logs/gemini_rok_20261214_112919.log
 **Šta je ostalo:** neprevedeni blokovi (D7-D9)
 **Sljedeći korak:** NEPREVEDENO_PREVOD
+
+## [2026-12-14 13:59] [Claude] - brzi testovi i stanje plana
+**Status:** DONE
+**Commits:** a8ad336
+**Šta je urađeno:** 4 spora testa bez stvarnih pauza; handoff i audit plan usklađeni.
+**Šta je ostalo:** pali testovi (TEST_PAD)
+**Sljedeći korak:** A12 Pregled stilizatora EPUB-a, prvi dio
