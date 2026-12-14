@@ -7,7 +7,7 @@ def test_verifier_ne_dobiva_manji_limit():
 
 def test_ostale_uloge_nepromijenjene():
     from network.provider_router import _resolve_model_generation_params as r
-    assert r("LEKTOR", "gemini-nepoznat", 0.5, 2800)[1] == 2200
+    assert r("LEKTOR", "gemini-nepoznat", 0.5, 2800)[1] == 6000
     assert r("SCORER", "gemini-3.5-flash", 0.05, 256)[1] == 256
 
 

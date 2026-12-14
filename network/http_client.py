@@ -1026,7 +1026,10 @@ async def _call_gemini_with_full_rotation(
     import time as _time_gt
 
     _gemini_start_ts = _time_gt.time()
-    _GEMINI_MAX_TOTAL_S = 30.0
+    # rok za sve kljuceve mora biti veci od dva timeouta, inace jedan spor poziv gasi GEMINI
+    _GEMINI_MAX_TOTAL_S = float(
+        _os_f09.environ.get("BOOKLYFI_GEMINI_MAX_TOTAL_S") or (2 * _GEMINI_TIMEOUT + 20)
+    )
     for ks in keys_list:
         if _time_gt.time() - _gemini_start_ts > _GEMINI_MAX_TOTAL_S:
             self.log(

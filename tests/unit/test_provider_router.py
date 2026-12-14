@@ -16,7 +16,7 @@ def test_resolve_model_generation_params_applies_exact_model_override():
         2800,
     )
     assert round(temp, 3) == round(0.5 * 0.88, 3)
-    assert max_tokens == 2200
+    assert max_tokens == 6000
 
 
 def test_resolve_model_generation_params_applies_family_fallback():
@@ -27,7 +27,7 @@ def test_resolve_model_generation_params_applies_family_fallback():
         2800,
     )
     assert round(temp, 3) == round(0.45 * 0.90, 3)
-    assert max_tokens == 2200
+    assert max_tokens == 6000
 
 
 def test_call_ai_engine_uses_gemma_cooldown_namespace_for_gemma_provider(monkeypatch):

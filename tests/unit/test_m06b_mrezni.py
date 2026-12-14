@@ -77,6 +77,7 @@ def test_gemini_rok_vrijedi_i_izmedju_modela(monkeypatch):
         return None
 
     _priprema(monkeypatch, fake_post)
+    monkeypatch.setenv("BOOKLYFI_GEMINI_MAX_TOTAL_S", "30")
     rez = asyncio.run(hc._call_gemini_with_full_rotation(_MotorG(["m06b_k1"]), None, "tekst", 0.5, 100))
     assert rez == (None, "GEMINI_TIMEOUT")
     assert len(pozivi) == 1
@@ -94,3 +95,21 @@ def test_timeout_ne_mijenja_model_nego_ide_na_sljedeci_kljuc(monkeypatch):
     rez = asyncio.run(hc._call_gemini_with_full_rotation(_MotorG(["m06b_a", "m06b_b"]), None, "t", 0.5, 100))
     assert rez == (None, None)
     assert sorted(pozivi) == ["m06b_a", "m06b_b"]
+
+
+def test_jedan_spor_poziv_ne_gasi_gemini(monkeypatch):
+    monkeypatch.delenv("BOOKLYFI_GEMINI_MAX_TOTAL_S", raising=False)
+    monkeypatch.setattr(hc, "_GEMINI_TIMEOUT", 40)
+    sat = [1000.0]
+    monkeypatch.setattr(time, "time", lambda: sat[0])
+    pozivi = []
+
+    async def fake_post(self_, url, headers, payload, prov, prov_upper, key, _proxy=None):
+        pozivi.append(key)
+        sat[0] += 40.0
+        hc._F12_STATUS[(key, url)] = "timeout40s"
+        return None
+
+    _priprema(monkeypatch, fake_post)
+    asyncio.run(hc._call_gemini_with_full_rotation(_MotorG(["m06b_s1", "m06b_s2"]), None, "t", 0.5, 100))
+    assert sorted(pozivi) == ["m06b_s1", "m06b_s2"]

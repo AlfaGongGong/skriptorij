@@ -267,6 +267,10 @@ def _resolve_model_generation_params(
                     max_tokens = int(cfg.get("max_tokens", max_tokens))
                 break
 
+    # odrezan Gemini odgovor se odbacuje, pa prevod i lektura trebaju rezervu
+    if "gemini-" in model_l and role in ("PREVODILAC", "LEKTOR", "KOREKTOR"):
+        max_tokens = max(max_tokens, 6000)
+
     temp = max(0.0, min(temp, 1.0))
     max_tokens = max(128, max_tokens)
     return temp, max_tokens
