@@ -102,6 +102,9 @@ from pathlib import Path as _Path_f09
 # svakog ključa -> "Nema dostupnih ključeva". Test 2026-10-20 "timeout (26b)" = ovo.
 _GEMMA_TIMEOUT = int(_os_f09.environ.get("BOOKLYFI_GEMMA_TIMEOUT", "90"))
 _GEMMA_MAX_TOTAL_S = float(_os_f09.environ.get("BOOKLYFI_GEMMA_MAX_TOTAL_S", "240"))
+_NO_THINK_MODELI: set = {
+    m.strip() for m in _os_f09.environ.get("BOOKLYFI_NO_THINK_MODELI", "gemini-3.8-flash").split(",") if m.strip()
+}  # modeli koji odbijaju thinkingLevel=minimal (HTTP 400); samoučeći se dopunjava
 _F09_ZADNJI_400: dict = {}  # (key, url) -> tekst zadnjeg HTTP 400
 _F09_GEMMA_THINKING_OK: dict = {}  # model -> False kad API odbije thinkingConfig
 _F09_AUDIT_PATH = _Path_f09(__file__).resolve().parent.parent / "logs" / "f09_prohibited.jsonl"
@@ -1914,7 +1917,8 @@ def api_call(
         if prov_upper == "GEMINI":
             if "generationConfig" not in payload:
                 payload["generationConfig"] = {}
-            payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "minimal"}
+            if model not in _NO_THINK_MODELI:
+                payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "minimal"}
 
         # FIX: Gemma — min maxOutputTokens 2048 (inače HTTP 500)
         if prov_upper == "GEMMA":
@@ -2021,6 +2025,22 @@ def api_call(
                 redaktiraj(str(e))[:120],
             )
             return None
+
+        if (
+            resp.status_code == 400
+            and prov_upper == "GEMINI"
+            and "think" in (resp.text or "").lower()
+            and "thinkingConfig" in payload.get("generationConfig", {})
+        ):
+            _NO_THINK_MODELI.add(model)
+            payload["generationConfig"].pop("thinkingConfig", None)
+            logger.warning("▶ API GEMINI | %s odbija thinkingLevel (400) — ponavljam bez njega", model)
+            try:
+                resp = _get_http_session().post(
+                    url, json=payload, headers=headers, timeout=timeout, proxies=_use_proxy
+                )
+            except requests.exceptions.RequestException:
+                return None
 
         if resp.status_code == 429:
             _dt = _time.time() - _t0
