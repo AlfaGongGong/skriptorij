@@ -39,7 +39,10 @@ GEMMA_MODEL_POOL = [
     {"model": "gemma-4-31b-it", "rpm": 15, "rpd": 1500},
 ]
 
-# GEMMA je nositelj (#1) za sve Google uloge — 1500 RPD/ključ.
+# P02-GEMMA: Gemma ne prevodi i ne lektorira; ostaje za provjere, ocjene i glosar.
+JEZICNE_ULOGE = ("PREVODILAC", "LEKTOR", "KOREKTOR", "POLISH")
+
+# (staro) GEMMA je nositelj (#1) za sve Google uloge — 1500 RPD/ključ.
 # GEMINI je fallback (#2).
 PROVIDER_PRIORITY = {
     # Jezik (prevod, lektura, korektor, polish) — GEMINI nosi, GROQ rasterecuje.
@@ -60,7 +63,10 @@ PROVIDER_PRIORITY = {
     "SCORER": ["GROQ", "GEMINI", "NVIDIA", "GEMMA"],
 }
 PROVIDER_PRIORITY = {
-    _r: [_p for _p in _lista if _p in AKTIVNI_PROVIDERI]
+    _r: [
+        _p for _p in _lista
+        if _p in AKTIVNI_PROVIDERI and not (_p == "GEMMA" and _r in JEZICNE_ULOGE)
+    ]
     for _r, _lista in PROVIDER_PRIORITY.items()
 }
 
@@ -70,11 +76,7 @@ import os as _os_strict
 
 # 2026-11-23: smiju i GEMMA (Gemini -> Gemma), jer su kvote po modelu; inače knjiga staje
 # kad se istroše samo Gemini modeli. Staro ponašanje: BOOKLYFI_STRICT_GEMINI_ONLY=1.
-_STRICT_GOOGLE = (
-    ["GEMINI"]
-    if _os_strict.environ.get("BOOKLYFI_STRICT_GEMINI_ONLY", "0") == "1"
-    else [p for p in ["GEMINI", "GEMMA"] if p in AKTIVNI_PROVIDERI]
-)
+_STRICT_GOOGLE = [p for p in ["GEMINI"] if p in AKTIVNI_PROVIDERI]  # P02-GEMMA
 STRICT_PROVIDER_ROLES = (
     {}
     if _os_strict.environ.get("BOOKLYFI_STRICT_GEMINI", "1") == "0"

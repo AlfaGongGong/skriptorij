@@ -24,6 +24,7 @@
 # HTTP 429 — razlikujemo: ks.available=False → sljedeći ključ (ne rotiraj model)
 # PROXY    — isključen (Webshare blokira Google; ostali provajderi blokiraju mobilni IP)
 
+import contextvars
 import asyncio
 import logging
 import random
@@ -978,6 +979,10 @@ def _l25_override_modeli() -> set:
     }
 
 
+# P02-GEMMA: router postavlja True za jezicne uloge
+BEZ_GEMME = contextvars.ContextVar("bez_gemme", default=False)
+
+
 async def _call_gemini_with_full_rotation(
     self,
     sys_content,
@@ -1238,10 +1243,11 @@ async def _call_gemini_with_full_rotation(
 
                     # FALLBACK 2: Gemma (odvojen pool ključeva)
                     self.log(
-                        "[GEMINI] Kontekst nije pomogao — prelazim na Gemma",
+                        "[GEMINI] Kontekst nije pomogao — "
+                        + ("Gemma iskljucena za ovu ulogu" if BEZ_GEMME.get() else "prelazim na Gemma"),
                         "warning",
                     )
-                    gemma_content, gemma_engine = await _call_gemma_with_rotation(
+                    gemma_content, gemma_engine = (None, None) if BEZ_GEMME.get() else await _call_gemma_with_rotation(
                         self,
                         sys_content,
                         user_prompt,

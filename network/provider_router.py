@@ -413,6 +413,15 @@ async def _call_ai_engine_impl(
         if p not in ordered:
             ordered.append(p)
 
+    # P02-GEMMA: jezicne uloge nikad na Gemmu (ni zadnja linija, ni grana unutar Gemini poziva)
+    from config.ai_config import JEZICNE_ULOGE
+    from network import http_client as _hc
+
+    _jezicna = (_PRIO_ALIAS.get(uloga, uloga) or "").upper() in JEZICNE_ULOGE
+    _hc.BEZ_GEMME.set(_jezicna)
+    if _jezicna:
+        ordered = [p for p in ordered if p != "GEMMA"]
+
     _ordered_sve = list(ordered)  # F05: prije STRICT sužavanja
 
     # P2.19.2: jezične uloge samo na GEMINI (config: ai_config.STRICT_PROVIDER_ROLES)
