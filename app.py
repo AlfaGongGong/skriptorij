@@ -220,34 +220,78 @@ def _latest_live() -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
-def _get_checkpoint_count(book_path: Path) -> tuple[int, Path | None]:
-    """Vraća (broj_checkpointa, checkpoint_dir) za datu knjigu iz CHECKPOINT_BASE_DIR."""
-    clean_stem = re.sub(r"[^a-zA-Z0-9_\-čćžšđČĆŽŠĐ]", "_", book_path.stem)
-    clean_stem_safe = re.sub(r"[^a-zA-Z0-9_\-]", "", book_path.stem)
+def _mapa_knjige(book) -> Path | None:
+    """P04: _skr_ mapa bas ove knjige ili None. Nikad najnovija ni 'slicna'."""
+    if not book:
+        return None
+    p = Path(str(book))
+    if p.suffix.lower() in (".html", ".xhtml", ".htm"):
+        return None
+    bez = re.sub(r"^(?:PREVEDENO_)+", "", p.stem, flags=re.IGNORECASE)
+    bez = re.sub(r"(?:_PREVEDENO|_STYLED)+$", "", bez, flags=re.IGNORECASE)
+    clean = re.sub(r"[^a-zA-Z0-9_\-]", "", bez)
+    if not clean:
+        return None
+    base = Path(CHECKPOINT_BASE_DIR)
+    tocna = base / f"_skr_{clean}"
+    if any((tocna / "checkpoints").glob("*.chk")):
+        return tocna
+    from core.engine import _f10_skr_po_imenu
 
-    # Pokušaj u CHECKPOINT_BASE_DIR (nova putanja)
-    for stem in (clean_stem_safe, clean_stem):
-        work_dir = CHECKPOINT_BASE_DIR / f"_skr_{stem}"
-        if work_dir.exists():
-            checkpoint_dir = work_dir / "checkpoints"
-            count = (
-                len(list(checkpoint_dir.glob("*.chk")))
-                if checkpoint_dir.exists()
-                else 0
-            )
-            return count, checkpoint_dir
+    k = _f10_skr_po_imenu(clean, base)
+    if k is not None:
+        return k
+    md5 = re.search(r"[0-9a-f]{32}", clean)
+    if md5:
+        kand = [
+            d for d in base.glob(f"_skr_*{md5.group(0)}*")
+            if any((d / "checkpoints").glob("*.chk"))
+        ]
+        if len(kand) == 1:
+            return kand[0]
+    for ime in (clean, re.sub(r"[^a-zA-Z0-9_\-]", "", p.stem)):
+        d = base / f"_skr_{ime}"
+        if d.is_dir():
+            return d
+    return None
 
-    # Fuzzy
-    candidates = list(CHECKPOINT_BASE_DIR.glob(f"_skr_{clean_stem_safe[:10]}*"))
-    if candidates:
-        work_dir = candidates[0]
-        checkpoint_dir = work_dir / "checkpoints"
-        count = (
-            len(list(checkpoint_dir.glob("*.chk"))) if checkpoint_dir.exists() else 0
+
+def _aktivna_knjiga() -> str:
+    """P04: ime aktivne knjige (current_file je tokom obrade ime .html poglavlja)."""
+    for v in (SHARED_STATS.get("current_file"), SHARED_STATS.get("aktivna_knjiga")):
+        if v and Path(str(v)).suffix.lower() in (".epub", ".mobi", ".pdf"):
+            return str(v)
+    try:
+        d = json.loads((Path(INPUT_DIR) / "last_book.json").read_text("utf-8"))
+        return str(d.get("last_book", "") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _zapamti_knjigu(ime: str) -> None:
+    if SHARED_STATS.get("aktivna_knjiga") != ime:
+        SHARED_STATS["quality_scores"] = {}
+    SHARED_STATS["aktivna_knjiga"] = ime
+    try:
+        atomic_write_text(
+            Path(INPUT_DIR) / "last_book.json",
+            json.dumps({"last_book": ime}, ensure_ascii=False),
         )
-        return count, checkpoint_dir
+    except OSError:
+        logger.exception("[P04] last_book.json")
 
-    return 0, None
+
+def _chk_dir(book) -> Path | None:
+    d = _mapa_knjige(book)
+    return d / "checkpoints" if d else None
+
+
+def _get_checkpoint_count(book_path: Path) -> tuple[int, Path | None]:
+    """Vraća (broj_checkpointa, checkpoint_dir) samo za datu knjigu."""
+    d = _chk_dir(book_path.name)
+    if d is None:
+        return 0, None
+    return (len(list(d.glob("*.chk"))) if d.exists() else 0), d
 
 
 def _obrisi_checkpoint_i_kes(book: str) -> dict:
@@ -520,17 +564,11 @@ def create_app() -> Flask:
 
         if not scores_raw:
             try:
-                skr_dirs = sorted(
-                    CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if skr_dirs:
-                    qs_file = skr_dirs[0] / "checkpoints" / "quality_scores.json"
-                    if qs_file.exists():
-                        scores_raw = json.loads(qs_file.read_text("utf-8"))
+                _d = _chk_dir(_aktivna_knjiga())
+                if _d and (_d / "quality_scores.json").exists():
+                    scores_raw = json.loads((_d / "quality_scores.json").read_text("utf-8"))
             except Exception:
-                logger.exception("[C1_kriticno] app.py:436 Exception")
+                logger.exception("[P04] /api/quality")
 
         scores: dict[str, float] = {}
         for k, v in scores_raw.items():
@@ -563,49 +601,15 @@ def create_app() -> Flask:
             from flask import request as _req_qs
 
             _book_req = _req_qs.args.get("book", "").strip()
-            if _book_req:
-                _clean_qs = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(_book_req).stem)
-                _qs_path = (
-                    CHECKPOINT_BASE_DIR
-                    / f"_skr_{_clean_qs}"
-                    / "checkpoints"
-                    / "quality_scores.json"
-                )
-                if _qs_path.exists():
-                    scores_raw = json.loads(_qs_path.read_text("utf-8"))
-                else:
-                    scores_raw = {}
-            else:
-                scores_raw = SHARED_STATS.get("quality_scores", {})
-
-            if not scores_raw:
+            _qs_dir = _chk_dir(_book_req or _aktivna_knjiga())
+            scores_raw = {} if _book_req else SHARED_STATS.get("quality_scores", {})
+            if not scores_raw and _qs_dir and (_qs_dir / "quality_scores.json").exists():
                 try:
-                    output_file = SHARED_STATS.get("output_file", "")
-                    if output_file:
-                        stem = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(output_file).stem)
-                        qs_candidate = (
-                            CHECKPOINT_BASE_DIR
-                            / f"_skr_{stem}"
-                            / "checkpoints"
-                            / "quality_scores.json"
-                        )
-                        if qs_candidate.exists():
-                            scores_raw = json.loads(qs_candidate.read_text("utf-8"))
-
-                    if not scores_raw:
-                        skr_dirs = sorted(
-                            CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                            key=lambda p: p.stat().st_mtime,
-                            reverse=True,
-                        )
-                        if skr_dirs:
-                            qs_file = (
-                                skr_dirs[0] / "checkpoints" / "quality_scores.json"
-                            )
-                            if qs_file.exists():
-                                scores_raw = json.loads(qs_file.read_text("utf-8"))
+                    scores_raw = json.loads(
+                        (_qs_dir / "quality_scores.json").read_text("utf-8")
+                    )
                 except Exception:
-                    logger.exception("[C1_kriticno] app.py:511 Exception")
+                    logger.exception("[P04] quality_scores")
 
             scores: dict[str, float] = {}
             for k, v in scores_raw.items():
@@ -655,36 +659,8 @@ def create_app() -> Flask:
             metrics_summary = {"OK": 0, "REVIEW": 0, "REJECT": 0, "TRUNCATED": 0}
             try:
                 _mp = None
-                if _book_req:
-                    _clean_m = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(_book_req).stem)
-                    _mp_c = (
-                        CHECKPOINT_BASE_DIR
-                        / f"_skr_{_clean_m}"
-                        / "checkpoints"
-                        / "quality_metrics.json"
-                    )
-                    if _mp_c.exists():
-                        _mp = _mp_c
-                if _mp is None and output_file:
-                    _stem_m = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(output_file).stem)
-                    _mp_c = (
-                        CHECKPOINT_BASE_DIR
-                        / f"_skr_{_stem_m}"
-                        / "checkpoints"
-                        / "quality_metrics.json"
-                    )
-                    if _mp_c.exists():
-                        _mp = _mp_c
-                if _mp is None:
-                    _skr_dirs_m = sorted(
-                        CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                        key=lambda p: p.stat().st_mtime,
-                        reverse=True,
-                    )
-                    if _skr_dirs_m:
-                        _mp_c = _skr_dirs_m[0] / "checkpoints" / "quality_metrics.json"
-                        if _mp_c.exists():
-                            _mp = _mp_c
+                if _qs_dir and (_qs_dir / "quality_metrics.json").exists():
+                    _mp = _qs_dir / "quality_metrics.json"
                 if _mp:
                     metrics_data = json.loads(_mp.read_text("utf-8"))
                     for _m in metrics_data.values():
@@ -731,23 +707,11 @@ def create_app() -> Flask:
                     {"ok": False, "error": "Nema quality scores u memoriji."}
                 ), 400
 
-            current_file = SHARED_STATS.get("current_file", "")
-            if not current_file:
+            qs_dir = _chk_dir(_aktivna_knjiga())
+            if qs_dir is None:
                 return jsonify(
-                    {"ok": False, "error": "Nije poznata aktivna knjiga."}
-                ), 400
-
-            stem = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(current_file).stem)
-            qs_dir = CHECKPOINT_BASE_DIR / f"_skr_{stem}" / "checkpoints"
-
-            if not qs_dir.exists():
-                skr_dirs = sorted(
-                    CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if skr_dirs:
-                    qs_dir = skr_dirs[0] / "checkpoints"
+                    {"ok": False, "error": "Nema mape aktivne knjige; ocjene nisu spremljene."}
+                ), 409
 
             qs_dir.mkdir(parents=True, exist_ok=True)
             qs_path = qs_dir / "quality_scores.json"
@@ -855,6 +819,7 @@ def create_app() -> Flask:
             SHARED_CONTROLS["stop"] = False
             SHARED_CONTROLS["pause"] = False
 
+            _zapamti_knjigu(book_path.name)
             chk_count, _ = _get_checkpoint_count(book_path)
             has_checkpoints = chk_count > 0
 
@@ -1574,32 +1539,9 @@ def create_app() -> Flask:
         """
         try:
             review_path = None
-
-            # Pokušaj pronaći direktorij aktivne knjige
-            current_file = SHARED_STATS.get("current_file", "")
-            if current_file:
-                stem = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(current_file).stem)
-                candidate = (
-                    CHECKPOINT_BASE_DIR
-                    / f"_skr_{stem}"
-                    / "checkpoints"
-                    / "human_review.json"
-                )
-                if candidate.exists():
-                    review_path = candidate
-
-            # Fallback: najnoviji _skr_ direktorij
-            if review_path is None:
-                skr_dirs = sorted(
-                    CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                for skr in skr_dirs:
-                    candidate = skr / "checkpoints" / "human_review.json"
-                    if candidate.exists():
-                        review_path = candidate
-                        break
+            _d = _chk_dir(_aktivna_knjiga())
+            if _d and (_d / "human_review.json").exists():
+                review_path = _d / "human_review.json"
 
             if review_path is None:
                 return jsonify([])
@@ -1703,40 +1645,13 @@ def create_app() -> Flask:
     # ═════════════════════════════════════════════════════════════════════════
 
     def _find_chk_path(stem: str) -> Path | None:
-        """
-        Traži .chk fajl za dati stem u svim _skr_ direktorijima.
-        stem može biti:
-          - 'chapter056.html_blok_0'          (bez .chk)
-          - 'chapter056.html_blok_0.chk'      (s ekstenzijom)
-        """
-        # Normaliziraj: ukloni .chk sufiks ako ga ima
+        """P04: .chk samo iz mape aktivne knjige; isto ime bloka postoji u svakoj knjizi."""
         clean = stem[:-4] if stem.endswith(".chk") else stem
-
-        # Pokušaj direktno iz aktivne knjige
-        current_file = SHARED_STATS.get("current_file", "")
-        if current_file:
-            book_stem = re.sub(r"[^a-zA-Z0-9_\-]", "", Path(current_file).stem)
-            candidate = (
-                CHECKPOINT_BASE_DIR
-                / f"_skr_{book_stem}"
-                / "checkpoints"
-                / f"{clean}.chk"
-            )
-            if candidate.exists():
-                return candidate
-
-        # Pretraži sve _skr_ direktorije (najnoviji prvi)
-        skr_dirs = sorted(
-            CHECKPOINT_BASE_DIR.glob("_skr_*"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-        for skr in skr_dirs:
-            candidate = skr / "checkpoints" / f"{clean}.chk"
-            if candidate.exists():
-                return candidate
-
-        return None
+        d = _chk_dir(_aktivna_knjiga())
+        if d is None:
+            return None
+        candidate = d / f"{clean}.chk"
+        return candidate if candidate.exists() else None
 
     @app.route("/api/review/chunk/<path:stem>", methods=["GET"])
     def api_review_chunk_get(stem):
@@ -1847,13 +1762,7 @@ def create_app() -> Flask:
                 import json as _json
                 from datetime import datetime as _dt
 
-                book = SHARED_STATS.get("current_file", "") or SHARED_STATS.get(
-                    "output_file", ""
-                )
-                if book:
-                    import re as _re
-
-                    _clean = _re.sub(r"[^a-zA-Z0-9_-]", "", Path(book).stem)
+                if chk_path:
                     # Koristi isti direktorij gdje je .chk fajl
                     qs_dir = chk_path.parent
                     qs_path = qs_dir / "quality_scores.json"
@@ -1945,41 +1854,12 @@ def create_app() -> Flask:
         from flask import Response
 
         try:
-            book = SHARED_STATS.get("current_file", "") or SHARED_STATS.get(
-                "output_file", ""
-            )
-
-            if not book:
-                lbp = Path(INPUT_DIR) / "last_book.json"
-                if lbp.exists():
-                    with contextlib.suppress(Exception):
-                        book = _json.loads(lbp.read_text("utf-8")).get("last_book", "")
-
+            book = _aktivna_knjiga()
             if not book:
                 return Response("Nema aktivne knjige.", mimetype="text/plain")
 
-            clean = re.sub(r"[^a-zA-Z0-9_-]", "", Path(book).stem)
-            chk_dir = CHECKPOINT_BASE_DIR / f"_skr_{clean}" / "checkpoints"
-
-            if not chk_dir.exists():
-                candidates = sorted(
-                    CHECKPOINT_BASE_DIR.glob(f"_skr_{clean[:10]}*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if candidates:
-                    chk_dir = candidates[0] / "checkpoints"
-
-            if not chk_dir.exists():
-                svi = sorted(
-                    CHECKPOINT_BASE_DIR.glob("_skr_*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if svi:
-                    chk_dir = svi[0] / "checkpoints"
-
-            if not chk_dir.exists():
+            chk_dir = _chk_dir(book)
+            if chk_dir is None or not chk_dir.exists():
                 return Response(
                     "Nema checkpointa za ovu knjigu.", mimetype="text/plain"
                 )
@@ -2024,20 +1904,8 @@ def create_app() -> Flask:
         Response: {"blocks": [{"stem": "...", "text": "...", "score": 7.2}], "total": N}
         """
         try:
-            clean = re.sub(r"[^a-zA-Z0-9_-]", "", Path(book).stem)
-            chk_dir = CHECKPOINT_BASE_DIR / f"_skr_{clean}" / "checkpoints"
-
-            # Fallback — traži najbliži _skr_ direktorij ako tačan nije pronađen
-            if not chk_dir.exists():
-                candidates = sorted(
-                    CHECKPOINT_BASE_DIR.glob(f"_skr_{clean[:10]}*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if candidates:
-                    chk_dir = candidates[0] / "checkpoints"
-
-            if not chk_dir.exists():
+            chk_dir = _chk_dir(book)
+            if chk_dir is None or not chk_dir.exists():
                 return jsonify(
                     {"error": f"Nema checkpointa za: {book}", "blocks": []}
                 ), 404
@@ -2057,7 +1925,7 @@ def create_app() -> Flask:
                     logger.warning("[C2_parse] app.py:1892 Exception")
 
             # Ako quality_scores.json prazna/ne postoji, pokušaj iz SHARED_STATS
-            if not scores:
+            if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
                 raw_qs = SHARED_STATS.get("quality_scores", {})
                 for k, v in raw_qs.items():
                     if isinstance(v, dict) and "score" in v:
@@ -2120,19 +1988,8 @@ def create_app() -> Flask:
         from bs4 import BeautifulSoup as _BS
 
         try:
-            clean = re.sub(r"[^a-zA-Z0-9_-]", "", Path(book).stem)
-            chk_dir = CHECKPOINT_BASE_DIR / f"_skr_{clean}" / "checkpoints"
-
-            if not chk_dir.exists():
-                candidates = sorted(
-                    CHECKPOINT_BASE_DIR.glob(f"_skr_{clean[:10]}*"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if candidates:
-                    chk_dir = candidates[0] / "checkpoints"
-
-            if not chk_dir.exists():
+            chk_dir = _chk_dir(book)
+            if chk_dir is None or not chk_dir.exists():
                 return jsonify(
                     {"error": f"Nema checkpointa za: {book}", "blocks": []}
                 ), 404
@@ -2150,7 +2007,7 @@ def create_app() -> Flask:
                 except Exception:
                     logger.warning("[C2_parse] app.py:1986 Exception")
 
-            if not scores:
+            if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
                 raw_qs = SHARED_STATS.get("quality_scores", {})
                 for k, v in raw_qs.items():
                     if isinstance(v, dict) and "score" in v:
@@ -2221,6 +2078,7 @@ def create_app() -> Flask:
         full_path = str(Path(INPUT_DIR) / book)
         if not Path(full_path).exists():
             return jsonify({"error": f"Knjiga nije pronađena: {book}"}), 404
+        _zapamti_knjigu(Path(book).name)
         SHARED_CONTROLS.update({"pause": False, "stop": False, "reset": False})
         SHARED_STATS.update(
             {"status": "AI RE-LEKTURA BLOKA...", "current_file": book, "pct": 0}
