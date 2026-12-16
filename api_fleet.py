@@ -19,6 +19,7 @@ import atexit
 import contextlib
 import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -90,7 +91,8 @@ def _je_sadrzajni_razlog(reason: str) -> bool:
     """Sadrzajni blok (safety/prohibited): isti sadrzaj daje isti rezultat na svakom kljucu,
     pa kljuc nije kriv i ne smije se kazniti."""
     r = (reason or "").upper()
-    return any(m in r for m in ("PROHIBITED_CONTENT", "SAFETY", "RECITATION", "CONTENT_FILTER"))
+    return any(m in r for m in ("PROHIBITED_CONTENT", "SAFETY", "RECITATION", "CONTENT_FILTER",
+                                      "BLOCKLIST", "SPII", "BLOCKREASON", "OTHER"))
 
 
 def _tekst_greske(body) -> str:
@@ -138,6 +140,10 @@ def _check_body_content(provider: str, body) -> tuple:
     if prov_u in ("GEMINI", "GEMMA"):
         candidates = body.get("candidates", [])
         if not candidates:
+            _pf = body.get("promptFeedback")
+            _br = _pf.get("blockReason") if isinstance(_pf, dict) else None
+            if _br:
+                return False, f"blokiran prompt (blockReason={_br})"
             return False, "nema candidates"
         cand = candidates[0]
         finish = (cand.get("finishReason") or "").upper()
@@ -179,6 +185,22 @@ def _check_body_content(provider: str, body) -> tuple:
         return False, "length (odrezano)"
 
     return True, ""
+
+
+def _503_hladjenje_s() -> float:
+    """P01 (R18e-1): sekunde izbacivanja kljuca iz odabira nakon HTTP 503. 503 je kapacitet
+    MODELA, ne kvar kljuca, pa je zadano 0 (ne hladi). Staro ponasanje: BOOKLYFI_503_KEY_HLADJENJE_S=60."""
+    try:
+        return max(0.0, float(os.environ.get("BOOKLYFI_503_KEY_HLADJENJE_S", "0") or 0))
+    except ValueError:
+        return 0.0
+
+
+def _bez_503_hladnih(keys: list, now: float) -> list:
+    h = _503_hladjenje_s()
+    if h <= 0:
+        return keys
+    return [k for k in keys if (now - getattr(k, "_last_503_time", 0)) >= h]
 
 
 class KeyState:
@@ -512,10 +534,10 @@ class FleetManager:
                 return None
 
             # FIX #6: 503 filter unutar lock-a
-            keys = [k for k in keys if (now - getattr(k, "_last_503_time", 0)) >= 60.0]
+            keys = _bez_503_hladnih(keys, now)
             if not keys:
                 logger.warning(
-                    "[FleetManager] %s: svi ključevi 503-hladni (<60s)", prov_u
+                    "[FleetManager] %s: svi ključevi 503-hladni (<%.0fs)", prov_u, _503_hladjenje_s()
                 )
                 return None
 
@@ -570,7 +592,7 @@ class FleetManager:
         now = time.time()
         with self.lock:
             keys = self.fleet.get(prov_u, [])
-            keys = [k for k in keys if (now - getattr(k, "_last_503_time", 0)) >= 60.0]
+            keys = _bez_503_hladnih(keys, now)
             return any(ks.available for ks in keys)
 
     def get_best_key_for_role(self, role: str):

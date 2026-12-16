@@ -34,28 +34,19 @@ _RENEWAL_LOCK = threading.Lock()
 
 
 def _reset_kq_cooldown(kq) -> None:
-    with kq._lock:
-        kq._cooldown_until = 0.0
-        kq._cooldown_reason = ""
+    kq.reset_cooldown()
 
 
 def _reset_kq_last_request(kq) -> None:
-    with kq._lock:
-        kq._last_request_time = 0.0
+    kq.reset_last_request()
 
 
 def _reset_kq_consecutive_401(kq) -> None:
-    with kq._lock:
-        kq._consecutive_401 = 0
+    kq.reset_consecutive_401()
 
 
 def _reset_kq_errors(kq, codes: list | None = None) -> None:
-    with kq._lock:
-        if codes is None:
-            kq.errors.clear()
-        else:
-            for c in codes:
-                kq.errors.pop(c, None)
+    kq.reset_errors(codes)
 
 
 def _reset_ks_counters(ks) -> None:
@@ -81,6 +72,23 @@ def _reset_rate_limiter_key(provider: str, key: str) -> None:
             _LAST_CALLS_KEY.pop((provider.upper(), key), None)
     except Exception as e:
         logger.debug("[key_renewal] rate_limiter key reset preskočen: %s", e)
+
+
+def _p01_dodatno(prov, key, mode, quota_tracker, fm, ks, ks_gemma, actions) -> None:
+    """P01 (R18e-6): ostalo sto moze blokirati kljuc, samo preko javnih metoda."""
+    dnevni = mode in ("rpd_reset", "full_reset")
+    minutni = mode == "rpm_reset"
+    if dnevni or minutni:
+        for p in ([prov, "GEMMA"] if prov == "GEMINI" else [prov]):
+            ciscen = quota_tracker.obnovi_kljuc(p, key, dnevni=dnevni, minutni=minutni)
+            if ciscen:
+                actions.append("%s: obnovljeno: %s" % (p, ", ".join(ciscen)))
+    if fm is not None and (ks is not None or ks_gemma is not None):
+        with fm.lock:
+            for k in (ks, ks_gemma):
+                if k is not None:
+                    k._last_503_time = 0.0
+        actions.append("ks: oznaka zadnjeg 503 → 0")
 
 
 def renew_key(provider: str, key: str, mode: RenewalMode) -> dict:
@@ -232,6 +240,7 @@ def renew_key(provider: str, key: str, mode: RenewalMode) -> dict:
                     "error": f"Nepoznat mode: '{mode}'. Dozvoljeni: rpm_reset, rpd_reset, full_reset, unban",
                 }
 
+            _p01_dodatno(prov, key, mode, quota_tracker, fm, ks, ks_gemma, actions)
             quota_tracker._persist_cooldowns()
             actions.append("quota_cooldowns.json ažuriran")
             if fm is not None:

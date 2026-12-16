@@ -35,8 +35,9 @@ def test_kotac_ide_jednom_po_odabiru(tmp_path):
     assert k1 != k2
 
 
-def test_503_hladan_nije_dostupan(tmp_path):
+def test_503_hladan_nije_dostupan_kad_je_ukljuceno(tmp_path, monkeypatch):
     import time
+    monkeypatch.setenv("BOOKLYFI_503_KEY_HLADJENJE_S", "60")
     fm = _fleet(tmp_path)
     for ks in fm.fleet["GEMINI"]:
         ks._last_503_time = time.time()

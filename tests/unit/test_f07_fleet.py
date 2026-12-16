@@ -70,11 +70,13 @@ def test_ponoc_pacifika_u_rasponu():
     assert 60.0 < s <= 90000.0
 
 
-def test_503_se_biljezi_i_filtrira_kljuc(tmp_path):
+def test_503_se_biljezi_ali_ne_hladi_kljuc(tmp_path, monkeypatch):
+    monkeypatch.delenv("BOOKLYFI_503_KEY_HLADJENJE_S", raising=False)
+    monkeypatch.delenv("BOOKLYFI_503_PROVIDER_COOLDOWN", raising=False)
     fm, _, key = _fleet(tmp_path)
     fm.analyze_response("GEMINI", key, 503, {}, None)
     assert fm.fleet["GEMINI"][0]._last_503_time > 0
-    assert fm.get_best_key("GEMINI") is None
+    assert fm.get_best_key("GEMINI") == key
 
 
 def test_reload_s_neispravnim_jsonom_zadrzava_flotu(tmp_path):

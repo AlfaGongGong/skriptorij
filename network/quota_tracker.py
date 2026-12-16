@@ -218,7 +218,7 @@ class KeyQuota:
                 except Exception:
                     logger.exception("[C1_http] quota_tracker.py:141 Exception")
                 logger.warning(
-                    "[QuotaTracker] %s ...%s → 503 (server) — provider cooldown 10s",
+                    "[QuotaTracker] %s ...%s → 503 (server) — ključ se ne hladi (provider cooldown samo uz BOOKLYFI_503_PROVIDER_COOLDOWN)",
                     self.provider,
                     self.key[-4:],
                 )
@@ -294,6 +294,45 @@ class KeyQuota:
     def set_cooldown_external(self, seconds: float, reason: str = ""):
         with self._lock:
             self._set_cooldown(seconds, reason)
+
+    # P01 (R18e-6): javne metode za obnovu kljuca (key_renewal ne dira privatna polja)
+    def reset_cooldown(self):
+        with self._lock:
+            self._cooldown_until = 0.0
+            self._cooldown_reason = ""
+
+    def reset_last_request(self):
+        with self._lock:
+            self._last_request_time = 0.0
+
+    def reset_consecutive_401(self):
+        with self._lock:
+            self._consecutive_401 = 0
+
+    def reset_errors(self, codes=None):
+        with self._lock:
+            if codes is None:
+                self.errors.clear()
+            else:
+                for c in codes:
+                    self.errors.pop(c, None)
+
+    def obnovi(self, dnevni: bool = False, minutni: bool = False) -> list:
+        out = []
+        with self._lock:
+            if minutni or dnevni:
+                self._rpm_window = []
+                self._tpm_window = []
+                out.append("rpm/tpm prozor")
+            if dnevni:
+                if self._model_cd:
+                    out.append("cooldown po modelu (%d)" % len(self._model_cd))
+                self._model_cd.clear()
+                self._model_rpd.clear()
+                self._rpd_window = []
+                self._tpd_window = []
+                out.append("dnevni brojaci")
+        return out
 
     def cooldown_remaining(self) -> float:
         with self._lock:
@@ -424,6 +463,13 @@ class ProviderQuota:
     def provider_cooldown_remaining(self) -> float:
         with self._lock:
             return max(0.0, self._provider_cooldown_until - time.time())
+
+    def ocisti_provider_cooldown(self) -> bool:
+        with self._lock:
+            bio = self._provider_cooldown_until > time.time()
+            self._provider_cooldown_until = 0.0
+            self._provider_cooldown_reason = ""
+            return bio
 
 
 class QuotaTracker:
@@ -766,6 +812,22 @@ class QuotaTracker:
         if kq:
             kq.set_cooldown_external(seconds, reason)
             self._persist_cooldowns()
+
+    def obnovi_kljuc(self, provider: str, key: str, dnevni: bool = False, minutni: bool = False) -> list:
+        """P01 (R18e-6): javna obnova svega sto blokira kljuc (osim 401/402/403, to radi key_renewal).
+        dnevni: cooldown i brojaci po modelu, RPD/TPD prozori, provider cooldown. minutni: RPM/TPM prozori."""
+        pq = self._get_provider(provider.upper())
+        if not pq:
+            return []
+        out = []
+        kq = pq.get_key(key)
+        if kq:
+            out += kq.obnovi(dnevni=dnevni, minutni=minutni)
+        if dnevni and pq.ocisti_provider_cooldown():
+            out.append("provider cooldown")
+        if out:
+            self._persist_cooldowns()
+        return out
 
     def get_provider_status(self, provider: str) -> dict | None:
         pq = self._get_provider(provider.upper())
