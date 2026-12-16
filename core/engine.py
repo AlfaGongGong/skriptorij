@@ -129,6 +129,7 @@ class SkriptorijAllInOne:
             #    spajao razlicite knjige u isti _skr_)
             _m5 = re.search(r"[0-9a-f]{32}", name)
             if _m5:
+                _m5_kand = []  # P03-D1: vise kandidata = nijedan
                 for k in CHECKPOINT_BASE_DIR.glob(f"_skr_*{_m5.group(0)}*"):
                     ckpt_k = k / "checkpoints"
                     txt_k = k / "text"
@@ -136,7 +137,9 @@ class SkriptorijAllInOne:
                         ckpt_k.exists() and any(ckpt_k.glob("*.chk"))
                         and ((txt_k.exists() and any(txt_k.glob("*.*html"))) or any(k.glob("*.*html")))
                     ):
-                        return k
+                        _m5_kand.append(k)
+                if len(_m5_kand) == 1:
+                    return _m5_kand[0]
 
             return _default_work_dir
 

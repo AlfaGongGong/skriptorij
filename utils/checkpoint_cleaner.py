@@ -256,19 +256,27 @@ def full_reset(book_stem: str, log_fn=None) -> dict:
     """
     from config.settings import CHECKPOINT_BASE_DIR
 
-    # Normaliziraj book_stem — isti regex kao u engine.py
-    clean_stem = re.sub(r"[^a-zA-Z0-9_\-]", "", book_stem)
-    work_dir = CHECKPOINT_BASE_DIR / f"_skr_{clean_stem}"
+    # P03-D1: samo tocno ime mape; slicno ime se prijavljuje, nikad ne brise
+    clean_stem = re.sub(r"[^a-zA-Z0-9_\-]", "", book_stem or "")
+    bez = re.sub(r"^(?:PREVEDENO_)+", "", clean_stem, flags=re.IGNORECASE)
+    bez = re.sub(r"(?:_PREVEDENO|_STYLED)+$", "", bez, flags=re.IGNORECASE)
 
-    if not work_dir.exists():
-        # Pokušaj fuzzy pretragu (prvih 10 znakova) za slučaj neznatnih razlika
-        candidates = list(CHECKPOINT_BASE_DIR.glob(f"_skr_{clean_stem[:10]}*"))
-        if not candidates:
-            msg = f"ℹ️ full_reset: direktorij nije pronađen za '{book_stem}' — nema šta brisati."
-            if log_fn:
-                log_fn(msg, "info")
-            return {"ok": True, "obrisano_dir": None, "greska": None}
-        work_dir = candidates[0]
+    work_dir = None
+    for ime in (clean_stem, bez):
+        if ime and (CHECKPOINT_BASE_DIR / f"_skr_{ime}").is_dir():
+            work_dir = CHECKPOINT_BASE_DIR / f"_skr_{ime}"
+            break
+
+    if work_dir is None:
+        slicne = []
+        if bez:
+            slicne = sorted(p.name for p in CHECKPOINT_BASE_DIR.glob(f"_skr_{bez[:10]}*"))
+        msg = f"ℹ️ full_reset: nema mape tocno za '{book_stem}', nista nije obrisano."
+        if slicne:
+            msg += " Slicne mape (ostavljene): " + ", ".join(slicne[:5])
+        if log_fn:
+            log_fn(msg, "warning" if slicne else "info")
+        return {"ok": True, "obrisano_dir": None, "greska": None}
 
     try:
         shutil.rmtree(work_dir)
