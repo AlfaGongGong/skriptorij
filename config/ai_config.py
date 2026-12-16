@@ -168,12 +168,12 @@ PROVIDER_PROFILES: dict[str, ProviderProfile] = {
     # Google šalje "quota" i "resource exhausted" za SVE 429 — i RPM i dnevne
     "GEMINI": ProviderProfile(
         name="GEMINI",
-        rpm_hard=10,
-        rpm_safe=8,  # 80% od 10 RPM po ključu (3.5-flash primarni)
+        rpm_hard=15,
+        rpm_safe=12,  # 80% od 10 RPM po ključu (3.5-flash primarni)
         rpd_hard=500,
         rpd_safe=425,  # 85% od 500 RPD po ključu (stable modeli)
         tpm_hard=1_000_000,
-        min_gap_s=7.5,  # 60s / 8 rpm_safe = 7.5s razmak između poziva jednog ključa
+        min_gap_s=5.0,  # 60s / 8 rpm_safe = 7.5s razmak između poziva jednog ključa
         cooldown_429_s=15.0,  # 15s cooldown po ključu nakon RPM 429
         supports_system_role=True,
         preferred_roles=[
@@ -203,7 +203,7 @@ PROVIDER_PROFILES: dict[str, ProviderProfile] = {
         rpm_safe=12,  # FIX #4: per-key limit (uklonjen iz global RPM)
         rpd_hard=1000,
         rpd_safe=850,
-        tpm_hard=6000,  # FIX: qwen3.8-27b free tier ~6k TPM (bilo 15k, previse)
+        tpm_hard=8000,  # P02: gpt-oss-120b free = 8K TPM; staro: qwen3.8-27b free tier ~6k TPM (bilo 15k, previse)
         min_gap_s=2.5,  # 60/24 = 2.5s
         cooldown_429_s=10.0,  # FIX: Groq šalje Retry-After (2-10s) pa se profil rijetko koristi.
         # 65s je bilo predugo — drži ključ zaključan kad Groq nema header.
@@ -621,24 +621,6 @@ def print_fleet_capacity(fleet_keys: dict[str, list]) -> None:
 # TPM sigurnosne granice po provideru (tokens per minute).
 # Vrijednosti su konzervativne — discovery može vratiti niže, ali ovo je
 # donja granica koju rate_limiter NIKAD ne spušta ispod.
-PROVIDER_TPM_SAFE = {
-    "GEMINI": 250000,
-    "GEMMA": 250000,
-    "GROQ": 12000,  # FIX: bilo 6400 — output chunk ~7000 tok
-    "CEREBRAS": 15000,
-    "SAMBANOVA": 20000,
-    "MISTRAL": 500000,
-    "COHERE": 100000,
-    "OPENROUTER": 20000,
-    "GITHUB": 15000,
-    "NVIDIA": 40000,  # NVIDIA NIM free tier ~40k TPM
-    "CLOUDFLARE": 30000,  # Workers AI free tier
-    "TOGETHER": 20000,
-    "FIREWORKS": 20000,
-    "CHUTES": 20000,
-    "HUGGINGFACE": 15000,
-    "KLUSTER": 20000,
-}
 
 
 def get_tpm_safe(provider: str) -> float:

@@ -141,10 +141,13 @@ def pick_model_for_role(role: str, available_models: list[dict]) -> str | None:
         if m.get("rpd", 0) < req["min_rpd"]:
             continue
         # Latencija filter
-        if m.get("latency_s", 999) > req["max_latency_s"]:
+        lat = m.get("latency_s")
+        if lat is None or lat >= 999:  # P02: nepoznata latencija se ne filtrira
+            lat = 0
+        if lat > req["max_latency_s"]:
             continue
         # Speed filter
-        if req["prefer_speed"] == "fast" and m.get("latency_s", 999) > 15:
+        if req["prefer_speed"] == "fast" and lat > 15:
             continue
         candidates.append(m)
 

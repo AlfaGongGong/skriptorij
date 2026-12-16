@@ -595,43 +595,6 @@ class FleetManager:
             keys = _bez_503_hladnih(keys, now)
             return any(ks.available for ks in keys)
 
-    def get_best_key_for_role(self, role: str):
-        # FIX: preskoči providere bez ključeva BEZ log warningа (bilo je 40+ upozorenja
-        # u 90 min za SAMBANOVA/MISTRAL koji uopće nemaju ključeve u dev_api.json).
-        preferred = ROLE_PREFERRED_PROVIDERS.get(role.upper(), PROVIDER_ORDER)
-        with self.lock:
-            available_provs = {p.upper() for p, keys in self.fleet.items() if keys}
-        # Filtriraj na providere koji imaju ključeve
-        for prov in preferred:
-            if prov.upper() not in available_provs:
-                continue
-            key = self.get_best_key(prov)
-            if key:
-                logger.debug(
-                    "[FleetManager] get_best_key_for_role(%s): odabran %s ...%s",
-                    role,
-                    prov,
-                    key[-4:],
-                )
-                return prov, key
-        for prov in PROVIDER_ORDER:
-            if prov.upper() not in available_provs:
-                continue
-            if prov not in preferred:
-                key = self.get_best_key(prov)
-                if key:
-                    logger.debug(
-                        "[FleetManager] get_best_key_for_role(%s) fallback: %s ...%s",
-                        role,
-                        prov,
-                        key[-4:],
-                    )
-                    return prov, key
-        logger.warning(
-            "[FleetManager] get_best_key_for_role(%s): nema dostupnih ključeva",
-            role,
-        )
-        return None, None
 
     def record_request(self, provider: str, key: str):
         """Zabilježi POKUŠAJ poziva (ne uspjeh)."""
@@ -1012,6 +975,20 @@ class FleetManager:
         # ne sve — ključevi u cooldownu ne smiju utjecati na window_size
         with self.lock:
             return sum(1 for keys in self.fleet.values() for ks in keys if ks.available)
+
+    def get_translation_key_count(self) -> int:
+        """P02: razliciti dostupni kljucevi providera koji smiju prevoditi."""
+        from config.ai_config import STRICT_PROVIDER_ROLES
+
+        smiju = STRICT_PROVIDER_ROLES.get("PREVODILAC")
+        with self.lock:
+            return len({
+                ks.key
+                for prov, keys in self.fleet.items()
+                if not smiju or prov.upper() in smiju
+                for ks in keys
+                if ks.available
+            })
 
     def _find_key(self, prov_u: str, key_str: str):
         for ks in self.fleet.get(prov_u, []):

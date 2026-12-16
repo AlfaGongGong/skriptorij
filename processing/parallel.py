@@ -76,7 +76,10 @@ class AdaptiveParallelism:
         broja ključeva u floti.
         """
         fleet = self.engine.fleet
-        total_active = fleet.get_total_active_keys()
+        brojac = getattr(fleet, "get_translation_key_count", None)
+        total_active = brojac() if brojac else None
+        if total_active is None:  # P02: flota bez brojaca za prijevod
+            total_active = fleet.get_total_active_keys()
 
         if total_active == 0:
             return 1
