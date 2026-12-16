@@ -67,11 +67,7 @@ def _get_checkpoint_count_base(book_path: Path) -> tuple[int, Path | None]:
     work_dir = CHECKPOINT_BASE_DIR / f"_skr_{clean_stem}"
 
     if not work_dir.exists():
-        candidates = list(CHECKPOINT_BASE_DIR.glob(f"_skr_{clean_stem[:10]}*"))
-        if candidates:
-            work_dir = candidates[0]
-        else:
-            return 0, None
+        return 0, None
 
     checkpoint_dir = work_dir / "checkpoints"
     if not checkpoint_dir.exists():
@@ -429,27 +425,6 @@ def review_chunk(chunk_stem):
                 candidate = chk_dir / f"{stem}{suffix}"
                 if candidate.exists():
                     chk_path = candidate
-                    break
-
-        # 2026-11-02: ako nije u aktivnoj knjizi, trazi po SVIM _skr_* folderima
-        # (review_list moze prikazati blokove druge knjige kad last_book nije azuriran)
-        if not chk_path.exists() and CHECKPOINT_BASE_DIR.exists():
-            for _other_skr in CHECKPOINT_BASE_DIR.glob("_skr_*"):
-                if _other_skr == chk_dir.parent:
-                    continue
-                _other_ck = _other_skr / "checkpoints"
-                if not _other_ck.exists():
-                    continue
-                _candidate = _resolve_chunk_path(_other_ck, stem)
-                if _candidate.exists():
-                    chk_path = _candidate
-                    break
-                for suffix in (".prevod.chk", ".lektura.chk"):
-                    _c2 = _other_ck / f"{stem}{suffix}"
-                    if _c2.exists():
-                        chk_path = _c2
-                        break
-                if chk_path.exists():
                     break
 
         if request.method == "GET":
@@ -848,65 +823,40 @@ _P26_EN_CACHE = {}
 _P26_ORIGINALI = Path("/storage/emulated/0/Books/MoonReader/original")
 
 
-def _p26_zadnja_knjiga():
-    """Kad nema aktivne knjige (npr. restart servera): _skr_ folder s najnovijim quality_verifier.json."""
+def _p26_ime_knjige():
+    """P05: ime datoteke aktivne knjige; current_file je tokom obrade ime poglavlja."""
+    cf = str(SHARED_STATS.get("current_file", "") or "")
+    if cf.lower().endswith((".epub", ".mobi", ".pdf")):
+        return cf
+    ak = str(SHARED_STATS.get("aktivna_knjiga", "") or "")
+    if ak:
+        return ak
     try:
-        c = sorted(Path(CHECKPOINT_BASE_DIR).glob("_skr_*/checkpoints/quality_verifier.json"),
-                   key=lambda p: p.stat().st_mtime, reverse=True)
-    except OSError as e:
-        print("[P2.6] trazenje zadnje knjige nije uspjelo:", repr(e))
+        d = json.loads((Path(PROJECTS_ROOT) / "last_book.json").read_text("utf-8"))
+        return str(d.get("last_book", "") or "")
+    except (OSError, ValueError, AttributeError):
         return ""
-    if not c:
-        return ""
-    ime = c[0].parent.parent.name[len("_skr_"):]
-    return re.sub(r"[^a-zA-Z0-9_-]", "", ime)
 
 
 def _p26_knjiga():
-    # L3: engine objavljuje tocnu _skr_ mapu; ime iz current_file/book_name je nepouzdano
-    _sd = SHARED_STATS.get("skr_dir", "")
-    if _sd and str(Path(_sd).name).startswith("_skr_"):
-        # aktivna knjiga je uvijek ta koja se obraduje, cak i dok jos nema verifikatora
-        # (inace revizija prikaze zadnju zavrsenu knjigu); kartice tada vrate 404 s porukom
-        return re.sub(r"[^a-zA-Z0-9_-]", "", Path(_sd).name[len("_skr_"):])
-    book = SHARED_STATS.get("current_file", "")
-    if str(book).lower().endswith((".html", ".xhtml", ".htm")):
-        # current_file je ponekad ime poglavlja, ne knjige
-        book = str(SHARED_STATS.get("book_name", "")).replace(" ", "_")
-    if not book:
-        lb = Path(PROJECTS_ROOT) / "last_book.json"
-        if lb.exists():
-            try:
-                book = json.loads(lb.read_text("utf-8")).get("last_book", "")
-            except Exception as e:
-                print("[P2.6] last_book.json nečitljiv:", repr(e))
-    if not book or not re.search(r"[A-Za-z0-9]", str(book)):
-        return _p26_zadnja_knjiga()
+    """P05: ime _skr_ mape aktivne knjige ili ''. Nikad najnovija ni 'slicna'."""
+    sd = SHARED_STATS.get("skr_dir", "")
+    if sd and str(Path(sd).name).startswith("_skr_"):
+        return re.sub(r"[^a-zA-Z0-9_-]", "", Path(sd).name[len("_skr_"):])
+    book = _p26_ime_knjige()
+    if not book or not re.search(r"[A-Za-z0-9]", book):
+        return ""
     st = Path(book).stem
     st = re.sub(r"^(?:PREVEDENO_)+", "", st, flags=re.IGNORECASE)
     st = re.sub(r"(?:_PREVEDENO|_STYLED)+$", "", st, flags=re.IGNORECASE)
     clean = re.sub(r"[^a-zA-Z0-9_-]", "", st)
     base = Path(CHECKPOINT_BASE_DIR)
-    if (base / f"_skr_{clean}" / "checkpoints").exists():
+    if not clean or (base / f"_skr_{clean}" / "checkpoints").exists():
         return clean
-    # P2.2 zaobilaz: ime EPUB-a ne mora odgovarati imenu _skr_ mape.
-    # Trazi mapu s verifierom koja dijeli rijec (4+ slova) s imenom knjige; _STARO_ mape se preskacu.
-    tok = {t for t in clean.lower().split("_") if len(t) >= 4}
-    kand = []
-    try:
-        for q in base.glob("_skr_*/checkpoints/quality_verifier.json"):
-            mapa = q.parent.parent.name
-            if "_staro_" in mapa.lower():
-                continue
-            if tok & {t for t in mapa[len("_skr_"):].lower().split("_") if len(t) >= 4}:
-                kand.append(q)
-        kand.sort(key=lambda q: q.stat().st_mtime, reverse=True)
-    except OSError as e:
-        print("[P2.6] trazenje mape po imenu nije uspjelo:", repr(e))
-        kand = []
-    if kand:
-        return re.sub(r"[^a-zA-Z0-9_-]", "", kand[0].parent.parent.name[len("_skr_"):])
-    return clean
+    from core.engine import _f10_skr_po_imenu
+
+    k = _f10_skr_po_imenu(clean, base)
+    return k.name[len("_skr_"):] if k is not None else clean
 
 
 def _p26_en_tekstovi(clean):
@@ -1054,11 +1004,6 @@ def _p26_ai_prevedi(prompt, br, blok):
     import asyncio
 
     from core.engine import SkriptorijAllInOne
-    book = SHARED_STATS.get("current_file", "")
-    if not book:
-        lb = Path(PROJECTS_ROOT) / "last_book.json"
-        if lb.exists():
-            book = json.loads(lb.read_text("utf-8")).get("last_book", "")
     import shutil as _sh
     import tempfile as _tf
     clean = _p26_knjiga()
@@ -1152,14 +1097,7 @@ _P26_DOWNLOAD = Path("/storage/emulated/0/Download")
 def _p26_izvorni_epub():
     """Izvorni (EN) EPUB aktivne knjige: 1) INPUT_DIR/current_file, 2) ime == knjiga ili sve rijeci iz imena
     u INPUT_DIR, original/ i Download/ (bez PREVEDENO/STYLED/styled_bak). None ako ga nema."""
-    book = SHARED_STATS.get("current_file", "")
-    if not book:
-        lb = Path(PROJECTS_ROOT) / "last_book.json"
-        if lb.exists():
-            try:
-                book = json.loads(lb.read_text("utf-8")).get("last_book", "")
-            except Exception as e:
-                print("[P2.6e] last_book.json nečitljiv:", repr(e))
+    book = _p26_ime_knjige()
     if book:
         p = Path(INPUT_DIR) / book
         if p.exists():

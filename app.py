@@ -271,6 +271,7 @@ def _aktivna_knjiga() -> str:
 def _zapamti_knjigu(ime: str) -> None:
     if SHARED_STATS.get("aktivna_knjiga") != ime:
         SHARED_STATS["quality_scores"] = {}
+        SHARED_STATS.pop("skr_dir", None)
     SHARED_STATS["aktivna_knjiga"] = ime
     try:
         atomic_write_text(

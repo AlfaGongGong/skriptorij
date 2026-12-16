@@ -14,7 +14,6 @@ from flask import Blueprint, jsonify, request
 from config.settings import (
     CHECKPOINT_BASE_DIR,
     INPUT_DIR,
-    PROJECTS_ROOT,
     SHARED_CONTROLS,
     SHARED_STATS,
 )
@@ -23,86 +22,26 @@ bp = Blueprint("quality_routes", __name__)
 logger = logging.getLogger(__name__)
 
 
+def _aktivna_chk() -> Path | None:
+    """P05: checkpoints mapa aktivne knjige ili None. Nikad najnovija tudja."""
+    sd = SHARED_STATS.get("skr_dir", "")
+    if sd and Path(sd).name.startswith("_skr_") and Path(sd).is_dir():
+        return Path(sd) / "checkpoints"
+    from app import _aktivna_knjiga, _chk_dir
+
+    return _chk_dir(_aktivna_knjiga())
+
+
 def _get_quality_cache_path() -> Path | None:
-    """Pronalazi quality_scores.json za aktivni ili zadnji projekt."""
-    import re as _re
-
-    # L3b: tocna mapa aktivne knjige (objavljuje engine)
-    _sd = SHARED_STATS.get("skr_dir", "")
-    if _sd:
-        _c = Path(_sd) / "checkpoints" / "quality_scores.json"
-        if _c.exists():
-            return _c
-
-    # 1. Aktivni output_file → stem → _skr_{stem}/checkpoints/
-    output_file = SHARED_STATS.get("output_file", "")
-    if output_file:
-        stem = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(output_file).stem)
-        candidate = (
-            CHECKPOINT_BASE_DIR / f"_skr_{stem}" / "checkpoints" / "quality_scores.json"
-        )
-        if candidate.exists():
-            return candidate
-
-    # 2. Aktivna knjiga iz SHARED_STATS
-    current = SHARED_STATS.get("current_file", "")
-    if current:
-        stem = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(current).stem)
-        candidate = (
-            CHECKPOINT_BASE_DIR / f"_skr_{stem}" / "checkpoints" / "quality_scores.json"
-        )
-        if candidate.exists():
-            return candidate
-
-    # 3. Najnoviji _skr_ direktorij
-    if CHECKPOINT_BASE_DIR.exists():
-        skr_dirs = sorted(
-            CHECKPOINT_BASE_DIR.glob("_skr_*"),
-            key=lambda d: d.stat().st_mtime,
-            reverse=True,
-        )
-        for skr in skr_dirs:
-            qs = skr / "checkpoints" / "quality_scores.json"
-            if qs.exists():
-                return qs
-
-    return None
+    d = _aktivna_chk()
+    p = d / "quality_scores.json" if d else None
+    return p if p and p.exists() else None
 
 
 def _get_metrics_path() -> Path | None:
-    """Pronalazi quality_metrics.json za aktivni ili zadnji projekt."""
-    import re as _re
-
-    output_file = SHARED_STATS.get("output_file", "")
-    if output_file:
-        stem = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(output_file).stem)
-        candidate = (
-            CHECKPOINT_BASE_DIR
-            / f"_skr_{stem}"
-            / "checkpoints"
-            / "quality_metrics.json"
-        )
-        if candidate.exists():
-            return candidate
-
-    current = SHARED_STATS.get("current_file", "")
-    if current:
-        stem = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(current).stem)
-        candidate = (
-            CHECKPOINT_BASE_DIR
-            / f"_skr_{stem}"
-            / "checkpoints"
-            / "quality_metrics.json"
-        )
-        if candidate.exists():
-            return candidate
-
-    qs_path = _get_quality_cache_path()
-    if qs_path:
-        candidate = qs_path.parent / "quality_metrics.json"
-        if candidate.exists():
-            return candidate
-    return None
+    d = _aktivna_chk()
+    p = d / "quality_metrics.json" if d else None
+    return p if p and p.exists() else None
 
 
 @bp.route("/api/quality_scores")
@@ -282,37 +221,31 @@ def fix_marked_blocks():
         if not stems:
             return jsonify({"error": "Nema označenih blokova"}), 400
 
-        import re as _re
+        book = Path(str(book)).name
+        if not isinstance(stems, list) or any(
+            not isinstance(x, str) or not x or "/" in x or "\\" in x or ".." in x
+            for x in stems
+        ):
+            return jsonify({"error": "Neispravna lista blokova"}), 400
 
-        clean = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(book).stem)
-        chk_dir = Path(PROJECTS_ROOT) / f"_skr_{clean}" / "checkpoints"
+        from app import _chk_dir, _zapamti_knjigu
 
-        if not chk_dir.exists():
-            return jsonify({"error": f"Checkpoint dir nije pronađen: {chk_dir}"}), 404
+        chk_dir = _chk_dir(book)
+        if chk_dir is None or not chk_dir.exists():
+            return jsonify({"error": f"Nema checkpointa za: {book}"}), 404
 
-        # Briši .chk fajlove za označene stemove
+        # P05: .chk se ne brise; retro dobija samo oznacene blokove
+        za_retro = [x for x in stems if (chk_dir / f"{x}.chk").exists()]
         obrisano = 0
-        za_retro = []
-        for stem in stems:
-            chk = chk_dir / f"{stem}.chk"
-            if chk.exists():
-                try:
-                    chk.unlink()
-                    obrisano += 1
-                    za_retro.append(stem)
-                except Exception:
-                    pass
-            # Ukloni iz quality_scores
-            SHARED_STATS.get("quality_scores", {}).pop(stem, None)
-
         if not za_retro:
             return jsonify(
                 {
                     "status": "ok",
                     "obrisano": 0,
-                    "poruka": "Nijedan .chk fajl nije pronađen — možda već obrisani.",
+                    "poruka": "Nijedan označeni blok nije pronađen u ovoj knjizi.",
                 }
             )
+        _zapamti_knjigu(book)
 
         # Pokreni retro pipeline u pozadini
         import asyncio
@@ -347,7 +280,7 @@ def fix_marked_blocks():
                             qs_path.read_text("utf-8")
                         )
                 SHARED_STATS["status"] = f"RELEKTURA {len(za_retro)} BLOKOVA..."
-                asyncio.run(retroaktivna_relektura_v10(eng, force=True, only_bad=False))
+                asyncio.run(retroaktivna_relektura_v10(eng, stems_whitelist=za_retro))
                 SHARED_STATS["status"] = "RELEKTURA ZAVRŠENA"
                 SHARED_STATS["pct"] = 100
             except Exception as exc:
@@ -367,7 +300,7 @@ def fix_marked_blocks():
                 "book": book,
                 "obrisano": obrisano,
                 "stemovi": za_retro,
-                "poruka": f"Pokrenuta relektura za {obrisano} označenih blokova",
+                "poruka": f"Pokrenuta relektura za {len(za_retro)} označenih blokova",
             }
         )
     except Exception as e:
@@ -384,18 +317,8 @@ def human_review():
     """
     if request.method == "GET":
         try:
-            book = SHARED_STATS.get("current_file", "")
-            import re as _re
-
-            clean = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(book).stem) if book else ""
-            review_path = (
-                Path(PROJECTS_ROOT)
-                / f"_skr_{clean}"
-                / "checkpoints"
-                / "human_review.json"
-                if clean
-                else None
-            )
+            _d = _aktivna_chk()
+            review_path = _d / "human_review.json" if _d else None
 
             if review_path and review_path.exists():
                 import json as _j
@@ -427,27 +350,20 @@ def human_review():
         note = data.get("note", "")
         if not stem:
             return jsonify({"error": "Nedostaje stem"}), 400
-        # Spremi bilješku u notes fajl
-        book = SHARED_STATS.get("current_file", "")
         import json as _j
-        import re as _re
 
-        clean = _re.sub(r"[^a-zA-Z0-9_\-]", "", Path(book).stem) if book else ""
-        if clean:
-            notes_path = (
-                Path(PROJECTS_ROOT)
-                / f"_skr_{clean}"
-                / "checkpoints"
-                / "review_notes.json"
-            )
-            notes = {}
-            if notes_path.exists():
-                with contextlib.suppress(Exception):
-                    notes = _j.loads(notes_path.read_text("utf-8"))
-            notes[stem] = {"note": note, "ts": __import__("time").time()}
-            atomic_write_text(notes_path, 
-                _j.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+        _d = _aktivna_chk()
+        if _d is None or not _d.exists():
+            return jsonify({"error": "Nema mape aktivne knjige; bilješka nije spremljena."}), 409
+        notes_path = _d / "review_notes.json"
+        notes = {}
+        if notes_path.exists():
+            with contextlib.suppress(Exception):
+                notes = _j.loads(notes_path.read_text("utf-8"))
+        notes[stem] = {"note": note, "ts": __import__("time").time()}
+        atomic_write_text(
+            notes_path, _j.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         return jsonify({"status": "ok", "stem": stem})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -668,7 +584,6 @@ def qa_flags():
     import json as _json
     from pathlib import Path as _P
 
-    from config.settings import CHECKPOINT_BASE_DIR
 
     file_filter = request.args.get("file", "")
 
@@ -687,7 +602,7 @@ def qa_flags():
                 continue
             knjiga = chk_dir.name.replace("_skr_", "", 1)
 
-            if file_filter and file_filter not in knjiga:
+            if file_filter and file_filter != knjiga:
                 continue
 
             cdir = chk_dir / "checkpoints"
@@ -797,7 +712,6 @@ def qa_flags_save():
     import json as _json
     from pathlib import Path as _P
 
-    from config.settings import CHECKPOINT_BASE_DIR
 
     data = request.get_json() or {}
     knjiga = data.get("knjiga", "")
@@ -807,6 +721,16 @@ def qa_flags_save():
     if not knjiga or not blok or not novi_tekst:
         return (
             _json.dumps({"ok": False, "greska": "Nedostaju parametri"}),
+            400,
+            {"Content-Type": "application/json"},
+        )
+
+    if (
+        not all(isinstance(x, str) for x in (knjiga, blok, novi_tekst))
+        or any(z in x for x in (knjiga, blok) for z in ("/", "\\", ".."))
+    ):
+        return (
+            _json.dumps({"ok": False, "greska": "Neispravna knjiga ili blok"}),
             400,
             {"Content-Type": "application/json"},
         )
@@ -860,7 +784,6 @@ def report_sve():
     from pathlib import Path as _P
 
     try:
-        from config.settings import CHECKPOINT_BASE_DIR
         from core.quality import generiraj_report
 
         rezultati = []
@@ -891,8 +814,8 @@ def verifier_summary():
     try:
         from core.verifier import sazetak_oznaka
 
-        cache = _get_quality_cache_path()
-        qv = cache.parent / "quality_verifier.json" if cache else None
+        d = _aktivna_chk()
+        qv = d / "quality_verifier.json" if d else None
         if not qv or not qv.exists():
             return jsonify({"has_data": False})
         out = sazetak_oznaka(json.loads(qv.read_text("utf-8")))

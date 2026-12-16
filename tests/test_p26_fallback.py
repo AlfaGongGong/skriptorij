@@ -16,14 +16,14 @@ def _verifier(root, ime, starost):
     os.utime(f, (t, t))
 
 
-def test_fallback_uzima_najnoviji_verifier(monkeypatch, tmp_path):
+def test_bez_aktivne_nema_tudjeg_verifiera(monkeypatch, tmp_path):
     root = tmp_path / "ck"
     _verifier(root, "Stara_Knjiga", 5000)
     _verifier(root, "Delacroix", 10)
     monkeypatch.setattr(P, "CHECKPOINT_BASE_DIR", root)
     monkeypatch.setattr(P, "SHARED_STATS", {"current_file": "---"})
     monkeypatch.setattr(P, "PROJECTS_ROOT", tmp_path)
-    assert P._p26_knjiga() == "Delacroix"
+    assert P._p26_knjiga() == ""
 
 
 def test_aktivna_knjiga_ima_prednost(monkeypatch, tmp_path):
