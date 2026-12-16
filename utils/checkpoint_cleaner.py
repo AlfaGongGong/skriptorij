@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import shutil
+import time
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -68,99 +69,49 @@ def _ocisti_escape(text: str) -> str:
 
 
 def _ocisti_json_wrapper(sadrzaj: str) -> str:
-    # 2026-10-23: ukloni chunk_sha komentar pre provere
-    sha_prefix = ""
+    """P03-D2: izvadi tekst iz JSON omotaca; ako se ne moze pouzdano, vrati original."""
+    prefiks = ""
     stripped = sadrzaj.strip()
     if stripped.startswith("<!--"):
         idx = stripped.find("-->")
         if idx > 0:
-            sha_prefix = stripped[: idx + 3] + "\n"
+            prefiks = stripped[: idx + 3] + "\n"
             stripped = stripped[idx + 3 :].strip()
 
     if not stripped.startswith("{"):
-        # 2026-10-23: ocisti escape-ovane navodnike i u cistom HTML-u
-        _cleaned_html = _ocisti_escape(stripped)
-        if _cleaned_html != stripped:
-            return sha_prefix + _cleaned_html
-        return sadrzaj
+        cisto = _ocisti_escape(stripped)
+        return prefiks + cisto if cisto != stripped else sadrzaj
 
-    # 2026-10-23: ocisti \" i \„ pre json.loads (Google/Gemma kvari escape)
-    _cleaned = stripped.replace("\\„", '"').replace('\\"', '"')
-    try:
-        import json as _json_try
-
-        _data = _json_try.loads(_cleaned)
-        for _k in ("finalno_polirano", "korektura", "tekst", "prijevod"):
-            if _k in _data and isinstance(_data[_k], str) and _data[_k].strip():
-                _extracted = _data[_k].strip()
-                if _extracted.lower() not in _PLACEHOLDERS:
-                    return sha_prefix + _extracted
-    except (ValueError, TypeError) as _e:
-        logger.warning("[C2_parse] checkpoint_cleaner.py:96 %s", _e)
-        # FIX 2026-10-30: ako JSON pukne, vrati original — ne propagiraj gore
-        return sadrzaj
-
-    # Normalizuj tipografske navodnike → ASCII za potrebe json.loads.
-    # AI modeli ponekad koriste „..." umjesto ASCII "" čak i u JSON omotaču.
-    _TYPO_Q = re.compile(r"[\u201e\u201c\u201d\u2018\u2019\u201a\u201b]")
-
-    for candidate in (stripped, _TYPO_Q.sub('"', stripped)):
-        try:
-            data = json.loads(candidate)
-            for k in ("finalno_polirano", "korektura", "tekst", "prijevod"):
-                if k in data and isinstance(data[k], str) and data[k].strip():
-                    extracted = data[k].strip()
-                    if extracted.lower() not in _PLACEHOLDERS:
-                        return extracted
-        except (json.JSONDecodeError, ValueError):
-            logger.warning("[C2_parse] checkpoint_cleaner.py:111 Exception")
-
-    # FIX 2026-09-25: normaliziraj tipografske navodnike u stripped
-    stripped_norm = _TYPO_Q.sub('"', stripped)
-    # Regex fallback — handles truncated or malformed JSON wrappers.
-    for k in ("finalno_polirano", "korektura", "tekst", "prijevod"):
-        m = re.search(
-            rf'"{k}"\s*:\s*"((?:[^"\\]|\\.)*)',
-            stripped_norm,
-            re.DOTALL,
-        )
-        if m:
-            raw_val = m.group(1)
-            try:
-                # json.loads handles all JSON escape sequences (\n, \t, \\, \", …)
-                extracted = json.loads(f'"{raw_val}"')
-            except (json.JSONDecodeError, ValueError):
-                extracted = raw_val
-            extracted = extracted.strip()
-            if extracted and extracted.lower() not in _PLACEHOLDERS:
-                return extracted
-        # Pohlepni fallback (.+) — namjerno hvata vrijednosti s neescape-danim
-        # ASCII navodnicima unutar HTML sadržaja. Backtracking je O(n), nije eksponencijalan.
-        m2 = re.search(
-            rf'"{k}"\s*:\s*"(.+)"\s*\}}?\s*$',
-            stripped,
-            re.DOTALL,
-        )
-        if m2:
-            extracted = m2.group(1).strip()
-            if extracted and extracted.lower() not in _PLACEHOLDERS:
-                return extracted
-    # Fallback za truncated JSON — AI ponekad vrati {"korektura": "<div ..."}
-    # bez zatvorene viticaste zagrade. Regex izvlaci vrijednost do kraja.
-    import re as _re_fb
-
-    m_fb = _re_fb.search(
-        r'"(?:finalno_polirano|korektura|tekst|prijevod)"\s*:\s*"',
+    typo = re.compile(r"[\u201e\u201c\u201d\u2018\u2019\u201a\u201b]")
+    kandidati = (
         stripped,
+        stripped.replace("\\„", "„"),
+        typo.sub('"', stripped),
+        stripped.replace("\\„", '"').replace('\\"', '"'),
     )
-    if m_fb:
-        rest = stripped[m_fb.end() :]
-        rest = rest.replace('\\\\"', '"').replace("\\\\", "\\").replace('\\"', '"')
-        rest = rest.replace("\\n", "\n").replace("\\t", "\t")
-        rest = rest.rstrip().rstrip('"').rstrip("}").rstrip()
-        if len(rest) > 20:
-            return rest
+    for kandidat in kandidati:
+        try:
+            data = json.loads(kandidat, strict=False)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            for k in ("finalno_polirano", "korektura", "tekst", "prijevod"):
+                v = data.get(k)
+                if isinstance(v, str) and v.strip() and v.strip().lower() not in _PLACEHOLDERS:
+                    return prefiks + v.strip()
+        return sadrzaj
 
+    # neescapeani navodnici u HTML-u: vrijednost zavrsava na "} ili ", "iduci_kljuc":
+    uzorak = (r'"(?:finalno_polirano|korektura|tekst|prijevod)"\s*:\s*"(.*?)"'
+              r'\s*(?:\}\s*$|,\s*"\w+"\s*:)')
+    for kandidat in (stripped, typo.sub('"', stripped)):
+        m = re.search(uzorak, kandidat, re.DOTALL)
+        if m:
+            v = re.sub(r'\\(["\\/nt])',
+                       lambda x: {"n": "\n", "t": "\t"}.get(x.group(1), x.group(1)),
+                       m.group(1)).strip()
+            if v and v.lower() not in _PLACEHOLDERS:
+                return prefiks + v
     return sadrzaj
 
 
@@ -188,13 +139,17 @@ def _je_placeholder(sadrzaj: str) -> bool:
             _s = _s[_idx + 3 :].strip()
     if _s.startswith("{") and not _s.rstrip().endswith("}"):
         return True  # prekinut JSON
+    # P03-D2: omotac iz kojeg se tekst nije dao izvaditi nije prijevod
+    if _s.startswith("{") and re.search(r'"(?:finalno_polirano|korektura|tekst|prijevod)"\s*:', _s):
+        return True
 
     # 2026-10-23: reasoning markeri
     if any(_m in _s[:500].lower() for _m in _REASONING_MARKERS):
         return True
 
     cist = re.sub(r"<[^>]+>", "", sadrzaj).strip().lower()
-    if cist in _PLACEHOLDERS or len(cist) < 5:
+    # P03-D2: kratki blokovi (II, ***) i slike su valjani; prazan blok nije
+    if cist in _PLACEHOLDERS or (not cist and not re.search(r"<(img|image|svg|hr|br)\b", sadrzaj, re.I)):
         return True
     if len(cist) < 150:
         for fraza in _PHANTOM_CONTAINS:
@@ -209,7 +164,7 @@ def _je_placeholder(sadrzaj: str) -> bool:
 def _no_cisti_chk_fajlove(checkpoint_dir: Path, log_fn=None) -> int:
     if not checkpoint_dir.exists():
         return 0
-    popravljeno = obrisano = 0
+    popravljeno = odbaceno = 0
     for chk in checkpoint_dir.glob("*.chk"):
         try:
             sadrzaj = chk.read_text("utf-8", errors="ignore")
@@ -217,22 +172,25 @@ def _no_cisti_chk_fajlove(checkpoint_dir: Path, log_fn=None) -> int:
                 continue
             ocisceno = _ocisti_json_wrapper(sadrzaj)
             if _je_placeholder(ocisceno):
-                chk.unlink()
-                obrisano += 1
+                kanta = checkpoint_dir / "odbaceno"
+                kanta.mkdir(exist_ok=True)
+                chk.replace(kanta / f"{chk.name}.{time.time_ns()}.odb")
+                odbaceno += 1
                 continue
             if ocisceno != sadrzaj:
                 atomic_write_text(chk, ocisceno, encoding="utf-8")
                 popravljeno += 1
         except Exception as e:
+            logger.warning("ciscenje %s: %s", chk.name, e)
             if log_fn:
                 log_fn(f"⚠️ Greška pri čišćenju {chk.name}: {e}", "warning")
-    if log_fn and (popravljeno or obrisano):
+    if log_fn and (popravljeno or odbaceno):
         log_fn(
             f"🧹 Checkpoint čišćenje: {popravljeno} JSON omotača uklonjeno, "
-            f"{obrisano} placeholder/anotacija fajlova obrisano.",
+            f"{odbaceno} neispravnih premješteno u odbaceno/.",
             "tech",
         )
-    return popravljeno + obrisano
+    return popravljeno + odbaceno
 
 
 def full_reset(book_stem: str, log_fn=None) -> dict:
