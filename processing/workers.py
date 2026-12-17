@@ -962,11 +962,27 @@ async def process_single_file_worker(self, file_path):
             # restauriraj paragrafsku strukturu da se ne izgubi formatiranje.
             if _HTML_TAG_RE.search(chunks[i]) and not _HTML_TAG_RE.search(res):
                 paras = [p.strip() for p in re.split(r"\n{2,}", res) if p.strip()]
-                res = (
-                    "\n".join(f"<p>{p}</p>" for p in paras)
-                    if paras
-                    else f"<p>{res}</p>"
-                )
+                # P14: naslov, citat i lista ne smiju postati obicni odlomci
+                _m_ch = re.match(r"\s*(<(h[1-6]|blockquote|ul|ol)\b[^>]*>)", chunks[i], re.I)
+                _ime_ch = _m_ch.group(2).lower() if _m_ch else ""
+                if _ime_ch and _ime_ch not in ("ul", "ol") and len(paras) == 1:
+                    res = f"{_m_ch.group(1)}{paras[0]}</{_ime_ch}>"
+                elif (
+                    _ime_ch in ("ul", "ol")
+                    and paras
+                    and len(paras) == len(re.findall(r"<li\b", chunks[i], re.I))
+                ):
+                    res = (
+                        f"{_m_ch.group(1)}"
+                        + "".join(f"<li>{p}</li>" for p in paras)
+                        + f"</{_ime_ch}>"
+                    )
+                else:
+                    res = (
+                        "\n".join(f"<p>{p}</p>" for p in paras)
+                        if paras
+                        else f"<p>{res}</p>"
+                    )
             # Očisti HTML atribute od tipografskih navodnika (Bug 1 fallback)
             res = _ocisti_html_atribute(res)
             # Normalizuj dijalog: "... -> - ...

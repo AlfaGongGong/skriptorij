@@ -1303,6 +1303,67 @@ async def _f09_rekurzivno(self, html_s, chunk_idx, file_name, fusion_sys, tip_bl
     return f"{otvori}{' '.join(r1 + r2)}{zatvori}", stat["mark"]
 
 
+_F14_BLOK_RE = re.compile(
+    r"^\s*<(p|h[1-6]|ul|ol|li|blockquote|div|table|pre|section|figure|hr)\b", re.I
+)
+_F14_BLOK_UNUTRA = re.compile(
+    r"<(p|h[1-6]|ul|ol|li|blockquote|div|table|pre|section|figure|hr)\b", re.I
+)
+_F14_OKVIRI = {"p", "div", "li", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"}
+_F14_ZADRZI = {"h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "li"}
+
+
+def _f14_uskladi_okvir(ime, html_s, tekst):
+    """P14: prijevod bloka mora zadrzati vrstu bloka (naslov, lista, citat).
+    Vraca uskladjen HTML ili None kad se struktura ne moze sacuvati."""
+    ime = (ime or "").lower()
+    t = (tekst or "").strip()
+    if not t:
+        return None
+    m_prvi = re.match(r"^\s*<\s*([a-zA-Z][a-zA-Z0-9]*)\b", t)
+    prvi = m_prvi.group(1).lower() if m_prvi else ""
+    m_otv = re.match(r"\s*(<[^>]+>)", html_s or "")
+    otvori = m_otv.group(1) if m_otv else f"<{ime}>"
+
+    def _unutra(x):
+        mm = re.match(r"^\s*<([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>(.*)</\1>\s*$", x, re.S)
+        if mm and mm.group(1).lower() in _F14_OKVIRI and not _F14_BLOK_UNUTRA.search(mm.group(2)):
+            return mm.group(2).strip()
+        return None
+
+    if ime in _F14_ZADRZI:
+        if prvi == ime:
+            return t
+        if prvi in _F14_OKVIRI:
+            u = _unutra(t)
+            return None if u is None else f"{otvori}{u}</{ime}>"
+        if _F14_BLOK_UNUTRA.search(t):
+            return None
+        return f"{otvori}{t}</{ime}>"
+    if ime in ("ul", "ol"):
+        n_src = len(re.findall(r"<li\b", html_s or "", re.I))
+        n_out = len(re.findall(r"<li\b", t, re.I))
+        if n_out == 0 or n_out != n_src:
+            return None
+        if prvi == ime:
+            return t
+        if prvi in ("ul", "ol"):
+            kraj = t.lower().rfind(f"</{prvi}>")
+            if kraj < 0:
+                return None
+            t = re.sub(r"^(\s*)<%s\b" % prvi, r"\1<%s" % ime, t, count=1, flags=re.I)
+            kraj = t.lower().rfind(f"</{prvi}>")
+            return t[:kraj] + f"</{ime}>" + t[kraj + len(prvi) + 3 :]
+        if prvi == "li":
+            return f"{otvori}{t}</{ime}>"
+        return None
+    if ime == "table":
+        n_src = len(re.findall(r"<tr\b", html_s or "", re.I))
+        n_out = len(re.findall(r"<tr\b", t, re.I))
+        return t if (prvi == "table" and n_out == n_src) else None
+    return t if _F14_BLOK_RE.match(t) else f"<p>{t}</p>"
+
+
 async def _posalji_po_paragrafima(
     self, chunk, chunk_idx, file_name, fusion_sys, tip_bloka
 ):
@@ -1408,11 +1469,36 @@ async def _posalji_po_paragrafima(
         tekst = (_smart_extract(raw) or "").strip()
         if not tekst:
             return None, -1
-        if plain or _blok_re.match(tekst):
+        if plain:
             rezultati.append(tekst)
-        else:
+            continue
+        uskl = _f14_uskladi_okvir(ime, html_s, tekst)
+        if uskl is None:  # P14: struktura nije sacuvana -> jedan ponovni pokusaj
+            raw2, _prov2 = await self._call_ai_engine(
+                f"Engleski tekst za prevod:\n{html_s}",
+                chunk_idx,
+                uloga="PREVODILAC",
+                filename=file_name,
+                sys_override=fusion_sys,
+                tip_bloka=tip_bloka,
+            )
+            t2 = (_smart_extract(raw2) or "").strip() if raw2 else ""
+            if t2:
+                uskl = _f14_uskladi_okvir(ime, html_s, t2)
+        if uskl is None:
+            self.log(
+                f"[{file_name}] Blok {chunk_idx} dio {n}: struktura ({ime}) se ne moze sacuvati "
+                f"— markiram umjesto da je izgubim",
+                "warning",
+            )
             ok = _okvir(ime)
-            rezultati.append(f"<{ok}>{tekst}</{ok}>")
+            orig = html_s.replace("--", "- -")
+            rezultati.append(
+                f"<{ok}>[[MANUAL: chunk {chunk_idx}, dio {n}]]<!-- EN: {orig} --></{ok}>"
+            )
+            markirano += 1
+            continue
+        rezultati.append(uskl)
 
     return "\n".join(rezultati), markirano
 
@@ -2090,6 +2176,13 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
             return None, "N/A"
 
         sirovo = _agresivno_cisti(_smart_extract(raw_fusion))
+        if "[[NEPREVEDENO" in (sirovo or ""):  # P14: marker nije prijevod
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: NEPREVEDENO marker u prijevodu — ne upisujem, ponavlja se",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return None, "NEPREVEDENO"
         _chk_write(
             self,
             file_name,
@@ -2358,6 +2451,14 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         )
         self.chunk_skips += 1
         return None, "TRUNCATED"
+
+    if "[[NEPREVEDENO" in (finalno or ""):  # P14: marker nije prijevod
+        self.log(
+            f"[{file_name}] Blok {chunk_idx}: NEPREVEDENO marker u konacnom tekstu — ne upisujem, ponavlja se",
+            "warning",
+        )
+        self.chunk_skips += 1
+        return None, "NEPREVEDENO"
 
     _chk_write(
         self,

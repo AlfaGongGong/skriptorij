@@ -49,7 +49,7 @@ def test_cuva_naslove_liste_redoslijed_bez_dvostrukog_p():
 
 
 def test_stvarni_filter_daje_marker_a_naslov_ostaje():
-    f = Fake([("<h2>Naslov</h2>", "G"), (None, "CONTENT_FILTER"), ("<ul><li>x</li></ul>", "G"), ("Dva.", "G")])
+    f = Fake([("<h2>Naslov</h2>", "G"), (None, "CONTENT_FILTER"), ("<ul><li>x</li><li>y</li></ul>", "G"), ("Dva.", "G")])
     out, mark = _run(f, CHUNK)
     assert mark == 1
     assert "[[MANUAL: chunk 1, dio 2]]" in out
