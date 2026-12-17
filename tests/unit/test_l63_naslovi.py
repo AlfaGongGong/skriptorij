@@ -34,18 +34,3 @@ def test_brojevi_iz_chk(tmp_path):
     (ck / "AT5_split_011.html_blok_0.chk").write_text('<h1>Dan vjen\u010danja</h1><p>x</p>', encoding="utf-8")
     assert ST._brojevi_iz_chk(tmp_path) == {"split_010.html": "3"}
     assert ST._naslovi_iz_chk(tmp_path) == {"split_011.html": "Dan vjen\u010danja"}
-
-
-def test_nadi_skr_za_fajlove(tmp_path, monkeypatch):
-    import epub.styler as ST
-    monkeypatch.setattr("config.settings.CHECKPOINT_BASE_DIR", str(tmp_path))
-    ck = tmp_path / "_skr_Knjiga" / "checkpoints"
-    ck.mkdir(parents=True)
-    for n in ("011", "013", "014"):
-        (ck / ("AT5_split_%s.html_blok_0.chk" % n)).write_text("<p>x</p>", encoding="utf-8")
-    drugi = tmp_path / "_skr_Druga" / "checkpoints"
-    drugi.mkdir(parents=True)
-    (drugi / "ZZZ_split_011.html_blok_0.chk").write_text("<p>x</p>", encoding="utf-8")
-    imena = ["OEBPS/CRXXAT5_split_011.html", "OEBPS/CRXXAT5_split_013.html", "OEBPS/CRXXAT5_split_014.html"]
-    assert ST._nadi_skr_za_fajlove(imena) == tmp_path / "_skr_Knjiga"
-    assert ST._nadi_skr_za_fajlove(["OEBPS/a.html"]) is None

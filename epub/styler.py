@@ -1353,40 +1353,87 @@ def _brojevi_iz_chk(skr):
     return out
 
 
-def _nadi_skr_za_fajlove(imena):
-    """L63: _skr_ mapa ciji .chk (<prefiks>_split_NNN.html) odgovara imenima dokumenata u EPUB-u."""
-    from pathlib import Path as _P
+def _mape_iste_knjige(svi, stem, autor, naslov):
+    """P06: _skr_ mape BAS ove knjige (ime EPUB-a, naslov/autor iz OPF-a ili md5)."""
+
+    def _rijeci(t):
+        return [w for w in re.split(r"[^a-z0-9]+", str(t).lower()) if w]
+
+    def _sazmi(t):
+        return "".join(_rijeci(t))
+
+    autor = "" if str(autor).startswith("Nepoznat") else str(autor or "")
+    naslov = "" if str(naslov).startswith("Nepoznat") else str(naslov or "")
+    imena = [stem]
+    if naslov:
+        imena += [naslov, autor + " " + naslov, naslov + " " + autor]
+    imena = {_sazmi(x) for x in imena} - {""}
+    tok = set(_rijeci(stem))
+    md5 = re.search(r"[0-9a-f]{32}", stem.lower())
+    out = []
+    for k in svi:
+        ime = k.name[len("_skr_"):]
+        tk = set(_rijeci(ime))
+        if (
+            _sazmi(ime) in imena
+            or (tk and tk == tok)
+            or (len(tk) >= 3 and tk <= tok and len(tk) >= 0.6 * len(tok))
+            or (md5 and md5.group(0) in ime.lower())
+        ):
+            out.append(k)
+    return out
+
+
+def _skr_knjige(epub_path, imena, autor, naslov, log):
+    """P06: (_skr_ mapa ili None, greska ili None). Tudja ili samo slicna mapa se nikad ne uzima."""
     try:
-        from config.settings import CHECKPOINT_BASE_DIR as _C
-    except Exception:
-        return None
-    bases = []
-    for n in imena:
-        b = str(n).rsplit("/", 1)[-1].lower()
-        m = _SPLIT_RX.search(b)
-        if m:
-            bases.append((b, m.group(1).lower()))
-    if not bases:
-        return None
-    best, best_n = None, 0
-    try:
-        for d in _P(_C).glob("_skr_*"):
-            ck = d / "checkpoints"
-            if not ck.is_dir():
-                continue
-            kljucevi = {}
-            for f in ck.glob("*_blok_0.chk"):
-                k = f.name[: -len("_blok_0.chk")].lower()
-                m = _SPLIT_RX.search(k)
-                if m:
-                    kljucevi[m.group(1).lower()] = k
-            n = sum(1 for b, sp in bases if sp in kljucevi and b.endswith(kljucevi[sp]))
-            if n > best_n:
-                best, best_n = d, n
-    except Exception:
-        logger.exception("[L63] trazenje _skr_")
-        return None
-    return best if best_n >= 3 else None
+        from config.settings import CHECKPOINT_BASE_DIR
+
+        baza = Path(CHECKPOINT_BASE_DIR)
+        stem = re.sub(r"^(?:PREVEDENO_)+", "", Path(str(epub_path)).stem, flags=re.IGNORECASE)
+        stem = re.sub(r"(?:_PREVEDENO|_STYLED)+$", "", stem, flags=re.IGNORECASE)
+        svi = [k for k in baza.glob("_skr_*") if any((k / "checkpoints").glob("*.chk"))]
+        isti = _mape_iste_knjige(svi, stem, autor, naslov)
+        if not isti:
+            slicni = []
+            for k in svi:
+                n = k.name[len("_skr_"):]
+                if n in stem or stem in n or (len(n) >= 20 and len(stem) >= 20 and n[:20] == stem[:20]):
+                    slicni.append(k)
+            popis = ", ".join(k.name for k in slicni)
+            if slicni:
+                log("   -> slicna _skr_ mapa nije ista knjiga, .chk se ne spaja: " + popis, "warning")
+            return None, ("_skr_ nije jedinstven: " + popis) if len(slicni) > 1 else None
+        tocna = baza / ("_skr_" + re.sub(r"[^a-zA-Z0-9_\-]", "", stem))
+        skr = tocna if tocna in isti else (isti[0] if len(isti) == 1 else None)
+        bolja, n_bolja = _skr_po_pokrivenosti(isti, imena)
+        if skr is None:
+            if bolja is None:
+                return None, "_skr_ nije jedinstven: " + ", ".join(k.name for k in isti)
+            skr = bolja
+        elif bolja is not None and bolja != skr and n_bolja >= 3 and _skr_pokrivenost(skr, imena) * 2 < n_bolja:
+            log("   -> G29: " + bolja.name[:40] + " pokriva vise dokumenata; koristim nju", "warning")
+            skr = bolja
+        return skr, None
+    except Exception as e:
+        logger.exception("[P06] odabir _skr_")
+        return None, "odabir _skr_ palo: " + type(e).__name__
+
+
+def _dokument_za_chk(chk_ime, files, chk_imena):
+    """P06: (kljuc u files, []) za .chk; (None, kandidati) kad ih je vise; (None, []) kad ga nema."""
+    docs = [k for k in files if str(k).lower().endswith((".html", ".xhtml", ".htm"))]
+    bn = str(chk_ime).rsplit("/", 1)[-1]
+    isti = [k for k in docs if k.rsplit("/", 1)[-1] == bn]
+    if not isti:
+        # prefiks u imenu (CRXXAT5_split_011 / AT5_split_011): samo dugo ime i dokument bez svog .chk
+        for k in docs:
+            d = k.rsplit("/", 1)[-1]
+            if d not in chk_imena and min(len(d), len(bn)) >= 12 and (d.endswith(bn) or bn.endswith(d)):
+                isti.append(k)
+    if len(isti) == 1:
+        return isti[0], []
+    return None, isti
 
 
 def _skr_pokrivenost(d, imena):
@@ -2361,7 +2408,7 @@ def run_epub_styler(
         if href.lower().endswith((".html", ".xhtml", ".htm")):
             id_to_href[it.get("id", "")] = href
 
-    _skr63 = _nadi_skr_za_fajlove(list(files.keys()))
+    _skr63, _skr_greska = _skr_knjige(epub_path, list(files.keys()), creator, book_title, _log)
     _chk_naslovi = _naslovi_iz_chk(_skr63)
     _chk_brojevi = _brojevi_iz_chk(_skr63)
     _log("   -> L63: .chk dir=%s, naslova=%d, brojeva=%d" % (getattr(_skr63, "name", None), len(_chk_naslovi), len(_chk_brojevi)), "tech")
@@ -2442,77 +2489,9 @@ def run_epub_styler(
         # Ne koristimo _spoji_chk_u_html jer on radi na engine.work_dir
         # Umesto toga, direktno spojimo .chk u files dict
         import re as _re_s
-        from config.settings import CHECKPOINT_BASE_DIR as _CPB_s
-
-        _epub_stem = Path(str(epub_path)).stem
-        _epub_stem = _re_s.sub(
-            r"^(?:PREVEDENO_)+", "", _epub_stem, flags=_re_s.IGNORECASE
-        )
-        _epub_stem = _re_s.sub(
-            r"(?:_PREVEDENO|_STYLED)+$", "", _epub_stem, flags=_re_s.IGNORECASE
-        )
-        _svi_sa_chk = [
-            _k
-            for _k in _CPB_s.glob("_skr_*")
-            if (_k / "checkpoints").exists()
-            and any((_k / "checkpoints").glob("*.chk"))
-        ]
-        _exact = _CPB_s / ("_skr_" + _epub_stem)
-        _skr = None
-        if _exact in _svi_sa_chk:
-            _skr = _exact
-        else:
-            _kandidati = []
-            for _k in _svi_sa_chk:
-                _k_name = _k.name[len("_skr_") :]
-                if _k_name in _epub_stem or _epub_stem in _k_name:
-                    _kandidati.append(_k)
-                elif (
-                    len(_k_name) >= 20
-                    and len(_epub_stem) >= 20
-                    and (
-                        _k_name[:20] == _epub_stem[:20]
-                    )
-                ):
-                    _kandidati.append(_k)
-            if len(_kandidati) == 1:
-                _skr = _kandidati[0]
-            else:
-                _skr = None
-                _imena = (
-                    ", ".join(_k.name for _k in _kandidati)
-                    if _kandidati
-                    else "(nema)"
-                )
-                _log(
-                    "   -> _skr_ nije jedinstven za "
-                    + _epub_stem
-                    + " ("
-                    + str(len(_kandidati))
-                    + ": "
-                    + _imena
-                    + "), .chk se ne spaja",
-                    "warning",
-                )
-                if len(_kandidati) > 1:
-                    _chk_greske.append("_skr_ nije jedinstven: " + _imena)
-
-        # G29: ime-prema-EPUB-u moze pogoditi STAROG _skr_ (npr. ostatak od ranijeg pokusa);
-        # ako druga mapa pokriva bitno vise dokumenata ove knjige, koristi nju.
-        try:
-            _bst, _bn = _skr_po_pokrivenosti(_svi_sa_chk, list(files.keys()))
-            _tr = _skr_pokrivenost(_skr, list(files.keys())) if _skr else 0
-            if _bst is not None and _bst != _skr and _bn >= 3 and _tr * 2 < _bn:
-                _log(
-                    "   -> G29: _skr_ " + (_skr.name[:40] if _skr else "(nema)") + " pokriva "
-                    + str(_tr) + " dokumenata, " + _bst.name[:40] + " pokriva " + str(_bn)
-                    + "; koristim drugu",
-                    "warning",
-                )
-                _skr = _bst
-                _chk_greske[:] = [g for g in _chk_greske if not g.startswith("_skr_ nije jedinstven")]
-        except Exception:
-            logger.exception("[G29] odabir _skr_")
+        _skr = _skr63  # ista mapa kao za naslove
+        if _skr_greska:
+            _chk_greske.append(_skr_greska)
 
         if _skr:
             _ckpt = _skr / "checkpoints"
@@ -2539,13 +2518,11 @@ def run_epub_styler(
 
             _spojeno = 0
             for _html_name, _blokovi in _chk_po_fajlu.items():
-                if _html_name not in files:
-                    # Nađi po basename
-                    _found = None
-                    for _k2 in files:
-                        if _k2.endswith(_html_name) or _html_name.endswith(_k2.split("/")[-1]):
-                            _found = _k2; break
-                    if not _found:
+                _found, _vise = _dokument_za_chk(_html_name, files, _chk_po_fajlu)
+                if _vise:
+                    _chk_greske.append("vise dokumenata za .chk " + str(_html_name) + ": " + ", ".join(_vise[:3]))
+                    continue
+                if not _found:
                         _bn = str(_html_name).split("/")[-1]
                         # G20-fix: .chk bez HTML-a nije greska ako je TOC (styler ga brise) ili kratka
                         # stranica (naslovnica/impresum, <150 rijeci) koju je ranija stilizacija uklonila
@@ -2574,7 +2551,7 @@ def run_epub_styler(
                         elif not any(str(_h).split("/")[-1] == _bn for _h in skip_hrefs):
                             _chk_greske.append("nema HTML za .chk: " + str(_html_name))
                         continue
-                    _html_name = _found
+                _html_name = _found
 
                 try:
                     _soup = BeautifulSoup(files[_html_name].decode("utf-8", "replace"), "html.parser")

@@ -371,153 +371,6 @@ def _finaliziraj_fix_epub(self):
     self.log("Finalni fixevi primijenjeni", "tech")
 
 
-def _spoji_chk_u_files_dict(files: dict, checkpoint_dir: Path) -> int:
-    """
-    FIX 2026-10-26: Spoji .chk u files dict U MEMORIJI (ne na disk).
-    Za razliku od _spoji_chk_u_html koji menja fajlove na disku,
-    ova funkcija menja files dict direktno — bez disk I/O.
-
-    Koristi se u run_epub_styler gde radimo sa files dict, ne sa diskom.
-    """
-    import re as _re_sd
-    from bs4 import BeautifulSoup as _BS_sd
-
-    checkpoint_dir = Path(checkpoint_dir)
-    if not checkpoint_dir.exists():
-        return 0
-
-    chks = {}
-    for f in checkpoint_dir.glob("*.chk"):
-        if f.stem.endswith((".prevod", ".lektura")):
-            continue
-        m = _re_sd.match(r"(.+?)_blok_(\d+)$", f.stem)
-        if not m:
-            continue
-        chks.setdefault(m.group(1), {})[int(m.group(2))] = f
-
-    if not chks:
-        return 0
-
-    def _ocisti(t):
-        t = _re_sd.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", t)
-        if t.strip().startswith("{"):
-            try:
-                import json as _j
-                d = _j.loads(t)
-                for k in ("finalno_polirano", "korektura", "tekst", "translated"):
-                    if k in d and isinstance(d[k], str):
-                        return d[k]
-            except Exception:
-                logger.warning("[C2_parse] packager.py:384 Exception")
-        return t
-
-    zamenjeno = 0
-    # Mapiraj basename -> puni kljuc u files dict
-    basename_to_key = {}
-    for k in files.keys():
-        if isinstance(k, str) and k.endswith((".html", ".xhtml", ".htm")):
-            basename_to_key[k.split("/")[-1]] = k
-
-    for html_name, blokovi in chks.items():
-        # html_name je npr "part0082.html"
-        key = basename_to_key.get(html_name)
-        if key is None:
-            continue
-
-        try:
-            soup = _BS_sd(files[key].decode("utf-8", "replace"), "html.parser")
-        except Exception as _e:
-            logger.debug("[M17] %s:%d ignorirana iznimka %s", "packager.py", 429, type(_e).__name__)
-            continue
-        body = soup.body
-        if not body:
-            continue
-
-        delovi = []
-        for i in sorted(blokovi.keys()):
-            raw = _ocisti(blokovi[i].read_text("utf-8", errors="ignore")).strip()
-            if not raw:
-                continue
-
-            # FIX 2026-10-26: Očisti .chk pre ubacivanja u files dict.
-            # .chk ima sirovi HTML (galley-rw, section, h1, a, navodnici).
-            try:
-                _tmp = _BS_sd(raw, "html.parser")
-
-                # Skini klase
-                for el in _tmp.find_all(True):
-                    if el.get("class"):
-                        klase = el.get("class") or []
-                        if isinstance(klase, str):
-                            klase = klase.split()
-                        nove = [
-                            k for k in klase
-                            if not any(x in k.lower() for x in (
-                                "dc1_", "galley", "drop_capital",
-                                "toc-", "chapter", "page-", "bt1_", "bt2_",
-                                "copyright-", "part-",
-                            ))
-                        ]
-                        if nove:
-                            el["class"] = nove
-                        else:
-                            del el["class"]
-
-                # Skini <a>
-                for a in _tmp.find_all("a"):
-                    a.unwrap()
-
-                # div sa tekstom (bez blok-djece) -> <p>, da odlomci ne ostanu goli
-                for _d in _tmp.find_all("div"):
-                    if _d.get_text(strip=True) and not _d.find(["p", "div", "ul", "ol", "table", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"]):
-                        _d.name = "p"
-
-                # Skini <section>, <div>, <span>
-                for tag in _tmp.find_all(["section", "div", "span"]):
-                    # Očuvaj dropcap span
-                    style = str(tag.get("style", ""))
-                    if tag.name == "span" and ("font-size:1px" in style or "color:transparent" in style):
-                        continue
-                    tag.unwrap()
-
-                # Skini <h1>-<h6> (naslov je već u originalnom HTML-u)
-                for h in _tmp.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
-                    h.decompose()
-
-                # Dijalog: navodnici → em-crtica
-                try:
-                    from core.tipografija import normaliziraj_soup as _tip_n
-                    _tip_n(_tmp)
-                except Exception:
-                    logger.exception("[tipografija] packager")
-
-                raw = str(_tmp.body) if _tmp.body else str(_tmp)
-                if raw.startswith("<body>"):
-                    raw = raw[6:]
-                if raw.endswith("</body>"):
-                    raw = raw[:-7]
-                raw = raw.strip()
-            except Exception:
-                logger.exception("[C1_http] packager.py:477 Exception")
-
-            if raw:
-                delovi.append(_obmotaj_goli_tekst(raw))
-
-        if not delovi:
-            continue
-
-        body.clear()
-        ns = _BS_sd("".join(delovi), "html.parser")
-        src_soup = ns.body or ns
-        for c in list(src_soup.children):
-            body.append(c.extract())
-
-        files[key] = str(soup).encode("utf-8")
-        zamenjeno += 1
-
-    return zamenjeno
-
-
 def _spoji_chk_u_html(engine):
     """
     FIX 2026-10-26: Spoji .chk blokove u HTML fajlove u work_dir PRE
@@ -541,13 +394,6 @@ def _spoji_chk_u_html(engine):
     work_dir = _P(engine.work_dir)
     checkpoint_dir = _P(engine.checkpoint_dir)
 
-    # FIX 2026-10-26: Fallback na stariji _skr_ folder — i za work_dir i za
-    # checkpoint_dir iz ISTOG foldera.
-    # Kad output postane Joe_Abercrombie_..._PREVEDENO.epub, clean_book_name
-    # postane Joe_Abercrombie_The_Trouble_With_Peace, ali i .chk i HTML su
-    # u _skr_The_Trouble_With_Peace (od pre output-rename faze).
-    from config.settings import CHECKPOINT_BASE_DIR as _CPB
-
     def _ima_html_bilo_gdje(d):
         # X03: HTML moze biti u OEBPS/... a ne samo u text/ ili korijenu
         try:
@@ -555,44 +401,13 @@ def _spoji_chk_u_html(engine):
         except Exception:
             return False
 
-    def _nadji_skr_folder():
-        """Vrati _skr_ folder koji ima i .chk i text/ HTML."""
-        # 1. Trenutni — mora imati .chk I text/ HTML
-        ckpt = checkpoint_dir
-        txt = work_dir / "text"
-        if ckpt.exists() and any(ckpt.glob("*.chk")) and (
-            (txt.exists() and any(txt.glob("*.*html"))) or any(work_dir.glob("*.*html"))
-            or _ima_html_bilo_gdje(work_dir)  # X03
-        ):
-            return work_dir
-
-        # 2. Fuzzy po prefixu imena
-        name = engine.clean_book_name
-        for kljuc_len in (30, 25, 20, 15, 10):
-            kljuc = name[:kljuc_len]
-            if len(kljuc) < 20:
-                continue
-            for k in _CPB.glob(f"_skr_*{kljuc}*"):
-                ckpt_k = k / "checkpoints"
-                txt_k = k / "text"
-                if (ckpt_k.exists() and any(ckpt_k.glob("*.chk"))
-                        and txt_k.exists() and any(txt_k.glob("*.*html"))):
-                    return k
-
-        # 3. P2.2 md5: sufiksni fuzzy ukinut (zajednicki "Anna_s_Archive" spajao razlicite knjige)
-        _m5 = _re_sk.search(r"[0-9a-f]{32}", name)
-        if _m5:
-            for k in _CPB.glob(f"_skr_*{_m5.group(0)}*"):
-                ckpt_k = k / "checkpoints"
-                txt_k = k / "text"
-                if (ckpt_k.exists() and any(ckpt_k.glob("*.chk"))
-                        and txt_k.exists() and any(txt_k.glob("*.*html"))):
-                    return k
-
-        return None
-
-    pravi_skr = _nadji_skr_folder()
-    if pravi_skr is None:
+    # P06: samo mapa koju je engine odredio za OVU knjigu. "Slicna" mapa je tudja
+    # knjiga, a prijevod upisan u nju ionako ne bi usao u EPUB (pakuje se work_dir).
+    if not (
+        checkpoint_dir.exists()
+        and any(checkpoint_dir.glob("*.chk"))
+        and _ima_html_bilo_gdje(work_dir)
+    ):
         try:
             _n_chk = len(list(checkpoint_dir.glob("*.chk"))) if checkpoint_dir.exists() else "nema mape"
             _n_html = sum(1 for _ in work_dir.rglob("*.*html")) if work_dir.exists() else "nema mape"
@@ -606,18 +421,9 @@ def _spoji_chk_u_html(engine):
         engine._spoji_bez_skr = True  # G37: finalize odlucuje je li to greska
         return 0
 
-    stvarni_work_dir = pravi_skr
-    stvarni_chk_dir = pravi_skr / "checkpoints"
-
-    if stvarni_work_dir != work_dir or stvarni_chk_dir != checkpoint_dir:
-        engine.log(
-            f"🔍 _spoji_chk_u_html: koristim _skr_{pravi_skr.name[5:]}",
-            "tech",
-        )
-
     # Skupi .chk po HTML fajlu
     chks = {}
-    for f in stvarni_chk_dir.glob("*.chk"):
+    for f in checkpoint_dir.glob("*.chk"):
         if f.stem.endswith((".prevod", ".lektura")):
             continue
         m = _re_sk.match(r"(.+?)_blok_(\d+)$", f.stem)
@@ -641,6 +447,12 @@ def _spoji_chk_u_html(engine):
                 logger.warning("[C2_parse] packager.py:600 Exception")
         return t
 
+    # P06: dokumenti po imenu; isto ime u dvije mape = ne zna se koje je poglavlje
+    po_imenu = {}
+    for x in work_dir.rglob("*"):
+        if x.is_file() and "checkpoints" not in x.parts:
+            po_imenu.setdefault(x.name, []).append(x)
+
     zamenjeno = 0
     for html_name, blokovi in chks.items():
         # G41: indeksi blokova moraju biti uzastopni 0..n-1; inace bi se tijelo
@@ -656,13 +468,18 @@ def _spoji_chk_u_html(engine):
             )
             engine._spoji_rupe = list(getattr(engine, "_spoji_rupe", [])) + [html_name]
             continue
-        src = stvarni_work_dir / "text" / html_name
-        if not src.exists():
-            # Pokušaj rekurzivno
-            found = list(stvarni_work_dir.rglob(html_name))
-            if not found:
-                continue
-            src = found[0]
+        nadjeni = po_imenu.get(html_name, [])
+        if len(nadjeni) > 1:
+            engine.log(
+                f"❌ {html_name}: {len(nadjeni)} dokumenta istog imena; poglavlje se NE prepisuje",
+                "error",
+            )
+            engine._spoji_rupe = list(getattr(engine, "_spoji_rupe", [])) + [html_name]
+            continue
+        if not nadjeni:
+            engine.log(f"⚠ {html_name}: ima .chk, ali nema dokumenta", "warning")
+            continue
+        src = nadjeni[0]
 
         try:
             soup = _BS(src.read_text("utf-8", errors="ignore"), "html.parser")
@@ -1024,7 +841,7 @@ def finalize(self):
                 and os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1"
             ):
                 raise RuntimeError(
-                    "G41: poglavlja s rupom u .chk blokovima: " + ", ".join(self._spoji_rupe[:10])
+                    "G41: poglavlja s rupom u .chk blokovima ili dvoznacnim imenom: " + ", ".join(self._spoji_rupe[:10])
                 )
 
         # FIX 2026-10-26: Streaming pakovanje sa minimalnom memorijom.
