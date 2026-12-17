@@ -178,6 +178,30 @@ def generate_ncx(self):
 # ═══════════════════════════════════════════════════════════════════════
 
 
+def _ocisti_jednoslovne_spanove(soup):
+    """P12: span bez stila s JEDNIM slovom se brise samo ako je to duplikat (isto slovo
+    odmah iza, ostatak starog dropcapa); inace se samo odmota i slovo ostaje u tekstu
+    (npr. rijeci 'I', 'a', 'u'). Vraca (obrisano_duplikata, odmotano)."""
+    from bs4 import NavigableString as _NSj
+
+    n_dup = n_unwrap = 0
+    for span in list(soup.find_all("span")):
+        if span.get("style"):
+            continue
+        t = span.get_text(strip=True)
+        if not (len(t) == 1 and t.isalpha()):
+            continue
+        sl = span.next_sibling
+        iza = str(sl)[:1] if isinstance(sl, _NSj) else ""
+        if iza and iza.lower() == t.lower():
+            span.decompose()
+            n_dup += 1
+        else:
+            span.unwrap()
+            n_unwrap += 1
+    return n_dup, n_unwrap
+
+
 def _finaliziraj_fix_epub(self):
     """
     Primijeni sve fixeve na EPUB prije finalnog pakovanja:
@@ -220,13 +244,8 @@ def _finaliziraj_fix_epub(self):
 
             soup = _BS(html, "html.parser")
 
-            # Obrisi stare spanove bez stila
-            for span in soup.find_all("span"):
-                if span.get("style"):
-                    continue
-                t = span.get_text(strip=True)
-                if len(t) == 1 and t.isalpha():
-                    span.decompose()
+            # Stari spanovi bez stila: duplikat slova se brise, pravo slovo ostaje (P12)
+            _ocisti_jednoslovne_spanove(soup)
 
             # Fix pokvareni src
             for el in soup.find_all(True):
@@ -581,6 +600,8 @@ def _spoji_chk_u_html(engine):
                 delovi.append(_obmotaj_goli_tekst(raw))
 
         if not delovi:
+            # P12: .chk fajlovi postoje, ali su svi prazni: ostaje stari tekst, ali se glasno javlja
+            engine.log(f"⚠ {html_name}: svi .chk blokovi prazni — ostaje stari tekst", "warning")
             # Nema .chk za ovaj fajl (paratekst) — samo ocisti HTML
             try:
                 for el in soup.find_all(True):
