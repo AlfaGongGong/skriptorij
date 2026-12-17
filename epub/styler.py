@@ -258,13 +258,16 @@ def _skrati_overlap(prethodni, sljedeci, min_rijeci=15):
     import re as _re
     def _words(t):
         return _re.sub(r"<[^>]+>", " ", t).split()
+    if "<" in sljedeci:
+        return sljedeci, 0  # P11: HTML blok se ne spljostava u goli tekst (fuzzy radi po odlomcima)
     w1 = _words(prethodni)
     w2 = _words(sljedeci)
     mn = min(len(w1), len(w2), 500)
     for L in range(mn, min_rijeci - 1, -1):
         if w1[-L:] == w2[:L]:
             # Skrati sljedeci za L rijeci; vrati ostatak
-            return " ".join(w2[L:]), L
+            _kraj = [m.end() for m in _re.finditer(r"\S+", sljedeci)][L - 1]  # P11: cuva prelome odlomaka
+            return sljedeci[_kraj:].strip(), L
     return sljedeci, 0
 
 
@@ -1135,6 +1138,7 @@ def _dodaj_dropcap(soup):
             for i, ch in enumerate(s):
                 if ch.isalpha():
                     prvo = ch.upper()
+                    prvo_orig = ch  # P11: skriveno slovo ostaje kakvo je bilo
                     cvor = (desc, i)
                     break
             if prvo:
@@ -1164,7 +1168,7 @@ def _dodaj_dropcap(soup):
         )
         skriveno_html = (
             '<span style="font-size:1px;color:transparent;line-height:0;">'
-            + prvo
+            + prvo_orig
             + "</span>"
         )
         img_tag = BeautifulSoup(img_html, "html.parser").find("img")
