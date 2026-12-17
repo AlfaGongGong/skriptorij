@@ -670,7 +670,14 @@ def _retry_s_feedbackom(self, tekst, original_tekst, qa, fleet, chunk_idx):
     # Pozovi AI
     from config.ai_config import PROVIDER_PRIORITY as _PP_RF
 
+    _t_rok = time.monotonic()
     for provider in _PP_RF.get("LEKTOR", ["GEMINI", "GROQ", "NVIDIA", "MISTRAL"]):
+        if time.monotonic() - _t_rok > _RETRY_UKUPNI_ROK_S:  # P16: ukupni rok
+            try:
+                self.log("  Retry: ukupni rok istekao, odustajem", "warning")
+            except Exception:
+                pass
+            break
         try:
             key = fleet.get_best_key(provider)
             if not key:
@@ -800,6 +807,26 @@ def _worker_rep_ukljucen() -> bool:
     import os
 
     return os.environ.get("BOOKLYFI_WORKER_REP", "0") == "1"
+
+
+_RETRY_UKUPNI_ROK_S = 300.0  # P16: najvise toliko sekundi za sve providere u jednom retryju
+
+
+async def _live_epub_u_niti(self) -> None:
+    """P16: live EPUB (zip cijelog radnog direktorija) ne smije blokirati petlju dogadjaja.
+    Radi u zasebnoj niti; ako prethodno gradjenje jos traje, preskace."""
+    if getattr(self, "_live_epub_radi", False):
+        return
+    self._live_epub_radi = True
+    try:
+        await asyncio.to_thread(self.buildlive_epub)
+    except Exception as _e_le:
+        try:
+            self.log(f"⚠️ Live EPUB greška: {_e_le}", "warning")
+        except Exception:
+            pass
+    finally:
+        self._live_epub_radi = False
 
 
 async def _cekaj_reset_kvote(self, file_name) -> bool:
@@ -1102,10 +1129,10 @@ async def process_single_file_worker(self, file_path):
 
         # Ažuriraj UI povremeno
         if (i + 1) % 10 == 0:
-            self.buildlive_epub()
+            await _live_epub_u_niti(self)
         now = time.monotonic()
         if now - self._last_live_epub_time >= 300:
-            self.buildlive_epub()
+            await _live_epub_u_niti(self)
             self._last_live_epub_time = now
 
         self.shared_stats["current_chunk_idx"] = i + 1

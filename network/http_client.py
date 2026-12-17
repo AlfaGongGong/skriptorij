@@ -2004,7 +2004,7 @@ def api_call(
                 url,
                 json=payload,
                 headers=headers,
-                timeout=timeout,
+                timeout=(10, timeout),  # P16: kratak connect timeout
                 proxies=_use_proxy,
             )
         except requests.exceptions.Timeout:
@@ -2046,7 +2046,7 @@ def api_call(
             logger.warning("▶ API GEMINI | %s odbija thinkingLevel (400) — ponavljam bez njega", model)
             try:
                 resp = _get_http_session().post(
-                    url, json=payload, headers=headers, timeout=timeout, proxies=_use_proxy
+                    url, json=payload, headers=headers, timeout=(10, timeout), proxies=_use_proxy
                 )
             except requests.exceptions.RequestException:
                 return None
