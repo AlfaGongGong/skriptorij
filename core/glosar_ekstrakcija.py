@@ -5,6 +5,10 @@ logger = logging.getLogger(__name__)
 
 import json
 import re
+import time
+
+# P17: ukupni rok za jedan AI batch (svi provideri zajedno), sekunde
+GLOSAR_BATCH_ROK_S = 300
 
 # R10a-24: samo funkcijske rijeci, titule i uzvici; obicne imenice (Beauty, Wolf...) odlucuje AI korak
 STOP_RIJECI = set(
@@ -127,6 +131,17 @@ def detektuj_jezik(epub_path):
     return "EN"
 
 
+def _kvota_iscrpljena(provider):
+    """P17: True ako je dnevna kvota providera iscrpljena (greska u provjeri = nije iscrpljena)."""
+    try:
+        from network.quota_tracker import quota_tracker as _qt
+
+        iscr, _ = _qt.dnevna_kvota_iscrpljena(provs=[provider])
+        return bool(iscr)
+    except Exception:
+        return False
+
+
 def posalji_ai_batch(jezik, batch, fleet, sistem=None):
     """Posalji batch AI-ju. Rotira SVE providere. Ako svi padnu — deterministicki fallback."""
     from network.http_client import api_call
@@ -204,7 +219,16 @@ Vrati ISKLJUCIVO JSON:
         if p != "GEMMA" or len(batch) >= 20  # Gemma samo za dugacke promptove
     ]
 
+    _lm = {t.lower(): t for t in batch}  # P17: kljucevi rezultata vezani na termine iz batcha
+    _rok = time.monotonic() + GLOSAR_BATCH_ROK_S  # P17: ukupni rok za sve providere
     for provider in PROVIDERI:
+        _preostalo = int(_rok - time.monotonic())
+        if _preostalo < 15:
+            logger.warning("[glosar] ukupni rok od %d s istekao, prekidam providere", GLOSAR_BATCH_ROK_S)
+            break
+        if _kvota_iscrpljena(provider):
+            logger.warning("[glosar] %s: dnevna kvota iscrpljena, preskacem", provider)
+            continue
         try:
             key = fleet.get_best_key(provider)
             if not key:
@@ -229,7 +253,7 @@ Vrati ISKLJUCIVO JSON:
                     user=merged,
                     temperature=0.2,
                     max_tokens=6000,
-                    timeout=180,
+                    timeout=min(180, _preostalo),
                 )
             else:
                 res = api_call(
@@ -240,7 +264,7 @@ Vrati ISKLJUCIVO JSON:
                     user=user_prompt,
                     temperature=0.2,
                     max_tokens=6000,
-                    timeout=180,
+                    timeout=min(180, _preostalo),
                 )
             if not res:
                 logger.warning("[glosar] %s: prazan odgovor", provider)
@@ -261,14 +285,18 @@ Vrati ISKLJUCIVO JSON:
                 if r.get("izbaci"):
                     rezultati[en] = {"izbaci": True}
                 else:
+                    _kat = str(r.get("kategorija") or "termin").strip().lower()
+                    if _kat not in ("lik", "mjesto", "termin"):
+                        _kat = "termin"
+                    _fv = r.get("forbidden_variants")
                     rezultati[en] = {
-                        "kategorija": r.get("kategorija", "termin"),
-                        "hr": r.get("hr", en),
-                        "spoji_sa": r.get("spoji_sa") or "",
-                        "forbidden_variants": r.get("forbidden_variants", []),
+                        "kategorija": _kat,
+                        "hr": str(r.get("hr") or "").strip() or _lm.get(en.lower(), en),
+                        "spoji_sa": str(r.get("spoji_sa") or "").strip(),
+                        "forbidden_variants": [x for x in _fv if isinstance(x, str)] if isinstance(_fv, list) else [],
                     }
             if rezultati:
-                return rezultati
+                return {_lm.get(k.lower(), k): v for k, v in rezultati.items()}
         except Exception as _e_prov:
             logger.warning("[glosar] %s nije uspio: %s", provider, _e_prov)
             continue

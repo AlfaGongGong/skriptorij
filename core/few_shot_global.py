@@ -205,7 +205,7 @@ def save_shots(shots):
     """Atomarno snimanje; ne ostavlja prazan fajl ako pukne."""
     FEW_SHOT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = FEW_SHOT_PATH.with_name(
-        "%s.%d.%d.tmp" % (FEW_SHOT_PATH.name, os.getpid(), threading.get_ident())
+        f"{FEW_SHOT_PATH.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     )
     try:
         tmp.write_text(json.dumps(shots, ensure_ascii=False, indent=2), encoding="utf-8")
