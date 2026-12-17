@@ -274,7 +274,19 @@ def _obrada_karantene_kraj_knjige(engine) -> None:
     1. DinamickiValidator: provjerava sve kandidate i promovira/odbija
     2. DinamickiPromoter: upisuje potvrđene u dinamicki_lista.py
     3. Ako su novi kalkovi promovirani, hot-reload kalkovi_engine
+
+    P22: automatska promocija je UGAŠENA po zadanom. Detektor ne zna zamjenu, a nitko ne
+    postavlja status 'potvrden', pa lanac ne može ništa promovirati. Ručno održavana
+    dinamicki_lista.py i dalje radi. Uključuje se s BOOKLYFI_DINAMICKI_PROMOCIJA=1.
     """
+    import os as _os_dk
+
+    if _os_dk.environ.get("BOOKLYFI_DINAMICKI_PROMOCIJA", "0") != "1":
+        engine.log(
+            "📊 Kalkovi karantena: automatska promocija ugašena (BOOKLYFI_DINAMICKI_PROMOCIJA=1 je pali)",
+            "tech",
+        )
+        return
     try:
         from core.kalkovi.dinamicki_promoter import DinamickiPromoter
         from core.kalkovi.dinamicki_validator import DinamickiValidator
