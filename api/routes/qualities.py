@@ -149,7 +149,14 @@ def get_quality_for_file(file_name):
             return jsonify({"error": "Nema podataka"}), 404
 
         scores = json.loads(cache_path.read_text("utf-8"))
-        file_scores = {k: v for k, v in scores.items() if k.startswith(file_name)}
+        import re as _re
+
+        _uzorak = _re.compile(
+            r"^" + _re.escape(file_name) + r"(\.x?html?)?_blok_\d+$", _re.IGNORECASE
+        )
+        file_scores = {
+            k: v for k, v in scores.items() if k == file_name or _uzorak.match(k)
+        }
 
         return jsonify(
             {
@@ -472,6 +479,7 @@ def style_epub_endpoint():
     from flask import request, jsonify
     from config.settings import INPUT_DIR, OUTPUT_DIR, SHARED_STATS
     from epub.manager import EpubStylerManager
+    from utils.file_utils import putanja_u_mapi
 
     data = request.get_json(silent=True) or {}
     audit_msgs = []
@@ -483,9 +491,20 @@ def style_epub_endpoint():
 
     epub_path = None
     if "epub_path" in data:
-        epub_path = Path(data["epub_path"])
+        epub_path = Path(str(data["epub_path"]))
+        from config import settings as _cfg
+
+        _dozvoljeno = [Path(OUTPUT_DIR), Path(INPUT_DIR)]
+        if getattr(_cfg, "STYLED_DIR", None):
+            _dozvoljeno.append(Path(str(_cfg.STYLED_DIR)))
+        try:
+            _ok = any(b.resolve() in epub_path.resolve().parents for b in _dozvoljeno)
+        except OSError:
+            _ok = False
+        if not _ok:
+            return jsonify({"ok": False, "error": "epub_path mora biti u mapi knjiga"}), 400
     elif "file" in data:
-        fname = data["file"]
+        fname = Path(str(data["file"])).name
         stem = Path(fname).stem
         ext = Path(fname).suffix or ".epub"
         
@@ -512,7 +531,7 @@ def style_epub_endpoint():
 
     output_path = data.get("output")
     if output_path:
-        output_path = Path(OUTPUT_DIR) / output_path
+        output_path = putanja_u_mapi(OUTPUT_DIR, str(output_path))
 
     options = data.get("options", {})
     _kljuc_stil = str(epub_path.resolve())
@@ -559,7 +578,7 @@ def style_epub_preview_css():
     if not fname:
         return "Nedostaje ?file= parametar", 400
 
-    css_path = Path(OUTPUT_DIR) / fname
+    css_path = Path(OUTPUT_DIR) / Path(fname).name
     if not css_path.exists() or css_path.suffix != ".css":
         return "CSS fajl nije pronađen", 404
 

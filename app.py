@@ -20,6 +20,7 @@ from flask import (
 )
 
 from api_fleet import FleetManager
+from utils.file_utils import putanja_u_mapi as _putanja_u_mapi
 from utils.file_utils import secure_filename as _secure_filename
 
 
@@ -540,9 +541,7 @@ def create_app() -> Flask:
             if not book:
                 return jsonify({"count": 0})
 
-            book_path = (
-                Path(book) if Path(book).is_absolute() else Path(INPUT_DIR) / book
-            )
+            book_path = _putanja_u_mapi(INPUT_DIR, book)
             count, checkpoint_dir = _get_checkpoint_count(book_path)
 
             return jsonify(
@@ -797,9 +796,7 @@ def create_app() -> Flask:
             if not book:
                 return jsonify({"error": "Nedostaje 'book' parametar"}), 400
 
-            book_path = (
-                Path(book) if Path(book).is_absolute() else Path(INPUT_DIR) / book
-            )
+            book_path = _putanja_u_mapi(INPUT_DIR, book)
             if not book_path.exists():
                 found = list(Path(INPUT_DIR).glob(f"**/{book_path.name}"))
                 if not found:

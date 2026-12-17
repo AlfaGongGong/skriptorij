@@ -3,7 +3,7 @@ Rute za upravljanje obradom knjiga (files, start, status, modeli).
 Dio Skriptorij V12.0 sistema.
 """
 
-from utils.file_utils import atomic_write_text
+from utils.file_utils import atomic_write_text, putanja_u_mapi
 import logging
 logger = logging.getLogger(__name__)
 import contextlib
@@ -203,7 +203,7 @@ def cache_clear():
         from core.engine import SkriptorijAllInOne
 
         engine = SkriptorijAllInOne(
-            str(Path(INPUT_DIR) / book), "dummy", SHARED_STATS, SHARED_CONTROLS
+            str(putanja_u_mapi(INPUT_DIR, book)), "dummy", SHARED_STATS, SHARED_CONTROLS
         )
         obrisano = engine.obrisi_cache(samo_losi=False)
         return jsonify(
@@ -232,6 +232,8 @@ def _resolve_chunk_path(chk_dir, stem: str):
     Vraća Path objekt (može ne postojati) ili None ako ne može ni pronaći kandidata.
     """
     from pathlib import Path
+
+    import glob as _glob
 
     chk_dir = Path(chk_dir)
 
@@ -263,7 +265,7 @@ def _resolve_chunk_path(chk_dir, stem: str):
         base_part = stem.split("_blok_")[0]
         base_clean = re.sub(r"\.(x?html?)$", "", base_part, flags=re.IGNORECASE)
         for pattern in (
-            (f"*{base_clean}*_blok_{blok_num}.chk",) if base_clean else ()
+            (f"*{_glob.escape(base_clean)}*_blok_{blok_num}.chk",) if base_clean else ()
         ):  # P2.23: bez generickog *_blok_N.chk (pogadjao tudje poglavlje/knjigu)
             matches = list(chk_dir.glob(pattern))
             if matches:
@@ -470,7 +472,7 @@ def rebuild_review():
     if not book:
         return jsonify({"error": "Nema aktivne knjige"}), 404
 
-    book_path = str(Path(INPUT_DIR) / book)
+    book_path = str(putanja_u_mapi(INPUT_DIR, book))
     if not _os.path.exists(book_path):
         return jsonify({"error": f"Knjiga {book} ne postoji"}), 404
 

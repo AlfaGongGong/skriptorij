@@ -67,3 +67,22 @@ def atomic_write_json(path, data, indent: int = 2) -> None:
     """Atomicki JSON upis sa indent + ensure_ascii=False."""
     import json
     atomic_write_text(path, json.dumps(data, indent=indent, ensure_ascii=False))
+
+
+def putanja_u_mapi(baza, ime):
+    """Putanja knjige koja ostaje unutar mape baza.
+
+    Ako ime (relativno ili apsolutno) nakon razrjesavanja pada u bazu, vraca ga;
+    inace vraca baza / samo-ime-datoteke. Tako '../x.epub' i '/etc/x.epub' ne
+    mogu izaci iz mape."""
+    from pathlib import Path as _P
+
+    b = _P(baza)
+    ime = str(ime or "")
+    kand = _P(ime) if _P(ime).is_absolute() else b / ime
+    try:
+        if b.resolve() in kand.resolve().parents:
+            return kand
+    except OSError:
+        pass
+    return b / _P(ime).name
