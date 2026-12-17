@@ -644,9 +644,13 @@ def _primijeni_kalkove_i_validator(
     # Korak 2: Kalkovi engine
     if _KALKOVI_OK and kalkovi_engine is not None:
         try:
-            glosar = {}
-            if hasattr(self, "book_context") and self.book_context:
-                glosar = getattr(self.book_context, "glosar", {})
+            # P20 (R11a-11): stite se imena i mjesta iz kanona (book_context nema .glosar)
+            glosar = {
+                en: info.get("hr") or en
+                for en, info in kanon.items()
+                if isinstance(info, dict)
+                and (info.get("potvrdjeno") or info.get("kategorija") in ("lik", "mjesto"))
+            }
             blok_id = f"{file_name}_blok_{chunk_idx}"
             finalno_k, _ = kalkovi_engine.primijeni(
                 finalno, glosar=glosar, blok_id=blok_id
