@@ -627,7 +627,7 @@ def _retry_s_feedbackom(self, tekst, original_tekst, qa, fleet, chunk_idx):
     Ponovno obradi chunk s feedbackom iz QA.
     Vraca (novi_tekst, nova_qa, uspjeh).
     """
-    if not fleet:
+    if not fleet or qa.get("bez_ai"):
         return tekst, qa, False
 
     razlog = qa.get("razlog", "")
@@ -732,6 +732,11 @@ def _retry_s_feedbackom(self, tekst, original_tekst, qa, fleet, chunk_idx):
             # Nova QA
             novi_qa = _qa_ai_ocjena(res, fleet)
             novi_ocjena = novi_qa.get("ukupno", 0)
+            if novi_qa.get("bez_ai"):
+                # P18: popravak se ne moze potvrditi; ne trosi druge providere
+                if razlog == "prompt echo":
+                    return res, novi_qa, False
+                return tekst, qa, False
 
             if novi_ocjena >= _QUALITY_RESCUE_THRESHOLD:
                 self.log(
@@ -796,9 +801,11 @@ def _qa_ocjena(html):
     else:
         ocjene["konzistentnost"] = 10
     ocjene["tipografija"] = 10 if "..." not in tekst else 7
-    ocjene["vjernost"] = 8
-    ocjene["stil"] = 8
-    ocjene["ukupno"] = round(sum(ocjene.values()) / len(ocjene), 2)
+    # P18 (R3-6): bez AI-ja se vjernost i stil ne mogu izmjeriti, ne izmisljaju se
+    prosjek = sum(ocjene.values()) / len(ocjene)
+    ocjene["ukupno"] = round(min(prosjek, _QUALITY_RESCUE_THRESHOLD), 2)
+    ocjene["bez_ai"] = True
+    ocjene["razlog"] = "AI ocjena nije dostupna"
     return ocjene
 
 
