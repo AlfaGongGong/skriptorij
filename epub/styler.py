@@ -2520,18 +2520,26 @@ def run_epub_styler(
                 if not _m: continue
                 _chk_po_fajlu.setdefault(_m.group(1), {})[int(_m.group(2))] = _f
 
-            def _ocisti_chk(t):
-                return _popravi_chk_tekst(_ocisti_chk_sirovo(t))
+            def _ocisti_chk(t, _ime=""):
+                return _popravi_chk_tekst(_ocisti_chk_sirovo(t, _ime))
 
-            def _ocisti_chk_sirovo(t):
+            def _ocisti_chk_sirovo(t, _ime=""):
+                # P13: jedan popis kljuceva i jedno ciscenje omotaca (epub/chk_omotac.py)
+                from epub.chk_omotac import izvuci_iz_omotaca as _iz_om, spasi_pokvareni as _spasi
                 t = _re_s.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", t)
-                if t.strip().startswith("{"):
-                    try:
-                        import json as _j
-                        d = _j.loads(t)
-                        for k in ("finalno_polirano", "korektura", "tekst", "translated"):
-                            if k in d and isinstance(d[k], str): return d[k]
-                    except Exception: pass
+                _v, _st = _iz_om(t)
+                if _st == "ok":
+                    return _v
+                if _st == "prazan":
+                    return ""
+                if _st == "pokvaren":
+                    if not _ime or os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") == "1":
+                        if _ime:
+                            _log("   -> P13: pokvaren JSON omotac u " + str(_ime) + ", skinut prefiks (dopusteno)", "warning")
+                        return _spasi(t)
+                    _log("   -> P13: pokvaren JSON omotac u " + str(_ime), "error")
+                    _chk_greske.append("P13 pokvaren JSON omotac u .chk: " + str(_ime))
+                    return ""
                 return t
 
             _spojeno = 0
@@ -2593,7 +2601,7 @@ def run_epub_styler(
                         _log("   -> G41s: " + str(_html_name) + " nedostaju .chk blokovi " + str(_rupe41[:5]), "error")
                         _chk_greske.append("G41 rupa u .chk blokovima: " + str(_html_name) + " " + str(_rupe41[:5]))
                         continue
-                _delovi = [_ocisti_chk(_blokovi[i].read_text("utf-8", errors="ignore")).strip() for i in _ids_all]
+                _delovi = [_ocisti_chk(_blokovi[i].read_text("utf-8", errors="ignore"), _blokovi[i].name).strip() for i in _ids_all]
                 _blok_ids = [_bi for _bi, _d in zip(_ids_all, _delovi) if _d]
                 _delovi = [d for d in _delovi if d]
                 if not _delovi: continue

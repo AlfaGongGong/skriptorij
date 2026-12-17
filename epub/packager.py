@@ -455,15 +455,16 @@ def _spoji_chk_u_html(engine):
 
     def _ocisti_chk(t):
         t = _re_sk.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", t)
-        if t.strip().startswith("{"):
-            try:
-                import json as _j
-                d = _j.loads(t)
-                for k in ("finalno_polirano", "korektura", "tekst", "translated"):
-                    if k in d and isinstance(d[k], str):
-                        return d[k]
-            except Exception:
-                logger.warning("[C2_parse] packager.py:600 Exception")
+        # P13: jedan popis kljuceva i jedno ciscenje omotaca (epub/chk_omotac.py)
+        from epub.chk_omotac import izvuci_iz_omotaca as _iz_om, spasi_pokvareni as _spasi
+        _v, _st = _iz_om(t)
+        if _st == "ok":
+            return _v
+        if _st == "prazan":
+            return ""
+        if _st == "pokvaren":
+            logger.warning("[P13] pokvaren JSON omotac u .chk, skinut prefiks")
+            return _spasi(t)
         return t
 
     # P06: dokumenti po imenu; isto ime u dvije mape = ne zna se koje je poglavlje

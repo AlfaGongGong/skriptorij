@@ -10,6 +10,7 @@ from bs4 import XMLParsedAsHTMLWarning
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 from bs4 import BeautifulSoup, NavigableString
+from epub.chk_omotac import JSON_KLJUCEVI, ULOMAK_RX as _JSON_ULOMAK_RX, odescapiraj_tekst as _odescapiraj_tekst
 
 # Regex: JSON wrapper artifacts like {"finalno_polirano": "..." or partial forms.
 # Tipografski navodnici „"'' (koje AI modeli ponekad koriste umjesto ASCII ") su
@@ -20,7 +21,7 @@ _Q = r'[\u201e\u201c\u201d\u2018\u2019\u201a\u201b"\s]'
 # _Q1 = samo navodnici (bez whitespace) za graničnike vrijednosti
 _Q1 = r'[\u201e\u201c\u201d\u2018\u2019\u201a\u201b"]'
 # Ključevi JSON omotača koje prepoznajemo
-_JSON_KEYS = r"(?:finalno_polirano|korektura|tekst|prijevod)"
+_JSON_KEYS = "(?:" + "|".join(JSON_KLJUCEVI) + ")"
 
 _JSON_ARTIFACT_PREFIX = re.compile(
     rf"^\s*\{{{_Q}*{_JSON_KEYS}{_Q}*:\s*{_Q}*",
@@ -35,12 +36,21 @@ _JSON_ARTIFACT_TRAILER = re.compile(
 #   "Uputi dramatične{ „korektura": „...cijeli tekst..."}"
 # Pohlepni (.+?) je namjerno kratak (non-greedy) jer tražimo do prve zatvorene tipografske/ASCII ".
 _EMBEDDED_JSON_RE = re.compile(
-    rf"\{{{_Q}*(?:finalno_polirano|korektura){_Q}*:\s*{_Q1}(.*?){_Q1}\s*\}}\s*$",
+    rf"\{{{_Q}*{_JSON_KEYS}{_Q}*:\s*{_Q1}(.*?){_Q1}\s*\}}\s*$",
     re.IGNORECASE | re.DOTALL,
 )
 
 
+_INLINE_TAGOVI = frozenset((
+    "a", "abbr", "b", "bdi", "bdo", "cite", "code", "del", "dfn", "em", "i", "ins",
+    "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "u", "var",
+))
+# brza provjera nad sirovim HTML-om: '{', pa unutar 16 znakova (navodnici, &quot;, razmaci) kljuc omotaca
+_JSON_SIROVI_RX = re.compile(r"\{[^<>{}]{0,16}" + _JSON_KEYS, re.IGNORECASE)
+
+
 def _ocisti_epub_html(html: str) -> str:
+    # R14b-1: vodeci novi red skida se samo na pocetku bloka; iza inline taga postaje razmak
     try:
         soup = BeautifulSoup(html, "html.parser")
         for tag in soup.find_all(True):
@@ -48,55 +58,62 @@ def _ocisti_epub_html(html: str) -> str:
                 if isinstance(node, NavigableString):
                     cleaned = re.sub(r"^[\n\r\t\v]+", "", str(node))
                     if cleaned != str(node):
+                        prethodni = node.previous_sibling
+                        if getattr(prethodni, "name", None) in _INLINE_TAGOVI:
+                            cleaned = " " + cleaned
                         node.replace_with(NavigableString(cleaned))
         return str(soup)
     except Exception:
         return html
 
 
+def _skini_omotac_cvora(txt):
+    """Vraca (novi_tekst, promijenjeno) za jedan tekstualni cvor."""
+    if txt.strip().startswith("{"):
+        # Slucaj 1: omotac je na pocetku cvora
+        cist = _JSON_ARTIFACT_PREFIX.sub("", txt)
+        cist = _JSON_ARTIFACT_TRAILER.sub("", cist)
+        if cist != txt:
+            return _odescapiraj_tekst(cist), True  # R14b-3
+        return txt, False
+    # Slucaj 2: omotac je ugnijezden u sredini/kraju teksta (R14-4: tekst ispred se cuva)
+    m = _EMBEDDED_JSON_RE.search(txt)
+    if m:
+        izvuceno = _odescapiraj_tekst(m.group(1).strip())
+        if izvuceno and izvuceno != txt:
+            pre = txt[:m.start()]
+            if pre.strip() and pre.strip() not in izvuceno:
+                izvuceno = pre.rstrip() + " " + izvuceno
+            return izvuceno, True
+    return txt, False
+
+
 def _strip_json_artifacts_from_html(html_fajlovi: list, log_fn=None) -> int:
     """
-    Uklanja JSON omotače poput {"finalno_polirano": "..." koji su procurili
-    u HTML tekst tokom AI obrade. Radi direktno nad tekst-čvorovima BeautifulSoup-a.
-    Podržava i tipografske navodnike „"'' koje AI modeli ponekad koriste umjesto ASCII ".
-    Podržava i ugniježđeni JSON — gdje JSON nije na početku tekst-čvora nego u sredini/kraju.
+    Uklanja JSON omotace poput {"finalno_polirano": "..."} koji su procurili u HTML tekst
+    tokom AI obrade (P13: kljucevi dolaze iz epub/chk_omotac.py, jedan popis za sve).
     """
     fixed = 0
     for fajl in html_fajlovi:
         try:
             original = fajl.read_text("utf-8", errors="replace")
-            # Brza provjera — skipuj fajlove bez artefakta
-            if "finalno_polirano" not in original and "korektura" not in original:
+            if not _JSON_SIROVI_RX.search(original):
                 continue
             soup = BeautifulSoup(original, "html.parser")
             changed = False
             for node in soup.find_all(string=True):
                 txt = str(node)
-                if "finalno_polirano" not in txt and "korektura" not in txt:
+                if not _JSON_ULOMAK_RX.search(txt):
                     continue
-                if txt.strip().startswith("{"):
-                    # Slučaj 1: JSON wrapper je na početku čvora (normalni artefakt)
-                    cleaned = _JSON_ARTIFACT_PREFIX.sub("", txt)
-                    # Ukloni ostatak JSON zatvarača samo s kraja
-                    cleaned = _JSON_ARTIFACT_TRAILER.sub("", cleaned)
-                    if cleaned != txt:
-                        node.replace_with(NavigableString(cleaned))
-                        changed = True
-                else:
-                    # Slučaj 2: JSON wrapper je ugniježđen u sredini/kraju teksta.
-                    # Primjer: "Uputi dramatične{ „korektura": „...cijeli tekst..."}"
-                    # Izvuci vrijednost iz JSON-a i zamijeni cijeli čvor s njom.
-                    m = _EMBEDDED_JSON_RE.search(txt)
-                    if m:
-                        extracted = m.group(1).strip()
-                        if extracted and extracted != txt:
-                            node.replace_with(NavigableString(extracted))
-                            changed = True
+                novi, promijenjeno = _skini_omotac_cvora(txt)
+                if promijenjeno:
+                    node.replace_with(NavigableString(novi))
+                    changed = True
             if changed:
                 atomic_write_text(fajl, str(soup), encoding="utf-8")
                 fixed += 1
         except Exception:
-            logger.exception("[C1_kriticno] parser.py:96 Exception")
+            logger.exception("P13: greska pri skidanju JSON omotaca iz %s", fajl)
     if fixed and log_fn:
         log_fn(f"🔧 JSON omotači uklonjeni iz {fixed} HTML fajl(ov)a.", "tech")
     return fixed
