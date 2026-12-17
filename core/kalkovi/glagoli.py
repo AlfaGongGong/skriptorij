@@ -68,9 +68,9 @@ GLAGOLI = [
     # Npr: "Govoreći: 'Idemo'" → "'Idemo'"
     # Previše kontekstualno — preskačemo
     # "biti u mogućnosti" → "moći"
-    (r"\bbiti\s+u\s+mogućnosti\s+(?:da\s+)?(?=[a-zčćšžđ])", "moći "),
-    (r"\bbio\s+u\s+mogućnosti\s+(?:da\s+)?(?=[a-zčćšžđ])", "mogao "),
-    (r"\bbila\s+u\s+mogućnosti\s+(?:da\s+)?(?=[a-zčćšžđ])", "mogla "),
+    (r"\bbiti\s+u\s+mogućnosti\s+(?=[a-zčćšžđ]+(?:ti|ći)\b)", "moći "),
+    (r"\bbio\s+u\s+mogućnosti\s+(?=[a-zčćšžđ]+(?:ti|ći)\b)", "mogao "),
+    (r"\bbila\s+u\s+mogućnosti\s+(?=[a-zčćšžđ]+(?:ti|ći)\b)", "mogla "),
     # "izvršiti" → direktan glagol (nominalizacija)
     # [ovo je granično s kalkovima — dodajemo najsigurnije]
     (r"\bizvršiti\s+prijevod\b", "prevesti"),
