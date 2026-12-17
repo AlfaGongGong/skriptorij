@@ -339,6 +339,9 @@ def _sigurno_rezi(chunk: str, max_words: int) -> list:
         return [chunk]
     if soup.find(["img", "hr"]) or soup.find(attrs={"id": True}):
         return [chunk]
+    # P09: prepis u cisti <p> bi izgubio em/strong/naslove/class; takav blok se ne dira
+    if any(t.name != "p" or t.attrs for t in soup.find_all(True)):
+        return [chunk]
     odlomci = [o.strip() for o in re.split(r"\n+", tekst) if o.strip()]
     dijelovi = []
     for o in odlomci:
