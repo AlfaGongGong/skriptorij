@@ -14,6 +14,7 @@ VERZIJA 2.0 — Realni sistem ocjenjivanja:
 """
 
 import json
+import os
 import re
 
 from bs4 import BeautifulSoup
@@ -463,6 +464,7 @@ async def _scoruj_kvalitetu(
     prevodilac_provider: str = None,
     meta_out: dict = None,
     izvornik: str = None,
+    uzorkuj: bool = False,
 ) -> float:
     """Opcioni meta_out se popunjava sa heur/ai/status. Ostali pozivaoci
     (retro) ga ne prosledjuju i ponasanje im je nepromijenjeno."""
@@ -494,6 +496,17 @@ async def _scoruj_kvalitetu(
             meta_out["slicnost"] = round(slicnost, 3)
 
     # ── 3. AI pass ───────────────────────────────────────────────────────────
+    # P19 (R8-5): cist novi blok AI ocjenjuje samo kao uzorak (svaki N-ti; 1 = svaki)
+    if uzorkuj and heur_score >= 9.0:
+        try:
+            korak = max(1, int(os.environ.get("BOOKLYFI_OCJENA_SVAKI", "3")))
+        except ValueError:
+            korak = 3
+        if chunk_idx % korak != 0:
+            if meta_out is not None:
+                meta_out.update({"heur": heur_score, "ai": None, "status": "heur_uzorak"})
+            return round(min(heur_score, _QUALITY_RESCUE_THRESHOLD), 1)
+
     ai_score = None
     try:
         cist = _ekstrahuj_cist_tekst(tekst)
