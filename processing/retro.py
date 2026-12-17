@@ -1,6 +1,8 @@
 import asyncio
-from utils.file_utils import atomic_write_text
 import logging
+
+from utils.file_utils import atomic_write_text
+
 logger = logging.getLogger(__name__)
 # processing/retro.py
 # BUGFIX:
@@ -99,6 +101,39 @@ def _je_finalni_chk(chk_path: Path) -> bool:
     return not (stem.endswith((".prevod", ".lektura")))
 
 
+def _ocisti_stem(chk_path) -> str:
+    """P07: stem bloka bez .prevod/.lektura."""
+    s = chk_path.stem
+    for suf in (".prevod", ".lektura"):
+        if s.endswith(suf):
+            s = s[: -len(suf)]
+    return s
+
+
+def _jedinstveni_chk(lista) -> list:
+    """P07: jedan blok = jedan fajl. Pravi .chk ima prednost pred .prevod.chk."""
+    po_stemu = {}
+    for f in lista:
+        k = _ocisti_stem(f)
+        trenutni = po_stemu.get(k)
+        if trenutni is None or (_je_finalni_chk(f) and not _je_finalni_chk(trenutni)):
+            po_stemu[k] = f
+    return [po_stemu[k] for k in sorted(po_stemu)]
+
+
+def _tekst_len(s) -> int:
+    return len(re.sub(r"<[^>]+>", "", s or "").strip())
+
+
+def _novi_tekst_je_siguran(stari, novi) -> bool:
+    """P07: prazan ili jako skracen blok nikad ne smije pregaziti stari."""
+    t_old = _tekst_len(stari)
+    t_new = _tekst_len(novi)
+    if t_new == 0:
+        return t_old == 0
+    return t_old == 0 or t_new >= t_old * 0.7
+
+
 def _get_checkpoint_dir(self) -> Path:
     """
     B13 FIX: Uvijek koristi centralni CHECKPOINT_BASE_DIR, ne work_dir/checkpoints.
@@ -134,7 +169,7 @@ async def retroaktivna_relektura_v10(
     self.checkpoint_dir = chk_dir  # ažuriraj engine atribut
 
     # B10 FIX: prihvati i .prevod.chk kao validan ulaz za re-lekturu
-    svi_chk = sorted([
+    svi_chk = _jedinstveni_chk([
         f for f in chk_dir.glob("*.chk") 
         if _je_finalni_chk(f) or f.name.endswith(".prevod.chk")
     ])
@@ -179,7 +214,7 @@ async def retroaktivna_relektura_v10(
             with contextlib.suppress(Exception):
                 prev_scores = json.loads(qs_cache.read_text("utf-8"))
         ciljani = [
-            chk for chk in svi_chk if prev_scores.get(chk.stem, 10.0) < bad_threshold
+            chk for chk in svi_chk if prev_scores.get(_ocisti_stem(chk), 10.0) < bad_threshold
         ]
     else:
         ciljani = svi_chk
@@ -319,6 +354,15 @@ async def retroaktivna_relektura_v10(
                 "warning",
             )
             finalno = old_text_raw
+
+        # P07: prazan ili jako skracen rezultat ne smije pregaziti stari blok
+        if not _novi_tekst_je_siguran(old_text_raw, finalno):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ⚠️ RETRO_PRAZAN_ILI_SKRACEN "
+                f"— ostaje stari tekst.",
+                "warning",
+            )
+            continue
 
         # RETRO_OCJENE: prethodna ocjena bloka (retro je ne smije pogorsati)
         _stem_ro = chk.stem
@@ -487,6 +531,15 @@ async def retroaktivna_relektura_v10(
                     finalno = finalno_r
             except Exception:
                 logger.exception("[C1_http] retro.py:367 Exception")
+
+        # P07: zadnja provjera prije upisa (retry, tipografija i kalkovi)
+        if not _novi_tekst_je_siguran(old_text_raw, finalno):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ⚠️ RETRO_PRAZAN_PRIJE_UPISA "
+                f"— upisujem stari tekst.",
+                "warning",
+            )
+            finalno = old_text_raw
 
         # F0.31b: upisi finalni tekst u pravi .chk, ne u .prevod.chk
         _final_chk = chk.with_name(_clean_name + ".chk")
@@ -800,18 +853,16 @@ async def send_to_fix(self, score_threshold: float = _QUALITY_RESCUE_THRESHOLD):
         return 0
 
     self.log(
-        f"🔧 send_to_fix: {len(losi)} blokova s lošim scoreom → brišem cache + retro obrada",
+        f"🔧 send_to_fix: {len(losi)} blokova s lošim scoreom → retro obrada (stari tekst ostaje dok novi nije siguran)",
         "system",
     )
 
-    for chk in losi:
-        try:
-            chk.unlink()
-        except Exception as e:
-            self.log(f"⚠️ Nisam uspio obrisati {chk.name}: {e}", "warning")
-
+    # P07: .chk se NE brise prije obrade (pad usred obrade je gubio blokove);
+    # retro ga prepisuje tek kad je novi tekst siguran i nije losiji.
     await retroaktivna_relektura_v10(
-        self, force=True, only_bad=False, bad_threshold=score_threshold
+        self,
+        stems_whitelist=[_ocisti_stem(chk) for chk in losi],
+        bad_threshold=score_threshold,
     )
 
     return len(losi)
