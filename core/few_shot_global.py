@@ -40,10 +40,11 @@ def _regex_iz_oblika(oblici):
     """Prazan popis = regex koji nikad ne pogadja (prazna alternacija pogadjala bi SVAKI tekst)."""
     if not oblici:
         return _NIKAD
+    # R10a-16: cijela rijec, ne prefiks ("Vuk" ne izbacuje "Vukovi" ni "Vukovar")
     return re.compile(
         r"(?<!\w)(?:"
-        + "|".join(re.escape(o) + r"\w*" for o in sorted(oblici, key=len, reverse=True))
-        + ")"
+        + "|".join(re.escape(o) for o in sorted(oblici, key=len, reverse=True))
+        + r")(?!\w)"
     )
 
 

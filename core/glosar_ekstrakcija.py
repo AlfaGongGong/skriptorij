@@ -196,7 +196,7 @@ Primjeri PRIHVACANJA (kategorija: lik | mjesto | termin):
   "Marlowe"   -> lik (prezime)
   "Kestrel"   -> lik (nadimak, specifican)
   "Concord"   -> termin (politicka tvorevina, specificna u knjizi)
-  "Inspector" -> termin (titula, specificna u knjizi)
+  "Wardenmark" -> termin (izmisljena organizacija, specificna u knjizi)
 
 PRAVILO: Ako nisi 100% siguran da je rijec VLASTITO IME ili TITULA
 specificna za ovu knjigu — ODBACI. Bolje propustiti ime nego

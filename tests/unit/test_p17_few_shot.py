@@ -17,7 +17,8 @@ def baza(tmp_path, monkeypatch):
 
 def test_prazan_popis_zabranjenih_ne_odbija_nista():
     assert fs._regex_iz_oblika(set()).search("bilo koji tekst") is None
-    assert fs._regex_iz_oblika({"Foo"}).search("rekao je Foom") is not None
+    assert fs._regex_iz_oblika({"Foo"}).search("rekao je Foo.") is not None
+    assert fs._regex_iz_oblika({"Foo"}).search("rekao je Foom") is None  # R10a-16: cijela rijec
 
 
 def test_vlastita_imena():
