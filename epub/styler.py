@@ -909,6 +909,19 @@ SKIP_TITLES = (
 )
 
 
+def _je_toc_ime(putanja):
+    """P10: ime fajla je TOC/nav samo ako je CIJELA rijec imena (toc, toc01, nav, contents,
+    sadrzaj); podniz ('stock', 'photocopy') vise ne brise poglavlje."""
+    import re as _r_toc
+    bn = str(putanja).lower().rsplit("/", 1)[-1]
+    stem = bn.rsplit(".", 1)[0]
+    return any(
+        _r_toc.fullmatch(r"(?:toc|nav|contents|sadrzaj)\d*", t)
+        for t in _r_toc.split(r"[^a-z0-9]+", stem)
+        if t
+    )
+
+
 def _je_poglavlje(html_bytes, full_path):
     def _dbg(r):
         if _DEBUG_JE_POGLAVLJE:
@@ -2265,7 +2278,7 @@ def run_epub_styler(
                     "table of contents",
                     "naslovna",
                 )
-                if any(m in _h1_low for m in _h1_skip):
+                if any(_h1_low.startswith(m) for m in _h1_skip):  # P10: pocetak naslova, ne podniz
                     return False, "frontmatter(h1)", None, False
             if (
                 ("sadrzaj" in tlow or "sadr\u017eaj" in tlow)
@@ -2309,7 +2322,7 @@ def run_epub_styler(
                 "preporuke knjiga",
                 "noviteti",
             )
-            if any(m in title or m in tlow for m in mk):
+            if not (_has_chapter_h1 or _je_dugacak) and any(m in title or m in tlow for m in mk):  # P10
                 return False, "marketing", None, False
 
             if _je_posveta(tlow, tlen):
@@ -2317,7 +2330,8 @@ def run_epub_styler(
 
             return True, "ok", _naslov_iz(hb, toc_naslov, book_title), False
         except Exception as e:
-            return False, "greska:" + str(e), None, False
+            logger.warning("[styler] _classify greska za %s: %r - poglavlje se ZADRZAVA", href, e)  # P10
+            return True, "greska(zadrzano)", None, False
 
     try:
         files = _read(epub_path)
@@ -2398,7 +2412,7 @@ def run_epub_styler(
                 continue
         except Exception:
             logger.debug("[C3_fallback] styler.py:1601 Exception")
-        if any(kw in low for kw in ("toc", "sadrzaj", "contents", "nav.")):
+        if _je_toc_ime(low):
             del files[n]
             _log("   -> Obrisan stari TOC: " + n, "tech")
 
