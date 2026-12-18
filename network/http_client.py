@@ -2222,14 +2222,12 @@ def _posalji_na_gemini_s_kontekstom(system, user, max_tokens, timeout):
         import urllib.error as _ue
         import urllib.request as _ur
 
-        from api_fleet import FleetManager, get_active_fleet
+        from api_fleet import get_shared_fleet  # S03/R18e-2
         from config.settings import CONFIG_PATH
         from network.model_discovery import get_cached_model_list, get_dead_models
         from network.quota_tracker import quota_tracker as _qt
 
-        fleet = get_active_fleet()
-        if not fleet:
-            fleet = FleetManager(config_path=CONFIG_PATH)
+        fleet = get_shared_fleet(CONFIG_PATH)
 
         key = fleet.get_best_key("GEMINI")
         if not key:

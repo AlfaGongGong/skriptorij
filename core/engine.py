@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 from analysis.book_context import BookContextManager
-from api_fleet import FleetManager
+from api_fleet import FleetManager  # noqa: F401  (ostaje zbog testova koji ga zamjenjuju)
 from config.settings import CHECKPOINT_BASE_DIR, OUTPUT_DIR
 from utils.logging import add_audit
 
@@ -71,7 +71,9 @@ class SkriptorijAllInOne:
             from config.settings import CONFIG_PATH as _cfg
         except ImportError:
             _cfg = "dev_api.json"
-        self.fleet = FleetManager(config_path=_cfg)
+        from api_fleet import get_shared_fleet  # S03/R18e-2: jedan zajednicki objekt flote
+
+        self.fleet = get_shared_fleet(_cfg)
         try:
             from api_fleet import register_active_fleet
 
@@ -542,10 +544,10 @@ class SkriptorijAllInOne:
         fleet = getattr(self, "fleet", None)
         if fleet is None:
             try:
-                from api_fleet import FleetManager
+                from api_fleet import get_shared_fleet
                 from config.settings import CONFIG_PATH
 
-                fleet = FleetManager(config_path=CONFIG_PATH)
+                fleet = get_shared_fleet(CONFIG_PATH)
             except Exception:
                 return False
 

@@ -144,9 +144,9 @@ def preflight_info():
             active_keys = fl.get_total_active_keys()
     except Exception:
         try:
-            from api_fleet import FleetManager
+            from api_fleet import get_shared_fleet  # S03/R18e-2
             from config.settings import CONFIG_PATH
-            fl = FleetManager(config_path=CONFIG_PATH)
+            fl = get_shared_fleet(CONFIG_PATH)
             active_keys = fl.get_total_active_keys() if hasattr(fl, "get_total_active_keys") else 0
         except Exception:
             pass
