@@ -2475,12 +2475,18 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         prevodilac_provider=prov1,
     )
 
+    # S07: verifikator je mozda ispravio .chk; rezultat bloka mora biti taj tekst, a oznaceni blok ne uci
+    _vs = (getattr(self, "_verifier_ishod", None) or {}).pop(f"{file_name}_blok_{chunk_idx}", None)
+    if _vs and _vs[0] == "popravljen" and _vs[1]:
+        finalno = _vs[1]
+    _few_ok = not (_vs and _vs[0] == "flags")
+
     # Korak 9 — Dinamički few-shot: dodaj dobar prijevod u BookContext
     if _BOOK_CTX_OK and getattr(self, "book_context", None):
         try:
             stem_key = f"{file_name}_blok_{chunk_idx}"
             qs_score = self.shared_stats.get("quality_scores", {}).get(stem_key, 0.0)
-            if qs_score >= 8.5:
+            if qs_score >= 8.5 and _few_ok:
                 en_tekst = BeautifulSoup(chunk, "html.parser").get_text()[:500]  # M09 (R2-6)
                 hr_tekst = BeautifulSoup(finalno, "html.parser").get_text()[:500]  # M09 (R2-6)
                 self.book_context.dodaj_few_shot_par(

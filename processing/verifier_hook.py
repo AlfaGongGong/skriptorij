@@ -317,8 +317,8 @@ async def _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key, chunk_
 # L49b: tockasti popravak (BOOKLYFI_VERIFIER_TOCKA=1, ili automatski uz BOOKLYFI_VERIFIER_FIX=1)
 
 
-async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
-                         file_name, tip_bloka, glosar=None):
+async def _verifikuj_blok_unutra(self, finalno, original_chunk, stem_key, chunk_idx,
+                                 file_name, tip_bloka, glosar=None):
     out = await _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key,
                                        chunk_idx, file_name, tip_bloka, glosar)
     try:
@@ -330,3 +330,44 @@ async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
     except Exception:
         logger.exception("[L49b] tocka hook")
         return out
+
+
+# S07: ishod verifikacije ostaje dostupan pipelineu (ispravljeni tekst, oznaka "flags")
+
+
+def _zabiljezi_ishod(self, out, stem_key, file_name, chunk_idx):
+    """self._verifier_ishod[<file>_blok_<n>] = ("popravljen", tekst iz .chk) | ("flags", None)."""
+    try:
+        if not isinstance(out, dict):
+            return
+        st = getattr(self, "_verifier_ishod", None)
+        if not isinstance(st, dict):
+            st = {}
+            self._verifier_ishod = st
+        kljuc = file_name + "_blok_" + str(chunk_idx)
+        with _LOCK:
+            z = _ucitaj_zapise(self.checkpoint_dir / "quality_verifier.json").get(stem_key) or {}
+        tocka = z.get("tocka") if isinstance(z.get("tocka"), dict) else {}
+        try:
+            n_t = int(tocka.get("popravljeno") or 0)
+        except (TypeError, ValueError):
+            n_t = 0
+        if z.get("popravljen") is True or n_t > 0:
+            from processing.verifier_tocka import podijeli
+            p_chk = self.checkpoint_dir / (kljuc + ".chk")
+            tijelo = podijeli(p_chk.read_text("utf-8", errors="ignore"))[1]
+            if tijelo.strip():
+                st[kljuc] = ("popravljen", tijelo)
+                return
+        if out.get("verifier") == "flags":
+            st[kljuc] = ("flags", None)
+    except Exception:
+        logger.exception("[S07] zabiljezi ishod")
+
+
+async def verifikuj_blok(self, finalno, original_chunk, stem_key, chunk_idx,
+                         file_name, tip_bloka, glosar=None):
+    out = await _verifikuj_blok_unutra(self, finalno, original_chunk, stem_key, chunk_idx,
+                                       file_name, tip_bloka, glosar)
+    _zabiljezi_ishod(self, out, stem_key, file_name, chunk_idx)
+    return out
