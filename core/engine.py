@@ -78,8 +78,8 @@ class SkriptorijAllInOne:
             from api_fleet import register_active_fleet
 
             register_active_fleet(self.fleet)
-        except Exception:
-            logger.debug("[C3_fallback] engine.py:42 Exception")
+        except Exception as _e_rf:
+            self._upozori("Flota nije registrirana kao aktivna", _e_rf)
 
         # ── Provjera i auto-discovery modela pri startu ──────────────────────
         # startup_key_check: validira sve ključeve (401/429 → disable/cooldown)
@@ -92,8 +92,8 @@ class SkriptorijAllInOne:
 
             # start_background_discovery ocekuje dict {provider: [KeyState, ...]}
             start_background_discovery(self.fleet.fleet)
-        except Exception:
-            logger.debug("[C3_fallback] engine.py:56 Exception")
+        except Exception as _e_bd:
+            self._upozori("Pozadinsko otkrivanje modela nije pokrenuto", _e_bd)
 
         # ── Strip PREVEDENO_ prefiks i _STYLED sufiks (BUG: dupli PREVEDENO) ──
         _stem = self.book_path.stem
@@ -177,8 +177,8 @@ class SkriptorijAllInOne:
         try:
             if self.book_context and hasattr(self.book_context, "set_engine"):
                 self.book_context.set_engine(self)
-        except Exception:
-            logger.debug("[C3_fallback] engine.py:149 Exception")
+        except Exception as _e_se:
+            self._upozori("Kontekst knjige nije povezan s engineom (sazeci poglavlja nece raditi)", _e_se)
         self.knjiga_analizirana = False
         self.glosar_tekst = ""
         # R7-11/R7-26: konstruktor VISE NE generira kanon (AI pozivi do 30 min); to radi
@@ -189,7 +189,10 @@ class SkriptorijAllInOne:
         self._force_reprocess = _os_fr.environ.get("BOOKLYFI_FORCE_REPROCESS", "") == "1"
         # F0.20: popuni glosar_tekst iz postojeceg kanona
         with contextlib.suppress(Exception):
-            self.glosar_tekst = self._build_glosar_tekst()
+            try:
+                self.glosar_tekst = self._build_glosar_tekst()
+            except Exception as _e_gl:
+                self._upozori("Glosar nije sastavljen", _e_gl)
             if self.glosar_tekst:
                 self.log(
                     f"📖 Glosar: {len(self.glosar_tekst.splitlines())} linija u promptu",
@@ -216,6 +219,7 @@ class SkriptorijAllInOne:
         self.knjiga_mode: str | None = None
 
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        self._load_chapter_summaries()  # [S04] spremljeni sazeci poglavlja prezive restart
 
         # ── FIX: učitaj quality_scores odmah u shared_stats ──────────────────
         # Bez ovoga, shared_stats["quality_scores"] je {} na startu pa svaki
@@ -247,6 +251,16 @@ class SkriptorijAllInOne:
 
     def log(self, msg, ltype="info", en_text=""):
         add_audit(msg, ltype, en_text, self.shared_stats)
+
+    def _upozori(self, poruka, greska=None):
+        """[S04] Tiha greska postaje vidljiva (logger + UI log); sama nikad ne baca."""
+        ei = False
+        if greska is not None:
+            poruka = poruka + " (" + type(greska).__name__ + ": " + str(greska)[:200] + ")"
+            ei = (type(greska), greska, greska.__traceback__)
+        logger.warning("[S04] %s", poruka, exc_info=ei)
+        with contextlib.suppress(Exception):
+            self.log("\u26a0 " + poruka, "warning")
 
     # =========================================================================
     # I/O UTIL
@@ -391,7 +405,10 @@ class SkriptorijAllInOne:
                 logger.warning("[F10] %s: %s: %s", _korak_k.__name__, type(_e_k).__name__, _e_k)
                 self.log("⚠ Kanon: " + _korak_k.__name__ + " nije uspio (" + type(_e_k).__name__ + ")", "warning")
         with contextlib.suppress(Exception):
-            self.glosar_tekst = self._build_glosar_tekst()
+            try:
+                self.glosar_tekst = self._build_glosar_tekst()
+            except Exception as _e_gl:
+                self._upozori("Glosar nije sastavljen", _e_gl)
             if self.glosar_tekst:
                 self.log(
                     f"📖 Glosar: {len(self.glosar_tekst.splitlines())} linija u promptu",
@@ -435,8 +452,9 @@ class SkriptorijAllInOne:
                 try:
                     data = _json.loads(kanon_path.read_text(encoding="utf-8"))
                     termini = dict(data.get("termini", {}) or {})
-                except Exception:
+                except Exception as _e_kj:
                     termini = {}
+                    self._upozori("Kanon se ne moze procitati: " + kanon_path.name, _e_kj)
 
             # Rucno kurirana imena (flat {en: hr}) po knjizi, za SVAKU knjigu:
             # data/kanon/rucna_imena/<id>.json; pobjedjuju auto-kanon za likove.
@@ -450,7 +468,7 @@ class SkriptorijAllInOne:
                             termini[en] = {"hr": hr, "kategorija": "lik", "potvrdjeno": True}
                         break
             except Exception as _e:
-                logger.debug("[M17] %s:%d ignorirana iznimka %s", "engine.py", 446, type(_e).__name__)
+                self._upozori("Rucna imena se ne mogu procitati", _e)
 
             if not termini:
                 return ""
@@ -472,7 +490,8 @@ class SkriptorijAllInOne:
                     linija = "- " + en + " (OSTAVI KAKO JEST, ne prevodi) [" + kat + "]"
                     linije.append(linija)
             return "\n".join(linije)
-        except Exception:
+        except Exception as _e_ug:
+            self._upozori("Glosar iz kanona nije sastavljen", _e_ug)
             return ""
 
     def _auto_generiraj_kanon(self):
@@ -689,8 +708,8 @@ class SkriptorijAllInOne:
             dst = _P(_kanon_zrcalo_cfg()) / kanon_path.name
             dst.parent.mkdir(parents=True, exist_ok=True)
             _sh.copy2(kanon_path, dst)
-        except Exception:
-            logger.debug("[C3_fallback] engine.py:543 Exception")
+        except Exception as _e_zr:
+            self._upozori("Zrcalo kanona nije kopirano", _e_zr)
 
         return True
 
@@ -769,8 +788,8 @@ class SkriptorijAllInOne:
             dst = _P(_kanon_zrcalo_cfg()) / kp.name
             dst.parent.mkdir(parents=True, exist_ok=True)
             _sh.copy2(kp, dst)
-        except Exception:
-            logger.debug("[C3_fallback] uloge kopija kanona")
+        except Exception as _e_zu:
+            self._upozori("Zrcalo kanona (uloge) nije kopirano", _e_zu)
         return True
 
     def _build_glosar_tekst(self):
@@ -806,10 +825,14 @@ class SkriptorijAllInOne:
         if cache.exists():
             try:
                 data = json.loads(cache.read_text("utf-8"))
-                self._chapter_summaries = data.get("summaries", {})
-                self._chapter_order = data.get("order", [])
-            except Exception:
-                logger.exception("[C1_http] engine.py:581 Exception")
+                _sz = data.get("summaries", {})
+                _ord = data.get("order", [])
+                if isinstance(_sz, dict):
+                    self._chapter_summaries = _sz
+                if isinstance(_ord, list):
+                    self._chapter_order = _ord
+            except Exception as _e_cs:
+                self._upozori("Spremljeni sazeci poglavlja se ne mogu procitati", _e_cs)
 
     # =========================================================================
     # PROMPT DELEGACIJA
@@ -945,9 +968,7 @@ class SkriptorijAllInOne:
         try:
             await _inkrementalna_analiza_glosara(self, poglavlje_tekst, poglavlje_ime)
         except Exception as e:
-            import logging
-
-            logging.warning(f"Glosar analiza preskočena: {e}")
+            self._upozori("Glosar analiza preskocena za " + str(poglavlje_ime), e)
 
     async def _generiraj_chapter_summary(self, file_name, file_content):
         from analysis.book_context import _generiraj_chapter_summary
@@ -955,9 +976,7 @@ class SkriptorijAllInOne:
         try:
             await _generiraj_chapter_summary(self, file_name, file_content)
         except Exception as e:
-            import logging
-
-            logging.warning(f"Chapter summary preskočen: {e}")
+            self._upozori("Sazetak poglavlja preskocen za " + str(file_name), e)
 
     # =========================================================================
     # RETRO RE-LEKTURA
