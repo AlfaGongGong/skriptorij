@@ -71,6 +71,65 @@ def _save_book_analysis(engine, mode: str) -> None:
         logger.exception("[C1_kriticno] run.py:69 Exception")
 
 
+def _ocjena_broj(v, zadano=0.0):
+    """P29: ocjena bloka kao broj; podrzava float (AI) i dict (ljudski ispravak)."""
+    try:
+        if isinstance(v, dict):
+            v = v.get("score")
+        return float(v)
+    except (TypeError, ValueError):
+        return float(zadano)
+
+
+def _only_files_skup() -> set:
+    """P29: BOOKLYFI_ONLY_FILES kao skup imena (prazno = obradi sve)."""
+    import os as _os_of2
+
+    return {
+        x.strip()
+        for x in _os_of2.environ.get("BOOKLYFI_ONLY_FILES", "").split(",")
+        if x.strip()
+    }
+
+
+async def _obradi_poglavlje(engine, hf, i, ukupno):
+    """P29: jedno poglavlje za obje petlje (normalna i AUTO-RETRO).
+
+    Pad poglavlja se logira i ne prekida knjigu. Vraca True ako je poglavlje uspjelo.
+    """
+    engine.log(f"📄 Poglavlje {i}/{ukupno}: {hf.name}", "system")
+    try:
+        await engine.process_single_file_worker(hf)
+        engine.buildlive_epub()
+        engine._chapters_processed += 1
+    except Exception as e:
+        logger.exception("[P29] poglavlje %s palo", hf.name)
+        engine.log(
+            f"⚠️ Poglavlje {hf.name} palo: {type(e).__name__}: {e} — nastavljam sa sljedećim",
+            "warning",
+        )
+        return False
+    interval = max(1, int(getattr(engine, "GLOSAR_UPDATE_INTERVAL", 1) or 1))
+    if engine._chapters_processed % interval == 0:
+        try:
+            tekst_pog = hf.read_text("utf-8", errors="ignore")
+            await engine._inkrementalna_analiza_glosara(tekst_pog, hf.name)
+        except Exception as e:
+            engine.log(f"⚠️ Glosar update pao: {e}", "warning")
+    return True
+
+
+def _javi_neuspjela(engine, sharedstats, imena):
+    """P29: ako su poglavlja pala, zavrsno oblikovanje se preskace (EPUB bi imao neprevedena poglavlja)."""
+    prvih = ", ".join(imena[:10]) + ("..." if len(imena) > 10 else "")
+    engine.log(
+        f"❌ {len(imena)} poglavlja nisu obrađena: {prvih}. Završno oblikovanje preskočeno; "
+        "pokreni knjigu ponovo (checkpointi su sačuvani).",
+        "error",
+    )
+    sharedstats["status"] = f"GREŠKA: {len(imena)} poglavlja nisu obrađena"
+
+
 def _odredi_strategiju(engine, html_files, scores: dict) -> str:
     """
     Određuje strategiju obrade na osnovu:
@@ -87,7 +146,7 @@ def _odredi_strategiju(engine, html_files, scores: dict) -> str:
             if isinstance(v, (int, float)):
                 return float(v)
             if isinstance(v, dict):
-                return float(v.get("score", 0))
+                return _ocjena_broj(v)
             return 0.0
 
         losi = [v for v in scores.values() if _get_score(v) < _QUALITY_RESCUE_THRESHOLD]
@@ -186,6 +245,9 @@ def _odredi_strategiju(engine, html_files, scores: dict) -> str:
                 f"detektovano '{detected}' iz html_files",
                 "system",
             )
+            if detected not in ("PREVOD", "LEKTURA"):
+                engine.log(f"⚠️ Detekcija vratila '{detected}' — default PREVOD", "warning")
+                detected = "PREVOD"
             _save_book_analysis(engine, detected)
             return detected
         except Exception as e:
@@ -196,7 +258,15 @@ def _odredi_strategiju(engine, html_files, scores: dict) -> str:
             return "PREVOD"
 
     # Svježa sesija (nema checkpointa) — detektuj jezik knjige
-    knjiga_mode = engine._detect_knjiga_mode(html_files, n_files=5)
+    try:
+        knjiga_mode = engine._detect_knjiga_mode(html_files, n_files=5)
+    except Exception as e:
+        logger.exception("[P29] detekcija nacina pala")
+        engine.log(f"⚠️ Detekcija pala ({e}) — default PREVOD", "warning")
+        return "PREVOD"
+    if knjiga_mode not in ("PREVOD", "LEKTURA"):
+        engine.log(f"⚠️ Detekcija vratila '{knjiga_mode}' — default PREVOD", "warning")
+        return "PREVOD"
     return knjiga_mode  # "PREVOD" ili "LEKTURA"
 
 
@@ -214,7 +284,7 @@ def _pametni_reset_cachea(engine, scores: dict, sharedstats):
     losi = [
         chk
         for chk in chk_dir.glob("*.chk")
-        if scores.get(chk.stem, 10.0) < _QUALITY_RESCUE_THRESHOLD
+        if _ocjena_broj(scores.get(chk.stem), 10.0) < _QUALITY_RESCUE_THRESHOLD
     ]
 
     if not losi:
@@ -238,7 +308,7 @@ def _pametni_reset_cachea(engine, scores: dict, sharedstats):
 
         qs_path = engine.checkpoint_dir / "quality_scores.json"
         trenutni_qs = sharedstats.get("quality_scores", {})
-        if qs_path.exists() and trenutni_qs:
+        if qs_path.exists():
             tmp = qs_path.with_suffix(".tmp")
             tmp.write_text(
                 _json.dumps(trenutni_qs, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -522,7 +592,7 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
         [
             f
             for f in engine.work_dir.rglob("*")
-            if f.suffix.lower() in [".html", ".htm", ".xhtml", ".xml"]
+            if f.suffix.lower() in [".html", ".htm", ".xhtml"]
         ],
         key=lambda x: x.name,
     )
@@ -567,8 +637,14 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
                 "system",
             )
         else:
-            with zipfile.ZipFile(engine.book_path, "r") as z:
-                z.extractall(engine.work_dir)
+            try:
+                with zipfile.ZipFile(engine.book_path, "r") as z:
+                    z.extractall(engine.work_dir)
+            except Exception as e:
+                logger.exception("[P29] EPUB raspakiranje palo")
+                engine.log(f"Raspakiranje EPUB-a neuspješno: {type(e).__name__}: {e}", "error")
+                sharedstats["status"] = "ZAUSTAVLJENO"
+                return
 
     # ── Pronađi HTML fajlove ──────────────────────────────────────────────
     from core.natural_sort import natural_sort_key
@@ -689,6 +765,7 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
         from processing.retro import retroaktivna_relektura_v10
 
         async def _retro_pa_nastavi():
+            neuspjela_r: list = []
             await retroaktivna_relektura_v10(
                 engine,
                 force=False,
@@ -705,24 +782,17 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
             for _i, _hf in enumerate(engine.html_files, 1):
                 if shared_controls.get("stop") or shared_controls.get("reset"):
                     break
-                engine.log(
-                    f"📄 Poglavlje {_i}/{len(engine.html_files)}: {_hf.name}", "system"
-                )
-                await engine.process_single_file_worker(_hf)
-                engine.buildlive_epub()
-                engine._chapters_processed += 1
-                if engine._chapters_processed % engine.GLOSAR_UPDATE_INTERVAL == 0:
-                    try:
-                        _tekst_pog = _hf.read_text("utf-8", errors="ignore")
-                        await engine._inkrementalna_analiza_glosara(
-                            _tekst_pog, _hf.name
-                        )
-                    except Exception as _e:
-                        engine.log(
-                            f"⚠️ Glosar update pao: {_e}", "warning"
-                        )
+                _of = _only_files_skup()
+                if _of and _hf.name not in _of:
+                    continue
+                if not await _obradi_poglavlje(engine, _hf, _i, len(engine.html_files)):
+                    neuspjela_r.append(_hf.name)
+            return neuspjela_r
 
-        asyncio.run(_retro_pa_nastavi())
+        neuspjela_r = asyncio.run(_retro_pa_nastavi())
+        if neuspjela_r:
+            _javi_neuspjela(engine, sharedstats, neuspjela_r)
+            return
         if not shared_controls.get("stop") and not shared_controls.get("reset"):
             _verifier_ponovni_prolaz(engine)
 
@@ -741,6 +811,7 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
 
     # ── Glavna asyncio petlja ─────────────────────────────────────────────
     async def main_loop():
+        neuspjela: list = []
         if engine.html_files and not engine.knjiga_analizirana:
             try:
                 intro = engine.html_files[0].read_text("utf-8", errors="ignore")
@@ -786,21 +857,14 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
                 if hf.name not in _only_files:
                     continue
 
-            engine.log(
-                f"📄 Poglavlje {i}/{len(engine.html_files)}: {hf.name}", "system"
-            )
-            await engine.process_single_file_worker(hf)
-            engine.buildlive_epub()
-            engine._chapters_processed += 1
+            if not await _obradi_poglavlje(engine, hf, i, len(engine.html_files)):
+                neuspjela.append(hf.name)
+        return neuspjela
 
-            if engine._chapters_processed % engine.GLOSAR_UPDATE_INTERVAL == 0:
-                try:
-                    tekst_pog = hf.read_text("utf-8", errors="ignore")
-                    await engine._inkrementalna_analiza_glosara(tekst_pog, hf.name)
-                except Exception as e:
-                    engine.log(f"⚠️ Glosar update pao: {e}", "warning")
-
-    asyncio.run(main_loop())
+    neuspjela = asyncio.run(main_loop())
+    if neuspjela:
+        _javi_neuspjela(engine, sharedstats, neuspjela)
+        return
     if not shared_controls.get("stop") and not shared_controls.get("reset"):
         _verifier_ponovni_prolaz(engine)
 

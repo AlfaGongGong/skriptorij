@@ -101,7 +101,7 @@ def test_spojeno_u_run_i_workers():
     run = open(os.path.join(KORIJEN, "run.py"), encoding="utf-8").read()
     ast.parse(run)
     assert "def _qa_mjerac_kraj_knjige(" in run
-    assert run.index("_obrada_karantene_kraj_knjige(engine)\n        _qa_mjerac_kraj_knjige(engine)") > 0
+    assert "lambda: _obrada_karantene_kraj_knjige(engine)" in run and "lambda: _qa_mjerac_kraj_knjige(engine)" in run
     w = open(os.path.join(KORIJEN, "processing/workers.py"), encoding="utf-8").read()
     ast.parse(w)
     assert "chk_dir: str | None = None" in w and "chk_dir=chk_dir" in w
