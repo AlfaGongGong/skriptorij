@@ -156,6 +156,53 @@ def _robust_json_parse(raw: str) -> dict | None:
 # ============================================================================
 
 
+# R3-3: blok koji je pao zbog privremene greske ne dobiva trajni NEPREVEDENO marker u .chk
+_PRIVREMENE_GRESKE = frozenset({"ERROR"})
+
+
+def _marker_u_chk_dopusten(eng) -> bool:
+    """R3-3: marker se trajno sprema u .chk samo kad blok nije pao zbog privremene greske."""
+    return eng not in _PRIVREMENE_GRESKE
+
+
+# R3-4: AI korekcije glosara ulaze u engine.glosar_tekst samo uz provjeru i uz ogranicen rast
+_KOREKCIJA_MAX_PO_POGLAVLJU = 3
+_KOREKCIJA_MAX_UKUPNO = 30
+_KOREKCIJA_OZNAKA = "[KOREKCIJA iz poglavlja"
+
+
+def _primijeni_korekcije_glosara(engine, problemi, file_name):
+    """R3-4: dopisuje najvise _KOREKCIJA_MAX_PO_POGLAVLJU korekcija, samo za termine koji vec
+    postoje u glosaru, uz provjeru tipova i duljina i ukupno najvise _KOREKCIJA_MAX_UKUPNO.
+    Vraca broj dodanih korekcija."""
+    if not isinstance(getattr(engine, "glosar_tekst", None), str):
+        return 0
+    ukupno = engine.glosar_tekst.count(_KOREKCIJA_OZNAKA)
+    dodano = 0
+    for p in problemi or []:
+        if dodano >= _KOREKCIJA_MAX_PO_POGLAVLJU or ukupno + dodano >= _KOREKCIJA_MAX_UKUPNO:
+            break
+        if not isinstance(p, dict):
+            continue
+        termin = p.get("termin_original", p.get("termin", ""))
+        preporuka = p.get("preporuka", "")
+        if not isinstance(termin, str) or not isinstance(preporuka, str):
+            continue
+        termin, preporuka = termin.strip(), preporuka.strip()
+        if not termin or not preporuka or termin == preporuka:
+            continue
+        if len(termin) > 80 or len(preporuka) > 120 or "\n" in termin or "\n" in preporuka:
+            continue
+        if not re.search(r"(?<!\w)" + re.escape(termin) + r"(?!\w)", engine.glosar_tekst, re.IGNORECASE):
+            continue
+        korekcija = f"\n{termin} → {preporuka} {_KOREKCIJA_OZNAKA} {file_name}]"
+        if korekcija in engine.glosar_tekst:
+            continue
+        engine.glosar_tekst += korekcija
+        dodano += 1
+    return dodano
+
+
 async def _validiraj_glosar_poglavlja(engine, poglavlje_tekst: str, file_name: str):
     """
     Validacija konzistentnosti glosara na kraju poglavlja.
@@ -187,15 +234,7 @@ async def _validiraj_glosar_poglavlja(engine, poglavlje_tekst: str, file_name: s
         if not getattr(engine, "_force_reprocess", False) and _gv_file.exists():
             _gv = _json_gv.loads(_gv_file.read_text("utf-8"))
             if _gv.get("hash") == _gv_hash:
-                for _p in _gv.get("problemi", []):
-                    if not isinstance(_p, dict):
-                        continue
-                    _t = _p.get("termin_original", _p.get("termin", ""))
-                    _pr = _p.get("preporuka", "")
-                    if _t and _pr:
-                        _k = f"\n{_t} → {_pr} [KOREKCIJA iz poglavlja {file_name}]"
-                        if _k not in engine.glosar_tekst:
-                            engine.glosar_tekst += _k
+                _primijeni_korekcije_glosara(engine, _gv.get("problemi", []), file_name)
                 engine.log(
                     f"⏭️ Glosar validacija [{file_name}]: već provjereno, preskačem AI.",
                     "tech",
@@ -320,19 +359,7 @@ async def _validiraj_glosar_poglavlja(engine, poglavlje_tekst: str, file_name: s
 
             # PROBLEM 8 PATCH: Dodaj korekcije nazad u glosar
             # kako bi naredna poglavlja koristila konzistentne prijevode.
-            korekcije_dodane = 0
-            for p in problemi:
-                if not isinstance(p, dict):
-                    continue
-                termin = p.get("termin_original", p.get("termin", ""))
-                preporuka = p.get("preporuka", "")
-                if termin and preporuka:
-                    korekcija = (
-                        f"\n{termin} → {preporuka} [KOREKCIJA iz poglavlja {file_name}]"
-                    )
-                    if korekcija not in engine.glosar_tekst:
-                        engine.glosar_tekst += korekcija
-                        korekcije_dodane += 1
+            korekcije_dodane = _primijeni_korekcije_glosara(engine, problemi, file_name)
             if korekcije_dodane > 0:
                 engine.log(
                     f"📝 Glosar ažuriran s {korekcije_dodane} korekcija iz [{file_name}]",
@@ -962,8 +989,14 @@ async def process_single_file_worker(self, file_path):
                     _marker = _fb_txt
                     _score_mk = 6.0
                     self.log(f"[{file_name}] Blok {i}: koristim .prevod.chk umjesto markera (6.0)", "warning")
-                else:
+                elif _marker_u_chk_dopusten(_eng):
                     _cw_mk(self, file_name, i, _marker, chunk_for_hash=chunks[i])
+                else:
+                    self.log(
+                        f"[{file_name}] Blok {i}: privremena greška ({_eng}), marker se ne sprema u .chk; "
+                        f"blok se ponovo prevodi pri sljedećem prolazu",
+                        "warning",
+                    )
             except Exception as _e:
                 self.log(f"⚠️ Ne mogu upisati marker: {_e}", "warning")
             _stem = f"{file_name}_blok_{i}"

@@ -205,9 +205,17 @@ class AdaptiveParallelism:
                     n_ctx = n_ctx_func(chunks, idx)
                     res, eng = None, "N/A"
                     for _pokusaj in range(1 + _MAX_PONOVNIH):
-                        res, eng = await self.engine.process_chunk_with_ai(
-                            chunk, p_ctx, n_ctx, idx, file_name
-                        )
+                        try:
+                            res, eng = await self.engine.process_chunk_with_ai(
+                                chunk, p_ctx, n_ctx, idx, file_name
+                            )
+                        except Exception as _e_pk:  # R3-3: iznimka je jedan neuspjeli pokusaj, ne kraj petlje
+                            res, eng = None, "ERROR"
+                            self.engine.log(
+                                f"❌ Blok {idx}: iznimka u pokušaju {_pokusaj + 1}/{1 + _MAX_PONOVNIH}: "
+                                f"{type(_e_pk).__name__}: {_e_pk}",
+                                "error",
+                            )
                         if res is not None:
                             break
                         if eng == "QUOTA_STOP":
