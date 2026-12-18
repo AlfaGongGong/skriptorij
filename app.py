@@ -21,6 +21,10 @@ from flask import (
 
 from api_fleet import FleetManager
 from utils.file_utils import putanja_u_mapi as _putanja_u_mapi
+from utils.chk_pregled import finalni_chk as _finalni_chk
+from utils.chk_pregled import ocjene_iz as _ocjene_iz
+from utils.chk_pregled import ocjene_iz_dict as _ocjene_iz_dict
+from utils.chk_pregled import tekst_iz_chk as _tekst_iz_chk
 from utils.file_utils import secure_filename as _secure_filename
 
 
@@ -1728,10 +1732,16 @@ def create_app() -> Flask:
             if chk_path is None:
                 return jsonify({"error": f"Chunk nije pronađen: {stem}"}), 404
 
-            data = request.get_json(force=True) or {}
+            data = request.get_json(force=True, silent=True)
+            if not isinstance(data, dict):
+                return jsonify({"error": "tijelo mora biti JSON objekt"}), 400
             new_text = data.get("text", "")
             if not isinstance(new_text, str):
                 return jsonify({"error": "'text' mora biti string"}), 400
+            if not new_text.strip():
+                return jsonify({"error": "'text' ne smije biti prazan"}), 400
+            if len(new_text) > 2_000_000:
+                return jsonify({"error": "'text' je predug"}), 413
 
             raw = chk_path.read_text("utf-8", errors="replace")
 
@@ -1765,40 +1775,47 @@ def create_app() -> Flask:
                     qs_dir = chk_path.parent
                     qs_path = qs_dir / "quality_scores.json"
 
-                    scores = {}
-                    if qs_path.exists():
-                        try:
-                            scores = _json.loads(qs_path.read_text("utf-8"))
-                        except Exception:
-                            scores = {}
+                    try:
+                        from processing.pipeline import _QS_LOCK as _qs_lock
+                    except Exception:
+                        import threading as _thr_qs
 
-                    # Ako scores nije dict, preskoči
-                    if isinstance(scores, dict):
-                        # FIX: upiši kao float da bude kompatibilno sa run.py
-                        # VAŽNO: NE prepisuj cijeli fajl — samo dodaj/izmijeni
-                        scores[stem] = 10.0
-                        # Metadata ide u zaseban fajl
-                        meta_path = qs_dir / "human_edits.json"
-                        meta = {}
-                        if meta_path.exists():
+                        _qs_lock = _thr_qs.Lock()
+                    with _qs_lock:
+                        scores = {}
+                        if qs_path.exists():
                             try:
-                                meta = json.loads(meta_path.read_text("utf-8"))
+                                scores = _json.loads(qs_path.read_text("utf-8"))
                             except Exception:
-                                meta = {}
-                        meta[stem] = {
-                            "source": "human",
-                            "edited_at": _dt.now().isoformat(timespec="seconds"),
-                            "note": "Ručna izmjena — automatska ocjena 10.0",
-                        }
-                        atomic_write_text(meta_path, 
-                            json.dumps(meta, indent=2, ensure_ascii=False),
-                            encoding="utf-8",
-                        )
-                        atomic_write_text(qs_path, 
+                                scores = {}
+                        if not isinstance(scores, dict):
+                            scores = {}
+                        scores[stem] = 10.0
+                        atomic_write_text(
+                            qs_path,
                             _json.dumps(scores, indent=2, ensure_ascii=False),
                             encoding="utf-8",
                         )
-                        print(f"[review] Ručna izmjena {stem} — ocjena 10.0 upisana")
+                    meta_path = qs_dir / "human_edits.json"
+                    meta = {}
+                    if meta_path.exists():
+                        try:
+                            meta = json.loads(meta_path.read_text("utf-8"))
+                        except Exception:
+                            meta = {}
+                    if not isinstance(meta, dict):
+                        meta = {}
+                    meta[stem] = {
+                        "source": "human",
+                        "edited_at": _dt.now().isoformat(timespec="seconds"),
+                        "note": "Ručna izmjena — automatska ocjena 10.0",
+                    }
+                    atomic_write_text(
+                        meta_path,
+                        json.dumps(meta, indent=2, ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    print(f"[review] Ručna izmjena {stem} — ocjena 10.0 upisana")
             except Exception as _e:
                 print(f"[review] Ne mogu upisati ocjenu: {_e}")
 
@@ -1809,7 +1826,7 @@ def create_app() -> Flask:
                 SHARED_STATS["quality_scores"][stem] = 10.0
                 # FIX: ne diraj pct ovdje — pusti glavni proces da ga računa
                 print(
-                    f"[review] SHARED_STATS ažuriran: {stem} = 10.0, pct = {SHARED_STATS['pct']}%"
+                    f"[review] SHARED_STATS ažuriran: {stem} = 10.0, pct = {SHARED_STATS.get('pct')}%"
                 )
             except Exception as _e:
                 print(f"[review] Ne mogu ažurirati SHARED_STATS: {_e}")
@@ -1846,9 +1863,7 @@ def create_app() -> Flask:
 
     @app.route("/api/epub_preview", methods=["GET"])
     def epub_preview():
-        """Plain text iz .chk fajlova aktivne knjige."""
-        import json as _json
-
+        """Plain text iz .chk fajlova aktivne knjige (P26: JSON omotaci raspakirani, prirodni redoslijed)."""
         from flask import Response
 
         try:
@@ -1858,16 +1873,9 @@ def create_app() -> Flask:
 
             chk_dir = _chk_dir(book)
             if chk_dir is None or not chk_dir.exists():
-                return Response(
-                    "Nema checkpointa za ovu knjigu.", mimetype="text/plain"
-                )
+                return Response("Nema checkpointa za ovu knjigu.", mimetype="text/plain")
 
-            chk_files = sorted(
-                f
-                for f in chk_dir.glob("*.chk")
-                if not any(f.name.endswith(s) for s in (".prevod.chk", ".lektura.chk"))
-            )
-
+            chk_files = _finalni_chk(chk_dir)
             if not chk_files:
                 return Response(
                     "Obrada u toku — nema jos sacuvanih blokova.", mimetype="text/plain"
@@ -1876,11 +1884,11 @@ def create_app() -> Flask:
             dijelovi = []
             for chk in chk_files:
                 try:
-                    t = chk.read_text("utf-8", errors="ignore").strip()
-                    if t:
-                        dijelovi.append(t)
+                    t = _tekst_iz_chk(chk.read_text("utf-8", errors="ignore")).strip()
                 except Exception:
                     continue
+                if t:
+                    dijelovi.append(t)
 
             if not dijelovi:
                 return Response("Checkpointi su prazni.", mimetype="text/plain")
@@ -1891,174 +1899,59 @@ def create_app() -> Flask:
             return Response(f"Greska: {e}", mimetype="text/plain")
 
     # ═════════════════════════════════════════════════════════════════════════
-    # EPUB TEXT / PLAIN — za Revizija tab (B3 FIX)
+    # EPUB TEXT / PLAIN — za Revizija tab (B3 FIX; P26: zajednicki kod u utils/chk_pregled.py)
     # ═════════════════════════════════════════════════════════════════════════
+
+    def _blokovi_knjige(book, plain):
+        """Spaja tekst finalnih blokova s ocjenama. Vraca (odgovor, status_kod)."""
+        chk_dir = _chk_dir(book)
+        if chk_dir is None or not chk_dir.exists():
+            return jsonify({"error": f"Nema checkpointa za: {book}", "blocks": []}), 404
+
+        scores = _ocjene_iz(chk_dir)
+        if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
+            scores = _ocjene_iz_dict(SHARED_STATS.get("quality_scores", {}))
+
+        chk_files = _finalni_chk(chk_dir)
+        if not chk_files:
+            return jsonify({"blocks": [], "total": 0, "message": "Nema finalnih blokova."}), 200
+
+        blocks = []
+        for chk in chk_files:
+            try:
+                text = _tekst_iz_chk(chk.read_text("utf-8", errors="ignore"))
+                if plain:
+                    try:
+                        from bs4 import BeautifulSoup as _BS
+
+                        text = _BS(text, "html.parser").get_text(separator=" ", strip=True)
+                    except Exception:
+                        text = re.sub(r"<[^>]+>", " ", text).strip()
+            except Exception:
+                continue
+            score = scores.get(chk.stem)
+            blocks.append(
+                {
+                    "stem": chk.stem,
+                    "text": text if plain else text.strip(),
+                    "score": round(score, 1) if score is not None else None,
+                }
+            )
+        return jsonify({"blocks": blocks, "total": len(blocks), "book": book}), 200
 
     @app.route("/api/epub_text/<path:book>")
     def api_epub_text(book):
-        """
-        Vraća sve finalne .chk blokove za datu knjigu kao JSON.
-        Spaja tekst s quality scores — koristi Revizija tab.
-        Response: {"blocks": [{"stem": "...", "text": "...", "score": 7.2}], "total": N}
-        """
+        """Svi finalni .chk blokovi knjige s ocjenama. Response: {"blocks": [{"stem","text","score"}], "total": N}"""
         try:
-            chk_dir = _chk_dir(book)
-            if chk_dir is None or not chk_dir.exists():
-                return jsonify(
-                    {"error": f"Nema checkpointa za: {book}", "blocks": []}
-                ), 404
-
-            # Učitaj quality scores (normalizuj dict→float ako treba)
-            scores = {}
-            qs_path = chk_dir / "quality_scores.json"
-            if qs_path.exists():
-                try:
-                    raw_qs = json.loads(qs_path.read_text("utf-8"))
-                    for k, v in raw_qs.items():
-                        if isinstance(v, dict) and "score" in v:
-                            scores[k] = float(v["score"])
-                        elif isinstance(v, (int, float)):
-                            scores[k] = float(v)
-                except Exception:
-                    logger.warning("[C2_parse] app.py:1892 Exception")
-
-            # Ako quality_scores.json prazna/ne postoji, pokušaj iz SHARED_STATS
-            if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
-                raw_qs = SHARED_STATS.get("quality_scores", {})
-                for k, v in raw_qs.items():
-                    if isinstance(v, dict) and "score" in v:
-                        scores[k] = float(v["score"])
-                    elif isinstance(v, (int, float)):
-                        scores[k] = float(v)
-
-            # Finalni .chk fajlovi (ne međukoraci)
-            chk_files = sorted(
-                f
-                for f in chk_dir.glob("*.chk")
-                if not any(f.name.endswith(s) for s in (".prevod.chk", ".lektura.chk"))
-            )
-
-            if not chk_files:
-                return jsonify(
-                    {"blocks": [], "total": 0, "message": "Nema finalnih blokova."}
-                )
-
-            blocks = []
-            for chk in chk_files:
-                try:
-                    raw = chk.read_text("utf-8", errors="ignore")
-                    # Isti JSON unwrap kao review/chunk
-                    text = raw
-                    try:
-                        obj = json.loads(raw)
-                        if isinstance(obj, dict):
-                            text = (
-                                obj.get("translated")
-                                or obj.get("text")
-                                or obj.get("content")
-                                or obj.get("output")
-                                or raw
-                            )
-                    except (json.JSONDecodeError, ValueError):
-                        logger.exception("[C1_http] app.py:1932 Exception")
-                    score = scores.get(chk.stem, None)
-                    blocks.append(
-                        {
-                            "stem": chk.stem,
-                            "text": text.strip(),
-                            "score": round(score, 1) if score is not None else None,
-                        }
-                    )
-                except Exception:
-                    continue
-
-            return jsonify({"blocks": blocks, "total": len(blocks), "book": book})
-
+            return _blokovi_knjige(book, plain=False)
         except Exception as e:
             return jsonify({"error": str(e), "blocks": []}), 500
 
     @app.route("/api/epub_plain/<path:book>")
     def api_epub_plain(book):
-        """
-        Kao epub_text ali strip HTML → plain text za pretragu i diff.
-        Response: {"blocks": [{"stem": "...", "text": "...", "score": 7.2}], "total": N}
-        """
-        from bs4 import BeautifulSoup as _BS
-
+        """Kao epub_text, ali bez HTML-a (za pretragu i usporedbu)."""
         try:
-            chk_dir = _chk_dir(book)
-            if chk_dir is None or not chk_dir.exists():
-                return jsonify(
-                    {"error": f"Nema checkpointa za: {book}", "blocks": []}
-                ), 404
-
-            scores = {}
-            qs_path = chk_dir / "quality_scores.json"
-            if qs_path.exists():
-                try:
-                    raw_qs = json.loads(qs_path.read_text("utf-8"))
-                    for k, v in raw_qs.items():
-                        if isinstance(v, dict) and "score" in v:
-                            scores[k] = float(v["score"])
-                        elif isinstance(v, (int, float)):
-                            scores[k] = float(v)
-                except Exception:
-                    logger.warning("[C2_parse] app.py:1986 Exception")
-
-            if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
-                raw_qs = SHARED_STATS.get("quality_scores", {})
-                for k, v in raw_qs.items():
-                    if isinstance(v, dict) and "score" in v:
-                        scores[k] = float(v["score"])
-                    elif isinstance(v, (int, float)):
-                        scores[k] = float(v)
-
-            chk_files = sorted(
-                f
-                for f in chk_dir.glob("*.chk")
-                if not any(f.name.endswith(s) for s in (".prevod.chk", ".lektura.chk"))
-            )
-
-            if not chk_files:
-                return jsonify(
-                    {"blocks": [], "total": 0, "message": "Nema finalnih blokova."}
-                )
-
-            blocks = []
-            for chk in chk_files:
-                try:
-                    raw = chk.read_text("utf-8", errors="ignore")
-                    try:
-                        obj = json.loads(raw)
-                        if isinstance(obj, dict):
-                            raw = (
-                                obj.get("translated")
-                                or obj.get("text")
-                                or obj.get("content")
-                                or obj.get("output")
-                                or raw
-                            )
-                    except (json.JSONDecodeError, ValueError):
-                        logger.exception("[C1_http] app.py:2022 Exception")
-                    try:
-                        plain = _BS(raw, "html.parser").get_text(
-                            separator=" ", strip=True
-                        )
-                    except Exception:
-                        plain = re.sub(r"<[^>]+>", " ", raw).strip()
-                    score = scores.get(chk.stem, None)
-                    blocks.append(
-                        {
-                            "stem": chk.stem,
-                            "text": plain,
-                            "score": round(score, 1) if score is not None else None,
-                        }
-                    )
-                except Exception:
-                    continue
-
-            return jsonify({"blocks": blocks, "total": len(blocks), "book": book})
-
+            return _blokovi_knjige(book, plain=True)
         except Exception as e:
             return jsonify({"error": str(e), "blocks": []}), 500
 
@@ -2067,15 +1960,23 @@ def create_app() -> Flask:
         import asyncio
         import threading
 
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            data = {}
         book = data.get("book") or SHARED_STATS.get("current_file", "")
-        threshold = float(data.get("threshold", 11.0))
+        try:
+            threshold = float(data.get("threshold", 11.0))
+        except (TypeError, ValueError):
+            return jsonify({"error": "threshold mora biti broj"}), 400
         model = data.get("model", SHARED_STATS.get("active_engine", "V10_TURBO"))
-        if not book:
+        if not book or not isinstance(book, str):
             return jsonify({"error": "Nije odabrana knjiga"}), 400
-        full_path = str(Path(INPUT_DIR) / book)
+        full_path = str(_putanja_u_mapi(INPUT_DIR, book))
         if not Path(full_path).exists():
             return jsonify({"error": f"Knjiga nije pronađena: {book}"}), 404
+        if SHARED_STATS.get("fix_bad_active"):
+            return jsonify({"error": "Re-lektura loših blokova je već u toku"}), 409
+        SHARED_STATS["fix_bad_active"] = True
         _zapamti_knjigu(Path(book).name)
         SHARED_CONTROLS.update({"pause": False, "stop": False, "reset": False})
         SHARED_STATS.update(
@@ -2105,7 +2006,13 @@ def create_app() -> Flask:
                     + f"\n[ERROR] {traceback.format_exc()}"
                 )
 
-        threading.Thread(target=_run, daemon=True).start()
+        def _run_i_oslobodi():
+            try:
+                _run()
+            finally:
+                SHARED_STATS["fix_bad_active"] = False
+
+        threading.Thread(target=_run_i_oslobodi, daemon=True).start()
         return jsonify({"status": "started", "book": book, "threshold": threshold})
 
     from api.routes.qualities import style_epub_endpoint, style_epub_preview_css
