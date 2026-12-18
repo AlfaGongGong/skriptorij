@@ -108,7 +108,7 @@ def _pid_is_alive(pid: int) -> bool:
 _SERVER_ZNAKOVI = ("main.py", "run.py", "app.py", "booklyfi", "skriptorij")
 
 
-def _pid_je_nasa(pid: int, znakovi=_SERVER_ZNAKOVI):
+def _pid_je_nasa(pid: int, znakovi=None):
     """L62a: True ako cmdline procesa izgleda kao nas server, False ako je to
     tudi proces (PID iz starog fajla se reciklirao), None ako se ne moze procitati."""
     try:
@@ -118,7 +118,21 @@ def _pid_je_nasa(pid: int, znakovi=_SERVER_ZNAKOVI):
     cmd = raw.replace(b"\x00", b" ").decode("utf-8", "ignore").lower()
     if not cmd.strip():
         return None
-    return any(z in cmd for z in znakovi)
+    if znakovi is not None:
+        return any(z in cmd for z in znakovi)
+    # P30: zadano je stroga provjera: "main.py" u cmdline-u i (put projekta u cmdline-u
+    # ili radna mapa procesa = mapa projekta). Prije su "app.py"/"run.py"/"skriptorij"
+    # hvatali tudje procese kad se PID reciklirao.
+    if "main.py" not in cmd:
+        return False
+    baza = str(_BASE.resolve()).lower()
+    if baza in cmd:
+        return True
+    try:
+        cwd = os.path.realpath(os.readlink(f"/proc/{pid}/cwd")).lower()
+    except OSError:
+        return None
+    return cwd == baza
 
 
 def _kill_previous_instance() -> None:
@@ -185,11 +199,19 @@ def _remove_pid_file() -> None:
 # ============================================================================
 # GRACEFUL SHUTDOWN
 # ============================================================================
+_GASENJE = {"u_tijeku": False}
+
+
 def _graceful_shutdown(_signum, _frame):
+    if _GASENJE["u_tijeku"]:
+        # drugi signal: korisnik ne zeli cekati -> odmah van (P30)
+        _remove_pid_file()
+        os._exit(130)
+    _GASENJE["u_tijeku"] = True
     SHARED_CONTROLS["stop"] = True
     SHARED_STATS["status"] = "ZAUSTAVLJENO"
     print(
-        f"\n{_YELLOW}[SHUTDOWN] Signal primljen — čekam završetak tekuće obrade...{_RESET}"
+        f"\n{_YELLOW}[SHUTDOWN] Signal primljen — zaustavljam server (drugi CTRL+C gasi odmah)...{_RESET}"
     )
     _remove_pid_file()
     sys.exit(0)
@@ -212,133 +234,71 @@ def _resolve_book() -> str:
 
 def _termux_wake_lock():
     if shutil.which("termux-wake-lock"):
-        subprocess.run(["termux-wake-lock"], check=False)
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+            subprocess.run(["termux-wake-lock"], check=False, timeout=10)
+        _WAKE["aktivan"] = True
     else:
         print(f"{_YELLOW}[WARN]{_RESET} termux-api nije instaliran, wake-lock preskočen")
 
 
+_WAKE = {"aktivan": False}
+
+
 def _termux_wake_unlock():
+    if not _WAKE["aktivan"]:
+        return  # P30: otpusti se samo jednom (finally + atexit)
+    _WAKE["aktivan"] = False
     if shutil.which("termux-wake-unlock"):
-        subprocess.run(["termux-wake-unlock"], check=False)
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+            subprocess.run(["termux-wake-unlock"], check=False, timeout=10)
     else:
         print(f"{_YELLOW}[WARN]{_RESET} termux-api nije instaliran, wake-unlock preskočen")
 
 
 
 
-# ── Gemini TTS proxy endpoint (2026-11-02) ─────────────────────────────────
-# Lokalni endpoint za TTS Server plugin. Flask radi Gemini API iz Pythona,
+# ── Gemini TTS proxy endpoint (2026-11-02; P30: logika je u utils/tts_proxy.py) ──
+# Lokalni endpoint za TTS Server plugin: Flask zove Gemini API iz Pythona,
 # plugin zove 127.0.0.1:8080/tts/gemini. Zaobilazi drake.net probleme.
 
 @app.route("/tts/gemini", methods=["POST"])
 def tts_gemini_endpoint():
-    """Body: {"text": "...", "voice": "Kore", "keys": ["..."]}
-    Vraca: WAV (audio/wav) ili JSON gresku."""
-    import json as _json
-    import urllib.request as _urllib_req
-    import urllib.error as _urllib_err
-    from flask import request, jsonify
+    """Body: {"text": "...", "voice": "Kore", "keys": ["..."]}.
+    Vraca MP3 (audio/mpeg) ili JSON gresku."""
+    from flask import Response, jsonify, request
+
+    from config.settings import CONFIG_PATH
+    from utils import tts_proxy as _tts
 
     try:
-        data = request.get_json()
-        text = data.get("text", "").strip()
-        voice = data.get("voice", "Kore")
-        keys = data.get("keys") or []
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Tijelo mora biti JSON objekt"}), 400
+        text = str(data.get("text") or "").strip()
         if not text:
             return jsonify({"error": "Prazan text"}), 400
-        if not keys:
-            # fallback: ucitaj iz dev_api.json
-            try:
-                with open("dev_api.json", encoding="utf-8") as f:
-                    keys = _json.load(f).get("GEMINI", [])
-            except Exception:
-                pass
+        if len(text) > _tts.MAX_TEKST:
+            return jsonify({"error": f"Tekst je predug (najvise {_tts.MAX_TEKST} znakova)"}), 413
+        keys = _tts.ucitaj_kljuceve(data.get("keys"), CONFIG_PATH)
         if not keys:
             return jsonify({"error": "Nema Gemini kljuceva"}), 400
-
-        # sanitizacija voice
-        ALL = ["Kore","Puck","Charon","Fenrir","Aoede","Leda","Orus","Zephyr",
-               "Autonoe","Enceladus","Iapetus","Umbriel","Algieba","Despina",
-               "Erinome","Algenib","Rasalgethi","Laomedeia","Achernar","Alnilam",
-               "Schedar","Gacrux","Pulcherrima","Achird","Zubenelgenubi",
-               "Vindemiatrix","Sadachbia","Sadaltager","Sulafat"]
-        voice_name = "Kore"
-        for v in ALL:
-            if v in str(voice):
-                voice_name = v
-                break
-
-        # 2026-11-05: Podrska za custom glasove (voice_...) i prebuilt (Charon, Kore...)
-        if voice_name.startswith("voice_"):
-            _voice_cfg = {"voiceConfig": {"voice": voice_name}}
-        else:
-            _voice_cfg = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_name}}}
-
-        body = {
-            "contents": [{"parts": [{"text": text}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": _voice_cfg
-            }
-        }
-        model = "gemini-3.1-flash-tts-preview"
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        last_err = ""
-        for i, k in enumerate(keys):
-            try:
-                req = _urllib_req.Request(
-                    url,
-                    data=_json.dumps(body).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "x-goog-api-key": k},
-                    method="POST",
-                )
-                with _urllib_req.urlopen(req, timeout=30) as r:
-                    resp = _json.loads(r.read().decode("utf-8"))
-                parts = resp.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                for p in parts:
-                    if "inlineData" in p and p["inlineData"].get("data"):
-                        import base64 as _b64
-                        import subprocess as _subprocess
-                        import tempfile as _tempfile
-                        pcm = _b64.b64decode(p["inlineData"]["data"])
-                        
-                        # Konvertujemo sirovi PCM u MP3 preko ffmpeg
-                        with _tempfile.NamedTemporaryFile(suffix=".raw", delete=False) as _f_in:
-                            _f_in.write(pcm)
-                            _in_path = _f_in.name
-                        _out_path = _in_path + ".mp3"
-                        try:
-                            _subprocess.run([
-                                "ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                                "-i", _in_path, "-codec:a", "libmp3lame", "-b:a", "128k", _out_path
-                            ], check=True, capture_output=True, timeout=10)
-                            with open(_out_path, "rb") as _f_out:
-                                _mp3_data = _f_out.read()
-                        finally:
-                            if __import__("os").path.exists(_in_path): __import__("os").remove(_in_path)
-                            if __import__("os").path.exists(_out_path): __import__("os").remove(_out_path)
-                            
-                        from flask import Response as _Resp
-                        return _Resp(_mp3_data, mimetype="audio/mpeg")
-                last_err = f"K{i+1}: nema audio"
-            except _urllib_err.HTTPError as e:
-                last_err = f"K{i+1}: HTTP {e.code}"
-                if e.code == 429:
-                    continue
-            except Exception as e:
-                last_err = f"K{i+1}: {str(e)[:80]}"
-        return jsonify({"error": "Svi kljucevi pali", "last": last_err}), 502
+        if not _tts.ffmpeg_dostupan():
+            return jsonify({"error": "ffmpeg nije instaliran (pkg install ffmpeg)"}), 503
+        pcm, rate, greska = _tts.zovi_gemini_tts(text, data.get("voice"), keys)
+        if greska:
+            return jsonify({"error": "Svi kljucevi pali", "last": greska}), 502
+        mp3 = _tts.pcm_u_mp3(pcm, rate)
+        return Response(mp3, mimetype="audio/mpeg")
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        logger.exception("[tts] neocekivana greska")
+        return jsonify({"error": f"{type(e).__name__}: {str(e)[:200]}"}), 500
 
 # ── Kraj Gemini TTS endpoint ────────────────────────────────────────────────
 
 if __name__ == "__main__":
     import os as _os
     _host = _os.environ.get("BOOKLYFI_HOST", "127.0.0.1")
-    configure_logging(logging.ERROR)
+    configure_logging(os.environ.get("BOOKLYFI_LOG_LEVEL") or logging.ERROR)
     os.system("clear" if os.name == "posix" else "cls")
 
     signal.signal(signal.SIGTERM, _graceful_shutdown)
@@ -369,7 +329,7 @@ if __name__ == "__main__":
         try:
             TERMUX_OPEN = "/data/data/com.termux/files/usr/bin/termux-open-url"
             if os.path.exists(TERMUX_OPEN):
-                rc = subprocess.run([TERMUX_OPEN, url], capture_output=True)
+                rc = subprocess.run([TERMUX_OPEN, url], capture_output=True).returncode
                 if rc != 0:
                     print(
                         f"{_YELLOW}[BOOKLYFI]{_RESET} termux-open-url exit {rc} — otvori ručno: {url}"

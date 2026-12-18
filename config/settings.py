@@ -1,11 +1,21 @@
 """Centralne postavke i dijeljeno stanje aplikacije."""
 
 import os
+import sys
 import uuid
 from pathlib import Path
 
 # ── Server ────────────────────────────────────────────────────────────────────
-PORT: int = int(os.environ.get("SKRIPTORIJ_PORT", 8080))
+def _int_okolina(naziv: str, zadano: int, najmanje: int = 1, najvise: int = 65535) -> int:
+    """Cijeli broj iz varijable okoline; neispravna vrijednost ne ruši uvoz (P30)."""
+    try:
+        v = int(os.environ.get(naziv, zadano))
+    except (TypeError, ValueError):
+        return zadano
+    return v if najmanje <= v <= najvise else zadano
+
+
+PORT: int = _int_okolina("SKRIPTORIJ_PORT", 8080)
 
 # Unique ID for this server process — changes on every restart
 SERVER_RUN_ID: str = str(uuid.uuid4())
@@ -23,7 +33,13 @@ INPUT_DIR: Path = Path(
         os.path.join(os.path.expanduser("~"), "Skriptorij", "data"),
     )
 )
-os.makedirs(INPUT_DIR, exist_ok=True)
+try:
+    os.makedirs(INPUT_DIR, exist_ok=True)
+except OSError as _exc:
+    _rez = _PROJECT_ROOT / "data"
+    print(f"[settings] INPUT_DIR {INPUT_DIR} nije moguce napraviti ({_exc}); koristim {_rez}", file=sys.stderr)
+    INPUT_DIR = _rez
+    os.makedirs(INPUT_DIR, exist_ok=True)
 
 # Izlazni direktorij — Moon+ Reader biblioteka na Androidu.
 _DEFAULT_OUTPUT = "/storage/emulated/0/Books/MoonReader/booklyfi"
@@ -32,6 +48,7 @@ OUTPUT_DIR: Path = Path(os.environ.get("SKRIPTORIJ_OUTPUT_DIR", _DEFAULT_OUTPUT)
 try:
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 except OSError:
+    print(f"[settings] OUTPUT_DIR {OUTPUT_DIR} nije dostupan; izlaz ide u {INPUT_DIR}", file=sys.stderr)
     OUTPUT_DIR = INPUT_DIR
 
 # ── Checkpoint putanje ────────────────────────────────────────────────────────
@@ -126,7 +143,7 @@ SHARED_CONTROLS: dict = {
 
 
 # FIX: Cloudflare Workers AI account ID (nije tajna, kao username)
-import os as _os
+_os = os  # kompatibilnost: stari uvozi koriste _os
 
 CLOUDFLARE_ACCOUNT_ID = _os.environ.get(
     "CLOUDFLARE_ACCOUNT_ID", "60937b61622ebe7bf0d85c1a9dcfc85a"
