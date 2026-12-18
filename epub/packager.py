@@ -10,11 +10,37 @@ import shutil
 import zipfile
 from pathlib import Path
 
-# Uvezi zaštitu za container.xml
-try:
-    from epub.styler import _osiguraj_container_xml
-except ImportError:
-    _osiguraj_container_xml = None
+# S14 (R14-2, R14a-1): zastita container.xml radi na disku (stara funkcija u styler.py ne postoji)
+_CONTAINER_XML = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
+    "  <rootfiles>\n"
+    '    <rootfile full-path="{opf}" media-type="application/oebps-package+xml"/>\n'
+    "  </rootfiles>\n"
+    "</container>\n"
+)
+
+
+def _osiguraj_container_xml(work_dir) -> bool:
+    """True ako je container.xml bio nevaljan/nedostajao pa je regeneriran iz prvog .opf."""
+    from html import escape as _esc
+
+    work_dir = Path(work_dir)
+    cont = work_dir / "META-INF" / "container.xml"
+    if cont.exists():
+        try:
+            if "full-path" in cont.read_text(encoding="utf-8", errors="ignore"):
+                return False
+        except OSError:
+            pass
+    opfs = sorted(p for p in work_dir.rglob("*.opf") if "checkpoints" not in p.parts)
+    if not opfs:
+        logger.warning("[S14] container.xml nedostaje, a nema .opf fajla")
+        return False
+    rel = opfs[0].relative_to(work_dir).as_posix()
+    cont.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(cont, _CONTAINER_XML.format(opf=_esc(rel, quote=True)), encoding="utf-8")
+    return True
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pomoćna: efektivni OUTPUT_DIR (s fallbackom)
@@ -129,6 +155,20 @@ def apply_dropcap_and_toc(self, soup, html_file, samo_dropcap=False):
         self.toc_entries.append((title, href))
 
 
+def _esc_x(v) -> str:
+    """S14 (R14a-12): XML escape za tekst i atribute."""
+    from html import escape as _e
+
+    return _e(str(v), quote=True)
+
+
+def _ncx_href(href) -> str:
+    """S14 (R14a-12): putanja u NCX src: URL-kodirana (vec kodirano ostaje), pa XML-escapeana."""
+    from urllib.parse import quote as _q
+
+    return _esc_x(_q(str(href), safe="/#%:@!$&'()*+,;=~-._"))
+
+
 def generate_ncx(self):
     """Minimalni NCX generator za EPUB navigaciju."""
     ncx_path = self.work_dir / "toc.ncx"
@@ -141,7 +181,7 @@ def generate_ncx(self):
         nav_points += (
             f'    <navPoint id="nav{i}" playOrder="{i}">\n'
             f"      <navLabel><text>{safe_title}</text></navLabel>\n"
-            f'      <content src="{href}"/>\n'
+            f'      <content src="{_ncx_href(href)}"/>\n'
             f"    </navPoint>\n"
         )
 
@@ -151,12 +191,12 @@ def generate_ncx(self):
 <!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
   <head>
-    <meta name="dtb:uid" content="{self.clean_book_name}"/>
+    <meta name="dtb:uid" content="{_esc_x(self.clean_book_name)}"/>
     <meta name="dtb:depth" content="1"/>
     <meta name="dtb:totalPageCount" content="0"/>
     <meta name="dtb:maxPageNumber" content="0"/>
   </head>
-  <docTitle><text>{book_title}</text></docTitle>
+  <docTitle><text>{_esc_x(book_title)}</text></docTitle>
   <navMap>
 {nav_points}  </navMap>
 </ncx>"""
@@ -176,6 +216,25 @@ def generate_ncx(self):
 # ═══════════════════════════════════════════════════════════════════════
 # FINALNI FIXEVI — dropcap, ornament, CSS, TOC, atributi
 # ═══════════════════════════════════════════════════════════════════════
+
+
+def _dodaj_css_u_manifest(work_dir, css_path) -> bool:
+    """S14 (R14a-11): styles.css mora biti u OPF manifestu (epubcheck). True ako je dodan."""
+    import os as _os
+    from html import escape as _e
+    from urllib.parse import quote as _q
+
+    opfs = sorted(p for p in Path(work_dir).rglob("*.opf") if "checkpoints" not in p.parts)
+    if not opfs:
+        return False
+    opf = opfs[0]
+    txt = opf.read_text(encoding="utf-8")
+    rel = _os.path.relpath(str(css_path), str(opf.parent)).replace(_os.sep, "/")
+    if 'id="booklyfi-styles-css"' in txt or "</manifest>" not in txt or ('href="' + rel + '"') in txt:
+        return False
+    stavka = '    <item id="booklyfi-styles-css" href="%s" media-type="text/css"/>\n  ' % _e(_q(rel, safe="/"), quote=True)
+    atomic_write_text(opf, txt.replace("</manifest>", stavka + "</manifest>", 1), encoding="utf-8")
+    return True
 
 
 def _ocisti_jednoslovne_spanove(soup):
@@ -267,9 +326,9 @@ def _finaliziraj_fix_epub(self):
             atomic_write_text(f, out, encoding="utf-8")
 
     # 2. CSS spajanje
-    css_blokovi = set()
+    css_blokovi = []  # S14 (R14a-11): redoslijed pojavljivanja, bez duplikata
     for ext in ("*.xhtml", "*.html", "*.htm"):
-        for f in work_dir.rglob(ext):
+        for f in sorted(work_dir.rglob(ext)):
             try:
                 html = f.read_text(encoding="utf-8")
             except UnicodeDecodeError:
@@ -277,11 +336,17 @@ def _finaliziraj_fix_epub(self):
             soup = _BS(html, "html.parser")
             for style in soup.find_all("style"):
                 if style.string:
-                    css_blokovi.add(style.string.strip())
+                    _b = style.string.strip()
+                    if _b and _b not in css_blokovi:
+                        css_blokovi.append(_b)
 
     if css_blokovi:
         css_path = base_dir / "styles.css"
-        atomic_write_text(css_path, "\n\n".join(sorted(css_blokovi)), encoding="utf-8")
+        atomic_write_text(css_path, "\n\n".join(css_blokovi), encoding="utf-8")
+        try:
+            _dodaj_css_u_manifest(work_dir, css_path)
+        except Exception:
+            logger.exception("[S14] manifest styles.css")
 
         for f in work_dir.rglob("*"):
             if f.suffix.lower() not in (".xhtml", ".html", ".htm"):
@@ -701,20 +766,12 @@ def finalize(self):
     output_dir = _get_output_dir()
 
     # ── 1. Pakuj EPUB ────────────────────────────────────────────────────────
-    # Zaštita: provjeri container.xml prije pakovanja
-    if _osiguraj_container_xml is not None:
-        # Skupi sve fajlove iz work_dir
-        _tmp_files = {}
-        for _f in self.work_dir.rglob("*"):
-            if _f.is_file() and "checkpoints" not in _f.parts:
-                _rel = _f.relative_to(self.work_dir).as_posix()
-                _tmp_files[_rel] = _f.read_bytes()
-        if _osiguraj_container_xml(_tmp_files):
+    # Zaštita: provjeri container.xml prije pakovanja (S14: na disku, bez čitanja cijele knjige u memoriju)
+    try:
+        if _osiguraj_container_xml(self.work_dir):
             self.log("🔧 container.xml regeneriran", "warning")
-            # Zapiši natrag
-            for _rel, _data in _tmp_files.items():
-                _f2 = self.work_dir / _rel
-                _f2.write_bytes(_data)
+    except Exception as _ce:
+        self.log(f"⚠ container.xml provjera pala: {_ce}", "warning")
 
     # Finalni fixevi (dropcap, ornament, CSS, TOC)
     try:
@@ -723,6 +780,57 @@ def finalize(self):
         self.log("Finalni fixevi greska: " + str(_e), "warning")
 
     try:
+        # FIX 2026-10-26: Spoji .chk u HTML pre pakovanja.
+        # Garantuje da EPUB sadrži lekturirani tekst, ne HTML od PREVOD-a.
+        try:
+            _spojeno = _spoji_chk_u_html(self)
+            if _spojeno > 0:
+                self.log(
+                    f"🔗 Spojeno {_spojeno} HTML fajlova iz .chk prije pakovanja",
+                    "tech",
+                )
+        except Exception as _e:
+            # G37: fail-closed. Bez spojenog prijevoda EPUB bi sadrzavao
+            # izvorni (engleski) tekst, a status bi ipak bio ZAVRSENO.
+            self.log(f"❌ Spajanje .chk u HTML palo: {_e}", "error")
+            if os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1":
+                raise RuntimeError(f"G37: spajanje .chk palo: {_e}") from _e
+        else:
+            if (
+                getattr(self, "_spoji_bez_skr", False)
+                and (getattr(self, "shared_stats", None) or {}).get("knjiga_mode")
+                and os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1"
+            ):
+                raise RuntimeError("G37: prijevod u tijeku, a nema _skr_ s .chk (EPUB bi bio engleski)")
+            if (
+                getattr(self, "_spoji_rupe", None)
+                and (getattr(self, "shared_stats", None) or {}).get("knjiga_mode")
+                and os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1"
+            ):
+                raise RuntimeError(
+                    "G41: poglavlja s rupom u .chk blokovima ili dvoznacnim imenom: " + ", ".join(self._spoji_rupe[:10])
+                )
+
+        # FIX 2026-10-26: Streaming pakovanje sa minimalnom memorijom.
+        # compresslevel=1 (3x manje memorije), mimetype prvi bez kompresije.
+        # G38 zip: pakuje se u .tmp pa os.replace (pad usred pakovanja ne kvari stari EPUB)
+        with zipfile.ZipFile(
+            str(self.out_path) + ".tmp", "w", zipfile.ZIP_DEFLATED, compresslevel=1
+        ) as z:
+            mimetype = self.work_dir / "mimetype"
+            if mimetype.exists():
+                z.write(mimetype, "mimetype", compress_type=zipfile.ZIP_STORED)
+            for f in self.work_dir.rglob("*"):
+                if not f.is_file():
+                    continue
+                if "checkpoints" in f.parts:
+                    continue
+                if f.name == "mimetype":
+                    continue
+                z.write(f, f.relative_to(self.work_dir))
+        os.replace(str(self.out_path) + ".tmp", str(self.out_path))
+        self.log(f"📦 EPUB spakovan: {self.out_path.name}", "tech")
+        # S14 (R14-1, R14a-2): standardizacija metapodataka tek nad spakiranim EPUB-om
         # ─── BooklyFi Metadata Standardizacija ───
 
         try:
@@ -811,7 +919,7 @@ def finalize(self):
 
                     _tmp = str(self.out_path) + ".meta.tmp"
 
-                    with _ZipF(_tmp, "w") as _z:
+                    with _ZipF(_tmp, "w", compression=zipfile.ZIP_DEFLATED) as _z:
                         if "mimetype" in _files:
                             _z.writestr(
                                 "mimetype", _files["mimetype"], compress_type=0
@@ -834,57 +942,6 @@ def finalize(self):
             with contextlib.suppress(Exception):
                 self.log(f"⚠ Metadata greška: {_me}", "tech" if isinstance(_me, FileNotFoundError) else "warning")
 
-
-        # FIX 2026-10-26: Spoji .chk u HTML pre pakovanja.
-        # Garantuje da EPUB sadrži lekturirani tekst, ne HTML od PREVOD-a.
-        try:
-            _spojeno = _spoji_chk_u_html(self)
-            if _spojeno > 0:
-                self.log(
-                    f"🔗 Spojeno {_spojeno} HTML fajlova iz .chk prije pakovanja",
-                    "tech",
-                )
-        except Exception as _e:
-            # G37: fail-closed. Bez spojenog prijevoda EPUB bi sadrzavao
-            # izvorni (engleski) tekst, a status bi ipak bio ZAVRSENO.
-            self.log(f"❌ Spajanje .chk u HTML palo: {_e}", "error")
-            if os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1":
-                raise RuntimeError(f"G37: spajanje .chk palo: {_e}") from _e
-        else:
-            if (
-                getattr(self, "_spoji_bez_skr", False)
-                and (getattr(self, "shared_stats", None) or {}).get("knjiga_mode")
-                and os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1"
-            ):
-                raise RuntimeError("G37: prijevod u tijeku, a nema _skr_ s .chk (EPUB bi bio engleski)")
-            if (
-                getattr(self, "_spoji_rupe", None)
-                and (getattr(self, "shared_stats", None) or {}).get("knjiga_mode")
-                and os.environ.get("BOOKLYFI_FINALIZE_OTVORENO") != "1"
-            ):
-                raise RuntimeError(
-                    "G41: poglavlja s rupom u .chk blokovima ili dvoznacnim imenom: " + ", ".join(self._spoji_rupe[:10])
-                )
-
-        # FIX 2026-10-26: Streaming pakovanje sa minimalnom memorijom.
-        # compresslevel=1 (3x manje memorije), mimetype prvi bez kompresije.
-        # G38 zip: pakuje se u .tmp pa os.replace (pad usred pakovanja ne kvari stari EPUB)
-        with zipfile.ZipFile(
-            str(self.out_path) + ".tmp", "w", zipfile.ZIP_DEFLATED, compresslevel=1
-        ) as z:
-            mimetype = self.work_dir / "mimetype"
-            if mimetype.exists():
-                z.write(mimetype, "mimetype", compress_type=zipfile.ZIP_STORED)
-            for f in self.work_dir.rglob("*"):
-                if not f.is_file():
-                    continue
-                if "checkpoints" in f.parts:
-                    continue
-                if f.name == "mimetype":
-                    continue
-                z.write(f, f.relative_to(self.work_dir))
-        os.replace(str(self.out_path) + ".tmp", str(self.out_path))
-        self.log(f"📦 EPUB spakovan: {self.out_path.name}", "tech")
     except Exception as e:
         self.log(f"❌ Pakovanje EPUB-a palo: {e}", "error")
         raise
@@ -973,3 +1030,5 @@ def _obmotaj_goli_tekst(raw):
         return str(s) if promjena else raw
     except Exception:
         return raw
+
+# S14 (R14a-12): oznaka primjene
