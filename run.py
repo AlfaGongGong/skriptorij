@@ -357,6 +357,128 @@ def _qa_mjerac_kraj_knjige(engine) -> None:
         engine.log(f"⚠️ QA mjerač pao: {e}", "warning")
 
 
+def _zavrsi_knjigu(engine, sharedstats, auto_retro=False):
+    """P28: zajednicki zavrsni koraci za normalni tok i AUTO-RETRO.
+
+    Svaki korak je zasebno zasticen: pad jednog koraka ide u log i ne preskace ostale.
+    Ako pukne slaganje EPUB-a (finalize), metapodaci i stilizacija se preskacu jer bi
+    radili nad starim ili nepostojecim fajlom. Vraca popis koraka koji su pali.
+    """
+    sharedstats["status"] = "Završno oblikovanje..."
+    greske: list = []
+
+    def _korak(naziv, fn):
+        try:
+            return fn()
+        except Exception as e:
+            logger.exception("[P28] završni korak pao: %s", naziv)
+            engine.log(f"⚠️ Završni korak '{naziv}' pao: {type(e).__name__}: {e}", "warning")
+            greske.append(naziv)
+            return None
+
+    def _html_oblikovanje():
+        _strip_json_artifacts_from_html(engine.html_files, log_fn=engine.log)
+        for hf in engine.html_files:
+            try:
+                soup = BeautifulSoup(hf.read_text("utf-8"), "html.parser")
+                engine.apply_dropcap_and_toc(soup, hf)
+                atomic_write_text(hf, str(soup), encoding="utf-8")
+            except Exception:
+                logger.exception("[C1_kriticno] run.py: oblikovanje poglavlja pao")
+
+    def _ocjene():
+        qs = engine.shared_stats.get("quality_scores", {})
+        if not qs and hasattr(engine, "_quality_scores"):
+            for k, v in engine._quality_scores.items():
+                if isinstance(v, (int, float)):
+                    qs[k] = float(v)
+                elif isinstance(v, dict) and "score" in v:
+                    qs[k] = float(v["score"])
+        if qs:
+            qs_path = engine.checkpoint_dir / "quality_scores.json"
+            atomic_write_text(
+                qs_path, json.dumps(qs, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            engine.log(f"💾 Quality scores sačuvani: {len(qs)} blokova", "system")
+
+    def _metadata():
+        from datetime import datetime as _dt_m
+        from zipfile import ZipFile as _ZipM
+
+        from core.metadata import standardizuj_metapodatke
+
+        _of = engine.shared_stats.get("output_file", "")
+        if not _of:
+            return
+        _out = Path(_of)
+        if not _out.is_file():
+            return
+        with _ZipM(_out) as _z:
+            _files = {n: _z.read(n) for n in _z.namelist() if not n.endswith("/")}
+        _opf = next((n for n in _files if n.endswith(".opf")), None)
+        if not _opf:
+            return
+        _qs = engine.shared_stats.get("quality_scores", {})
+        _vals = [v for v in _qs.values() if isinstance(v, (int, float))]
+        _avg = sum(_vals) / len(_vals) if _vals else None
+        _stats = standardizuj_metapodatke(
+            files=_files, opf_path=_opf, epub_path=str(_out),
+            translated_at=_dt_m.now().isoformat(timespec="seconds"),
+            quality_score=_avg,
+            pipeline_version=getattr(engine, "model_name", "V10_TURBO"),
+        )
+        if _stats.get("ok"):
+            import shutil as _sh_m
+
+            _tmp = str(_out) + ".meta.tmp"
+            with _ZipM(_tmp, "w") as _z2:
+                if "mimetype" in _files:
+                    _z2.writestr("mimetype", _files["mimetype"], compress_type=0)
+                for _n, _d in _files.items():
+                    if _n != "mimetype":
+                        _z2.writestr(_n, _d)
+            _sh_m.move(_tmp, str(_out))
+            engine.log(f"📋 Metadata standardizovani ({_stats['booklyfi_meta_added']} polja)", "tech")
+
+    def _knjiga_mode():
+        ba_path = engine.checkpoint_dir / "book_analysis.json"
+        ba_data = {}
+        if ba_path.exists():
+            ba_data = json.loads(ba_path.read_text("utf-8"))
+        ba_data["knjiga_mode"] = getattr(engine, "knjiga_mode", None)
+        atomic_write_text(
+            ba_path, json.dumps(ba_data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        engine.log(f"💾 knjiga_mode '{ba_data['knjiga_mode']}' sačuvan u book_analysis.json", "tech")
+
+    _korak("html", _html_oblikovanje)
+    _korak("ncx", engine.generate_ncx)
+    _korak("ocjene", _ocjene)
+    _korak("finalize", engine.finalize)
+    if "finalize" not in greske:
+        _korak("metadata", _metadata)
+    _korak("karantena", lambda: _obrada_karantene_kraj_knjige(engine))
+    _korak("qa", lambda: _qa_mjerac_kraj_knjige(engine))
+    if "finalize" not in greske:
+        rez = _korak("stilizacija", lambda: _auto_stilizuj(engine.out_path, sharedstats))
+        if isinstance(rez, dict) and not rez.get("ok"):
+            greske.append("stilizacija")
+            engine.log(f"⚠️ Stilizacija nije uspjela: {rez.get('error')}", "warning")
+    _korak("knjiga_mode", _knjiga_mode)
+
+    if "finalize" in greske:
+        sharedstats["status"] = "GREŠKA: završno slaganje EPUB-a nije uspjelo"
+        return greske
+    if auto_retro:
+        sharedstats["status"] = "ZAVRŠENO (AUTO-RETRO)" + (
+            f" — greške u koracima: {', '.join(greske)}" if greske else ""
+        )
+        sharedstats["pct"] = 100
+    elif greske:
+        engine.log(f"⚠️ Knjiga gotova, ali koraci s greškom: {', '.join(greske)}", "warning")
+    return greske
+
+
 def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_controls):
     """
     Glavna entry točka. Poziva je app.py u zasebnom threadu.
@@ -604,25 +726,9 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
         if not shared_controls.get("stop") and not shared_controls.get("reset"):
             _verifier_ponovni_prolaz(engine)
 
-        # Finalizacija (isti blok kao na kraju normalnog toka)
+        # Finalizacija (P28: isti zajednicki koraci kao na kraju normalnog toka)
         if not shared_controls.get("stop") and not shared_controls.get("reset"):
-            sharedstats["status"] = "Završno oblikovanje..."
-            from bs4 import BeautifulSoup as _BS
-
-            _strip_json_artifacts_from_html(engine.html_files, log_fn=engine.log)
-            for hf in engine.html_files:
-                try:
-                    soup = _BS(hf.read_text("utf-8"), "html.parser")
-                    engine.apply_dropcap_and_toc(soup, hf)
-                    atomic_write_text(hf, str(soup), encoding="utf-8")
-                except Exception:
-                    logger.exception("[C1_kriticno] run.py:500 Exception")
-            engine.generate_ncx()
-            engine.finalize()
-            _obrada_karantene_kraj_knjige(engine)
-            _auto_stilizuj(engine.out_path, sharedstats)
-            sharedstats["status"] = "ZAVRŠENO (AUTO-RETRO)"
-            sharedstats["pct"] = 100
+            _zavrsi_knjigu(engine, sharedstats, auto_retro=True)
         return  # Izlaz — ne ulazi u main_loop() ispod
 
     engine.knjiga_mode = strategija
@@ -698,95 +804,9 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
     if not shared_controls.get("stop") and not shared_controls.get("reset"):
         _verifier_ponovni_prolaz(engine)
 
-    # ── Finalizacija ──────────────────────────────────────────────────────
+    # ── Finalizacija (P28: zajednicki koraci) ─────────────────────────────
     if not shared_controls.get("stop") and not shared_controls.get("reset"):
-        sharedstats["status"] = "Završno oblikovanje..."
-        _strip_json_artifacts_from_html(engine.html_files, log_fn=engine.log)
-        for hf in engine.html_files:
-            try:
-                soup = BeautifulSoup(hf.read_text("utf-8"), "html.parser")
-                engine.apply_dropcap_and_toc(soup, hf)
-                atomic_write_text(hf, str(soup), encoding="utf-8")
-            except Exception:
-                logger.exception("[C1_kriticno] run.py:562 Exception")
-        engine.generate_ncx()
-
-        try:
-            qs = engine.shared_stats.get("quality_scores", {})
-            if not qs and hasattr(engine, "_quality_scores"):
-                for k, v in engine._quality_scores.items():
-                    if isinstance(v, (int, float)):
-                        qs[k] = float(v)
-                    elif isinstance(v, dict) and "score" in v:
-                        qs[k] = float(v["score"])
-            if qs:
-                qs_path = engine.checkpoint_dir / "quality_scores.json"
-                atomic_write_text(qs_path, 
-                    json.dumps(qs, ensure_ascii=False, indent=2), encoding="utf-8"
-                )
-                engine.log(f"💾 Quality scores sačuvani: {len(qs)} blokova", "system")
-        except Exception as e:
-            engine.log(f"⚠️ Quality scores snimanje palo: {e}", "warning")
-
-        engine.finalize()
-
-        # ── Metadata standardizacija (dc:language=hr, preveden naslov) ──
-        try:
-            from datetime import datetime as _dt_m
-            from zipfile import ZipFile as _ZipM
-
-            from core.metadata import standardizuj_metapodatke
-
-            _out = Path(engine.shared_stats.get("output_file", ""))
-            if _out.exists():
-                with _ZipM(_out) as _z:
-                    _files = {n: _z.read(n) for n in _z.namelist() if not n.endswith("/")}
-                _opf = next((n for n in _files if n.endswith(".opf")), None)
-                if _opf:
-                    _qs = engine.shared_stats.get("quality_scores", {})
-                    _vals = [v for v in _qs.values() if isinstance(v, (int, float))]
-                    _avg = sum(_vals) / len(_vals) if _vals else None
-                    _stats = standardizuj_metapodatke(
-                        files=_files, opf_path=_opf, epub_path=str(_out),
-                        translated_at=_dt_m.now().isoformat(timespec="seconds"),
-                        quality_score=_avg,
-                        pipeline_version=getattr(engine, "model_name", "V10_TURBO"),
-                    )
-                    if _stats.get("ok"):
-                        import shutil as _sh_m
-                        _tmp = str(_out) + ".meta.tmp"
-                        with _ZipM(_tmp, "w") as _z2:
-                            if "mimetype" in _files:
-                                _z2.writestr("mimetype", _files["mimetype"], compress_type=0)
-                            for _n, _d in _files.items():
-                                if _n != "mimetype":
-                                    _z2.writestr(_n, _d)
-                        _sh_m.move(_tmp, str(_out))
-                        engine.log(f"📋 Metadata standardizovani ({_stats['booklyfi_meta_added']} polja)", "tech")
-        except Exception as _me:
-            engine.log(f"⚠ Metadata greška: {_me}", "warning")
-
-        _obrada_karantene_kraj_knjige(engine)
-        _qa_mjerac_kraj_knjige(engine)
-        _auto_stilizuj(engine.out_path, sharedstats)
-
-        # BUG #2 FIX (nastavak): Sačuvaj knjiga_mode u book_analysis.json na kraju
-        # sesije da bi ga sljedeća sesija mogla pročitati i preskočiti detekciju.
-        try:
-            ba_path = engine.checkpoint_dir / "book_analysis.json"
-            ba_data = {}
-            if ba_path.exists():
-                ba_data = json.loads(ba_path.read_text("utf-8"))
-            ba_data["knjiga_mode"] = getattr(engine, "knjiga_mode", None)
-            atomic_write_text(ba_path, 
-                json.dumps(ba_data, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-            engine.log(
-                f"💾 knjiga_mode '{ba_data['knjiga_mode']}' sačuvan u book_analysis.json",
-                "tech",
-            )
-        except Exception as e:
-            engine.log(f"⚠️ knjiga_mode snimanje palo: {e}", "warning")
+        _zavrsi_knjigu(engine, sharedstats)
 
 
 def _javi_styled_izlaz(result, epub_path, shared_stats, log, t0):
@@ -819,21 +839,50 @@ def _javi_styled_izlaz(result, epub_path, shared_stats, log, t0):
         log("javi_styled_izlaz pao: " + repr(_e), "warning")
 
 
+import threading as _threading_p28
+
+_STIL_BRAVA = _threading_p28.Lock()
+_STIL_U_TOKU: set = set()
+
+
 def _auto_stilizuj(epub_path, shared_stats=None):
-    """Automatsko stilizovanje sa sigurnim loggerom i EpubStylerManager-om."""
-    if isinstance(epub_path, str):
-        epub_path = Path(epub_path)
-    
+    """Automatsko stilizovanje.
+
+    P28: ne stilizira vec stiliziran EPUB (_STYLED), ne pokrece dvije stilizacije istog
+    fajla istodobno i uvijek vraca rjecnik ({"ok": ..., "error"/"preskoceno": ...}).
+    """
+
     def log(msg, atype="info"):
         print(f"[{atype.upper()}] {msg}")
-    
-    log(f"Pokrećem automatsko stilizovanje za: {epub_path.name}", "system")
+
+    if not epub_path:
+        log("Auto-stilizacija preskocena: nema putanje EPUB-a", "warning")
+        return {"ok": False, "error": "nema putanje EPUB-a"}
+    if isinstance(epub_path, str):
+        epub_path = Path(epub_path)
+    if epub_path.stem.upper().endswith("_STYLED"):
+        log(f"Auto-stilizacija preskocena: {epub_path.name} je vec stiliziran", "system")
+        return {"ok": True, "preskoceno": "vec stiliziran"}
+    if not epub_path.is_file():
+        log(f"Auto-stilizacija preskocena: nema fajla {epub_path}", "warning")
+        return {"ok": False, "error": f"nema fajla {epub_path.name}"}
+    kljuc = str(epub_path.resolve())
+    with _STIL_BRAVA:
+        if kljuc in _STIL_U_TOKU:
+            log(f"Auto-stilizacija preskocena: {epub_path.name} se vec stilizira", "system")
+            return {"ok": True, "preskoceno": "stilizacija vec u toku"}
+        _STIL_U_TOKU.add(kljuc)
     try:
+        log(f"Pokrećem automatsko stilizovanje za: {epub_path.name}", "system")
         from epub.manager import EpubStylerManager
+
         manager = EpubStylerManager(epub_path=epub_path, log_callback=log)
         import time as _tm_s
+
         _t0 = _tm_s.time() - 2
         result = manager.stilizuj()
+        if not isinstance(result, dict):
+            result = {"ok": False, "error": "stilizator nije vratio rezultat"}
         _javi_styled_izlaz(result, epub_path, shared_stats, log, _t0)
         if result.get("ok"):
             log(f"Auto-stilizacija uspješno završena. Obrađeno poglavlja: {result.get('chapters')}", "success")
@@ -842,4 +891,7 @@ def _auto_stilizuj(epub_path, shared_stats=None):
         return result
     except Exception as e:
         log(f"Auto-stilizacija izuzetak: {type(e).__name__}: {e}", "warning")
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    finally:
+        with _STIL_BRAVA:
+            _STIL_U_TOKU.discard(kljuc)
