@@ -254,7 +254,7 @@ async def tocka_popravak(self, out, original_chunk, stem_key, chunk_idx,
                 prompt, chunk_idx, uloga="VERIFIER", filename=file_name,
                 sys_override=sys_p, tip_bloka=tip_bloka)
 
-        res2 = await provjeri_blok_async(original_chunk, novo_chk, glosar or {}, fleet=_fleet)
+        res2 = await provjeri_blok_async(original_chunk, novo_tijelo, glosar or {}, fleet=_fleet)  # S07: bez zaglavlja
         n_old = len(out.get("greske") or [])
         n_new = len(res2.get("greske") or []) if res2.get("provjeren") else None
         ozn_old = oznaka_bloka({"provjeren": True, "greske": out.get("greske"),

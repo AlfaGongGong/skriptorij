@@ -285,9 +285,10 @@ async def _verifikuj_s_popravkom(self, finalno, original_chunk, stem_key, chunk_
         out2 = sazetak(res2)
         ozn2 = oznaka_bloka(res2)
         score_new = res2.get("score") if isinstance(res2, dict) else None
-        bolji = bool(res2.get("provjeren")) and (ozn2 == "ok" or (isinstance(score_new, (int, float)) and score_new > score_old))
+        from processing.verifier_tocka import je_bolji as _je_bolji  # S07 (R9-15)
+        bolji, _razlog_bolji = _je_bolji(out.get("greske"), res2, ozn_old, ozn2)
         if not bolji:
-            _upisi_zapis(self, stem_key, dict(zapis, popravljen=False, razlog="nije_bolji", pokusaj_score=score_new))
+            _upisi_zapis(self, stem_key, dict(zapis, popravljen=False, razlog="nije_bolji", detalj=_razlog_bolji, pokusaj_score=score_new))
             return out
 
         stari = p_chk.read_text("utf-8", errors="ignore")
