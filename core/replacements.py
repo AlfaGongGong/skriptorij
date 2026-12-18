@@ -107,6 +107,9 @@ def apply_to_text(text: str, rules: list[Rule]) -> tuple[str, list[Fire]]:
     """Primijeni pravila na plain tekst. Vraca (novi_tekst, fires)."""
     fires: list[Fire] = []
     for rule in rules:
+        # S10 (R10c-3): ne-regex pravilo ne moze pogoditi ako doslovni uzorak nije u tekstu
+        if rule.mode != "regex" and rule.search and rule.search not in text:
+            continue
 
         def repl(m, _r=rule):
             return _r.replace
