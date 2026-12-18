@@ -1605,6 +1605,177 @@ def _ct_naslov_en(html: str) -> bool:
     return False
 
 
+# ── [S05] R2-10: zajednicke kapije prije upisa bloka (prije dvije kopije: lektura i prijevod) ──
+
+
+def _gate_cirilica(self, finalno, file_name, chunk_idx):
+    """Gate: cirilica -> latinica (automatski), ekavizmi samo upozorenje."""
+    try:
+        from core.gate_provjere import gate_blok
+
+        finalno, _gate_info = gate_blok(finalno)
+        if _gate_info:
+            self.log(f"[{file_name}] Blok {chunk_idx}: 🛡 gate: {_gate_info}", "warning")
+    except Exception as _ge:
+        self.log(f"[{file_name}] Blok {chunk_idx}: gate greška: {_ge}", "warning")
+    return finalno
+
+
+def _kapija_en_rec(self, finalno, file_name, chunk_idx, u_cemu):
+    """EN recenice u gotovom tekstu. Vraca 'EN_REC' kad blok treba odbiti, inace None."""
+    try:
+        _n = _en_recenice(finalno)
+        if _n >= 2 and _kapija_odbij(self, file_name, chunk_idx):  # M03_KAPIJE
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 {_n} EN rečenica u {u_cemu} — odbijam upis, pokušavam ponovo.",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return "EN_REC"
+    except Exception as _e:
+        self.log(f"[{file_name}] Blok {chunk_idx}: EN kapija greška: {_e}", "warning")
+    return None
+
+
+async def _kapija_classla(self, finalno, file_name, chunk_idx, oznaka):
+    """classla: strani tekst (UPOS X) u HR bloku; offline model u zasebnoj niti."""
+    if _os.environ.get("BOOKLYFI_CLASSLA", "1") == "0":
+        return None
+    try:
+        from core.classla_provjera import analiza as _cl_an
+
+        _cl = await asyncio.to_thread(_cl_an, finalno)
+        if (
+            _cl
+            and _cl["udio_x"] >= 0.3
+            and _cl.get("udio_x_mala", _cl["udio_x"]) >= 0.2
+            and _cl["rijeci"] >= 60
+            and "NEPREVEDENO" not in finalno
+        ):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 classla ({oznaka}): strani tekst "
+                f"(X={_cl['udio_x']:.0%}, mala={_cl.get('udio_x_mala', 0):.0%}, {_cl['sumnjive_rec']} rečenica) — odbijam upis, pokušavam ponovo.",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return "EN_REC"
+        if _cl and _cl["sumnjive_rec"] >= 1:
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ⚠️ classla: 1 sumnjiva rečenica {_cl['primjeri'][:1]}",
+                "warning",
+            )
+    except Exception as _ce:
+        self.log(f"[{file_name}] Blok {chunk_idx}: classla greška: {_ce}", "warning")
+    return None
+
+
+def _kapija_lek_izostavljeno(self, chunk, finalno, file_name, chunk_idx):
+    """Samo lektura: lektor je izostavio dijelove teksta."""
+    try:
+        from core.lektura_provjera import izostavljeno as _lek_izo
+
+        _iz = _lek_izo(chunk, finalno)
+        if _iz["udio"] >= 0.15:
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ✂️ lektura izostavila {_iz['udio']:.0%} teksta "
+                f"({_iz['ispao']} rečenica, npr. \u201c{_iz['primjer']}\u201d) — odbijam upis, pokušavam ponovo.",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return "LEKTURA_IZOSTAVLJENO"
+        if _iz.get("kratke_izgubljene", 0) >= 3:  # R10a-10
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz['kratke_izgubljene']} kratkih rečenica/replika manje u izlazu",
+                "warning",
+            )
+        if _iz["ispao"]:
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz['ispao']} rečenica bez para u izlazu "
+                f"({_iz['udio']:.0%}) \u201c{_iz['primjer']}\u201d",
+                "warning",
+            )
+    except Exception as _le:
+        self.log(f"[{file_name}] Blok {chunk_idx}: lektura guard greška: {_le}", "warning")
+    return None
+
+
+async def _kapije_ct_glosar_oov(self, finalno, file_name, chunk_idx, rel_glosar, oznaka):
+    """Naslov poglavlja na EN, neprevedeni termini iz glosara, nepoznate rijeci (hunspell)."""
+    if _ct_naslov_en(finalno) and _kapija_odbij(self, file_name, chunk_idx):
+        self.log(
+            f"[{file_name}] Blok {chunk_idx}: 🇬🇧 naslov poglavlja ostao engleski ({oznaka}) — odbijam upis, pokušavam ponovo.",
+            "warning",
+        )
+        self.chunk_skips += 1
+        return "EN_REC"
+    try:
+        from core.oov_kapija import glosar_neprevedeno as _gl_np
+
+        _gl = _gl_np(rel_glosar, finalno)
+        if _gl and _kapija_odbij(self, file_name, chunk_idx):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 glosar: neprevedeno " + ", ".join(_gl[:5])
+                + f" ({oznaka}) — odbijam upis, pokušavam ponovo.",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return "EN_REC"
+    except Exception as _gl_e:
+        self.log(f"[{file_name}] Blok {chunk_idx}: glosar guard greška: {_gl_e}", "warning")
+    try:
+        from core.oov_kapija import provjeri as _oov_pr
+
+        _oov_r = await asyncio.to_thread(_oov_pr, finalno)
+        if _oov_r["odbij"] and _kapija_odbij(self, file_name, chunk_idx):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 kapija ({oznaka}): {_oov_r['razlog']} — odbijam upis, pokušavam ponovo.",
+                "warning",
+            )
+            self.chunk_skips += 1
+            return "EN_REC"
+    except Exception as _oe:
+        self.log(f"[{file_name}] Blok {chunk_idx}: kapija greška: {_oe}", "warning")
+    return None
+
+
+def _kapija_g3(self, chunk, finalno, rel_glosar, file_name, chunk_idx):
+    """G3: deterministicka strukturna kapija (odlomci, brojevi, imena, replike, negacije). Samo prijevod."""
+    try:
+        from core.quality import _je_nonprose_blok as _g3_nonprose
+        from core.strukturna_kapija import provjeri as _g3_provjeri
+
+        if _os.environ.get("BOOKLYFI_G3", "1") != "0" and "NEPREVEDENO" not in finalno and not _g3_nonprose(chunk):
+            _g3_r = _g3_provjeri(chunk, finalno, rel_glosar)
+            if _g3_r and _kapija_odbij(self, file_name, chunk_idx):
+                self.log(
+                    f"[{file_name}] Blok {chunk_idx}: 🧱 G3 struktura: " + "; ".join(_g3_r[:3])
+                    + " — odbijam upis, pokušavam ponovo.",
+                    "warning",
+                )
+                self.chunk_skips += 1
+                return "STRUKT"
+            elif _g3_r:
+                self.log(
+                    f"[{file_name}] Blok {chunk_idx}: G3 struktura (prihvaćeno, fail-open): " + "; ".join(_g3_r[:3]),
+                    "warning",
+                )
+    except Exception as _g3e:
+        self.log(f"[{file_name}] Blok {chunk_idx}: G3 greška: {_g3e}", "warning")
+    return None
+
+
+def _kapija_prekinut(self, chunk, finalno, file_name, chunk_idx):
+    """Tekst prekinut usred recenice."""
+    if _je_prekinut_tekst(chunk, finalno):
+        self.log(
+            f"[{file_name}] Blok {chunk_idx}: ✂️ Tekst prekinut (nema interpunkcije na kraju) — odbijam upis, pokušavam ponovo.",
+            "warning",
+        )
+        self.chunk_skips += 1
+        return "TRUNCATED"
+    return None
+
+
 async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file_name):
     """
     Obrađuje jedan HTML chunk kroz AI pipeline.
@@ -1871,115 +2042,19 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
             )
             finalno = sirovo
 
-        # P2.15 gate: ćirilica -> latinica (automatski), ekavizmi samo upozorenje
-        try:
-            from core.gate_provjere import gate_blok
-            finalno, _gate_info = gate_blok(finalno)
-            if _gate_info:
-                self.log(f"[{file_name}] Blok {chunk_idx}: 🛡 gate: {_gate_info}", "warning")
-        except Exception as _ge:
-            self.log(f"[{file_name}] Blok {chunk_idx}: gate greška: {_ge}", "warning")
-
-        # P2.15 LEKTURA guardovi: EN rečenice, strani tekst (classla), izostavljeni dijelovi
-        try:
-            _en_rec_l = _en_recenice(finalno)
-            if _en_rec_l >= 2 and _kapija_odbij(self, file_name, chunk_idx):  # M03_KAPIJE
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: 🇬🇧 {_en_rec_l} EN rečenica u lekturi — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "EN_REC"
-            if __import__("os").environ.get("BOOKLYFI_CLASSLA", "1") != "0":
-                from core.classla_provjera import analiza as _cl_an_l
-
-                _cl_l = await asyncio.to_thread(_cl_an_l, finalno)
-                if (
-                    _cl_l
-                    and _cl_l["udio_x"] >= 0.3
-                    and _cl_l.get("udio_x_mala", _cl_l["udio_x"]) >= 0.2
-                    and _cl_l["rijeci"] >= 60
-                    and "NEPREVEDENO" not in finalno
-                ):
-                    self.log(
-                        f"[{file_name}] Blok {chunk_idx}: 🇬🇧 classla (lektura): strani tekst "
-                        f"(X={_cl_l['udio_x']:.0%}) — odbijam upis, pokušavam ponovo.",
-                        "warning",
-                    )
-                    self.chunk_skips += 1
-                    return None, "EN_REC"
-            from core.lektura_provjera import izostavljeno as _lek_izo
-
-            _iz_l = _lek_izo(chunk, finalno)
-            if _iz_l["udio"] >= 0.15:
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: ✂️ lektura izostavila {_iz_l['udio']:.0%} teksta "
-                    f"({_iz_l['ispao']} rečenica, npr. “{_iz_l['primjer']}”) — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "LEKTURA_IZOSTAVLJENO"
-            if _iz_l.get("kratke_izgubljene", 0) >= 3:  # R10a-10
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz_l['kratke_izgubljene']} kratkih rečenica/replika manje u izlazu",
-                    "warning",
-                )
-            if _iz_l["ispao"]:
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: ⚠️ lektura: {_iz_l['ispao']} rečenica bez para u izlazu "
-                    f"({_iz_l['udio']:.0%}) “{_iz_l['primjer']}”",
-                    "warning",
-                )
-        except Exception as _le:
-            self.log(f"[{file_name}] Blok {chunk_idx}: lektura guard greška: {_le}", "warning")
-
-        # P2.21 naslov EN guard (lektura)
-        if _ct_naslov_en(finalno) and _kapija_odbij(self, file_name, chunk_idx):
-            self.log(
-                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 naslov poglavlja ostao engleski (lektura) — odbijam upis, pokušavam ponovo.",
-                "warning",
-            )
-            self.chunk_skips += 1
-            return None, "EN_REC"
-
-        # P2.23 glosar guard: EN termin iz glosara ostao u HR tekstu (lektura)
-        try:
-            from core.oov_kapija import glosar_neprevedeno as _gl_np
-
-            _gl_l = _gl_np(rel_glosar, finalno)
-            if _gl_l and _kapija_odbij(self, file_name, chunk_idx):
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: 🇬🇧 glosar: neprevedeno " + ", ".join(_gl_l[:5]) + " (lektura) — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "EN_REC"
-        except Exception as _gl_e:
-            self.log(f"[{file_name}] Blok {chunk_idx}: glosar guard greška: {_gl_e}", "warning")
-
-        # P2.18 kapija: engleski tekst / nepoznate rijeci (hunspell) u lekturi
-        try:
-            from core.oov_kapija import provjeri as _oov_l
-
-            _oov_rl = await asyncio.to_thread(_oov_l, finalno)
-            if _oov_rl["odbij"] and _kapija_odbij(self, file_name, chunk_idx):
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: 🇬🇧 kapija (lektura): {_oov_rl['razlog']} — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "EN_REC"
-        except Exception as _oe:
-            self.log(f"[{file_name}] Blok {chunk_idx}: kapija greška: {_oe}", "warning")
-
-        # FIX 1.7: Provera prekinutog teksta
-        if _je_prekinut_tekst(chunk, finalno):
-            self.log(
-                f"[{file_name}] Blok {chunk_idx}: ✂️ Tekst prekinut (nema interpunkcije na kraju) — odbijam upis, pokušavam ponovo.",
-                "warning",
-            )
-            self.chunk_skips += 1
-            return None, "TRUNCATED"
+        # [S05] R2-10: zajednicke kapije (jedna kopija za lekturu i prijevod)
+        finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
+        _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "lekturi")
+        if _razlog is None:
+            _razlog = await _kapija_classla(self, finalno, file_name, chunk_idx, "lektura")
+        if _razlog is None:
+            _razlog = _kapija_lek_izostavljeno(self, chunk, finalno, file_name, chunk_idx)
+        if _razlog is None:
+            _razlog = await _kapije_ct_glosar_oov(self, finalno, file_name, chunk_idx, rel_glosar, "lektura")
+        if _razlog is None:
+            _razlog = _kapija_prekinut(self, chunk, finalno, file_name, chunk_idx)
+        if _razlog is not None:
+            return None, _razlog
 
         _chk_write(
             self,
@@ -2343,122 +2418,19 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         )
         finalno = sirovo
 
-    # P2.15 gate: ćirilica -> latinica (automatski), ekavizmi samo upozorenje
-    try:
-        from core.gate_provjere import gate_blok
-        finalno, _gate_info = gate_blok(finalno)
-        if _gate_info:
-            self.log(f"[{file_name}] Blok {chunk_idx}: 🛡 gate: {_gate_info}", "warning")
-    except Exception as _ge:
-        self.log(f"[{file_name}] Blok {chunk_idx}: gate greška: {_ge}", "warning")
-
-    # P2.14: rečenična EN provjera prije upisa .chk
-    _en_rec = _en_recenice(finalno)
-    if _en_rec >= 2 and _kapija_odbij(self, file_name, chunk_idx):  # M03_KAPIJE
-        self.log(
-            f"[{file_name}] Blok {chunk_idx}: 🇬🇧 {_en_rec} EN rečenica u prijevodu — odbijam upis, pokušavam ponovo.",
-            "warning",
-        )
-        self.chunk_skips += 1
-        return None, "EN_REC"
-
-    # P2.21 naslov EN guard (prijevod)
-    if _ct_naslov_en(finalno) and _kapija_odbij(self, file_name, chunk_idx):
-        self.log(
-            f"[{file_name}] Blok {chunk_idx}: 🇬🇧 naslov poglavlja ostao engleski — odbijam upis, pokušavam ponovo.",
-            "warning",
-        )
-        self.chunk_skips += 1
-        return None, "EN_REC"
-
-    # P2.23 glosar guard: EN termin iz glosara ostao u HR tekstu (prijevod)
-    try:
-        from core.oov_kapija import glosar_neprevedeno as _gl_np
-
-        _gl_l = _gl_np(rel_glosar, finalno)
-        if _gl_l and _kapija_odbij(self, file_name, chunk_idx):
-            self.log(
-                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 glosar: neprevedeno " + ", ".join(_gl_l[:5]) + " (prijevod) — odbijam upis, pokušavam ponovo.",
-                "warning",
-            )
-            self.chunk_skips += 1
-            return None, "EN_REC"
-    except Exception as _gl_e:
-        self.log(f"[{file_name}] Blok {chunk_idx}: glosar guard greška: {_gl_e}", "warning")
-
-    # P2.18 kapija: engleski tekst / nepoznate rijeci (hunspell) u prijevodu
-    try:
-        from core.oov_kapija import provjeri as _oov_p
-
-        _oov_rp = await asyncio.to_thread(_oov_p, finalno)
-        if _oov_rp["odbij"] and _kapija_odbij(self, file_name, chunk_idx):
-            self.log(
-                f"[{file_name}] Blok {chunk_idx}: 🇬🇧 kapija (prijevod): {_oov_rp['razlog']} — odbijam upis, pokušavam ponovo.",
-                "warning",
-            )
-            self.chunk_skips += 1
-            return None, "EN_REC"
-    except Exception as _oe2:
-        self.log(f"[{file_name}] Blok {chunk_idx}: kapija greška: {_oe2}", "warning")
-
-    # P2.15 classla: strani tekst (UPOS X) u HR bloku; offline model, u zasebnoj niti
-    if __import__("os").environ.get("BOOKLYFI_CLASSLA", "1") != "0":
-        try:
-            from core.classla_provjera import analiza as _cl_an
-
-            _cl = await asyncio.to_thread(_cl_an, finalno)
-            if (
-                _cl
-                and _cl["udio_x"] >= 0.3
-                and _cl.get("udio_x_mala", _cl["udio_x"]) >= 0.2
-                and _cl["rijeci"] >= 60
-                and "NEPREVEDENO" not in finalno
-            ):
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: 🇬🇧 classla: strani tekst "
-                    f"(X={_cl['udio_x']:.0%}, mala={_cl.get('udio_x_mala', 0):.0%}, {_cl['sumnjive_rec']} rečenica) — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "EN_REC"
-            elif _cl and _cl["sumnjive_rec"] >= 1:
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: ⚠️ classla: 1 sumnjiva rečenica {_cl['primjeri'][:1]}",
-                    "warning",
-                )
-        except Exception as _ce:
-            self.log(f"[{file_name}] Blok {chunk_idx}: classla greška: {_ce}", "warning")
-
-    # G3: deterministicka strukturna kapija (odlomci, brojevi, imena, replike, negacije)
-    try:
-        from core.strukturna_kapija import provjeri as _g3_provjeri
-        from core.quality import _je_nonprose_blok as _g3_nonprose
-
-        if _os.environ.get("BOOKLYFI_G3", "1") != "0" and "NEPREVEDENO" not in finalno and not _g3_nonprose(chunk):
-            _g3_r = _g3_provjeri(chunk, finalno, rel_glosar)
-            if _g3_r and _kapija_odbij(self, file_name, chunk_idx):
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: 🧱 G3 struktura: " + "; ".join(_g3_r[:3]) + " — odbijam upis, pokušavam ponovo.",
-                    "warning",
-                )
-                self.chunk_skips += 1
-                return None, "STRUKT"
-            elif _g3_r:
-                self.log(
-                    f"[{file_name}] Blok {chunk_idx}: G3 struktura (prihvaćeno, fail-open): " + "; ".join(_g3_r[:3]),
-                    "warning",
-                )
-    except Exception as _g3e:
-        self.log(f"[{file_name}] Blok {chunk_idx}: G3 greška: {_g3e}", "warning")
-
-    # FIX 1.7: Provera prekinutog teksta
-    if _je_prekinut_tekst(chunk, finalno):
-        self.log(
-            f"[{file_name}] Blok {chunk_idx}: ✂️ Tekst prekinut (nema interpunkcije na kraju) — odbijam upis, pokušavam ponovo.",
-            "warning",
-        )
-        self.chunk_skips += 1
-        return None, "TRUNCATED"
+    # [S05] R2-10: zajednicke kapije (jedna kopija za lekturu i prijevod)
+    finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
+    _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "prijevodu")
+    if _razlog is None:
+        _razlog = await _kapije_ct_glosar_oov(self, finalno, file_name, chunk_idx, rel_glosar, "prijevod")
+    if _razlog is None:
+        _razlog = await _kapija_classla(self, finalno, file_name, chunk_idx, "prijevod")
+    if _razlog is None:
+        _razlog = _kapija_g3(self, chunk, finalno, rel_glosar, file_name, chunk_idx)
+    if _razlog is None:
+        _razlog = _kapija_prekinut(self, chunk, finalno, file_name, chunk_idx)
+    if _razlog is not None:
+        return None, _razlog
 
     if "[[NEPREVEDENO" in (finalno or ""):  # P14: marker nije prijevod
         self.log(

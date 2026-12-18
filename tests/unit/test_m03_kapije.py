@@ -35,10 +35,18 @@ def test_chk_write_brise_brojac(tmp_path):
     assert s._kapija_br[("f", 2)] == 1
 
 
-def test_en_recenice_idu_kroz_kapija_odbij():
-    src = (ROOT / "processing/pipeline.py").read_text("utf-8")
-    assert "if _en_rec >= 2 and _kapija_odbij(self, file_name, chunk_idx):" in src
-    assert "if _en_rec_l >= 2 and _kapija_odbij(self, file_name, chunk_idx):" in src
+def test_en_recenice_idu_kroz_kapija_odbij(monkeypatch, tmp_path):
+    # [S05] R2-10: lektura i prijevod dijele _kapija_en_rec, a ona ide kroz _kapija_odbij
+    import inspect
+
+    import processing.pipeline as pl
+    monkeypatch.setattr(pl, "_hr_oznaci", lambda *a, **k: None)
+    monkeypatch.setattr(pl, "_en_recenice", lambda t: 3)
+    s = _Lazni(tmp_path)
+    s.chunk_skips = 0
+    r = [pl._kapija_en_rec(s, "x", "f", 1, "prijevodu") for _ in range(3)]
+    assert r == ["EN_REC", "EN_REC", None]
+    assert inspect.getsource(pl.process_chunk_with_ai).count("_kapija_en_rec(self") == 2
 
 
 def test_popravak_kapija_odbija_en_recenice():
