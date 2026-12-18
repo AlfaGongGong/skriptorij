@@ -1062,9 +1062,12 @@ class SkriptorijAllInOne:
     # ── RETRO / REVIZIJA delegacija ───────────────────────────────────────────
 
     async def send_to_fix(self, score_threshold: float = None):
+        from core.quality import _QUALITY_RESCUE_THRESHOLD
         from processing.retro import send_to_fix
 
-        return await send_to_fix(self, score_threshold or 6.5)
+        if score_threshold is None:  # [S04b] R15b-16: jedinstveni prag kvalitete
+            score_threshold = _QUALITY_RESCUE_THRESHOLD
+        return await send_to_fix(self, score_threshold)
 
     async def retroaktivna_relektura_v10(self, *args, **kwargs):
         from processing.retro import retroaktivna_relektura_v10
@@ -1072,7 +1075,7 @@ class SkriptorijAllInOne:
         await retroaktivna_relektura_v10(self, *args, **kwargs)
 
     def retroaktivna_rod_korekcija(
-        self, samo_loše: bool = False, bad_threshold: float = 6.5
+        self, samo_loše: bool = False, bad_threshold: float = None
     ) -> dict:
         """
         Deterministička retroaktivna korekcija miješanja roda nad .chk fajlovima.
@@ -1085,8 +1088,11 @@ class SkriptorijAllInOne:
         Returns:
             dict s statistikom: obradjeno, korigovano, korekcija_ukupno, po_fajlu
         """
+        from core.quality import _QUALITY_RESCUE_THRESHOLD
         from processing.retro import retroaktivna_rod_korekcija
 
+        if bad_threshold is None:  # [S04b] R15b-16: jedinstveni prag kvalitete
+            bad_threshold = _QUALITY_RESCUE_THRESHOLD
         return retroaktivna_rod_korekcija(
             self, samo_loše=samo_loše, bad_threshold=bad_threshold
         )
