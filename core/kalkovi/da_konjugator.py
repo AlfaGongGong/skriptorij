@@ -23,7 +23,7 @@ import re
 logger = logging.getLogger(__name__)
 
 try:
-    from .glagoli_mapa import dobij_glagol, dobij_modal_lice
+    from .glagoli_mapa import dobij_glagol_citanja, dobij_modal_lica
 
     _MAPA_OK = True
 except ImportError:
@@ -77,19 +77,22 @@ def _konjuguj_segment(tekst: str, agresivno: bool) -> tuple[str, int]:
         modal = match.group(1)
         glagol = match.group(2)
 
-        modal_lice = dobij_modal_lice(modal)
-        if not modal_lice:
+        # S13 (R11c-9): oblik moze vrijediti za vise lica; trazi se zajednicko lice, a infinitiv mora biti jedinstven
+        modal_lica = dobij_modal_lica(modal)
+        if not modal_lica:
             return match.group(0)
 
-        glagol_info = dobij_glagol(glagol)
-        if not glagol_info:
+        citanja = dobij_glagol_citanja(glagol)
+        if not citanja:
             return match.group(0)
 
-        infinitiv, glagol_lice = glagol_info
-
-        # Provjeri ista lica
-        if not agresivno and modal_lice != glagol_lice:
+        if agresivno:
+            infinitivi = {citanja[0][0]}
+        else:
+            infinitivi = {inf for inf, lice in citanja if lice in modal_lica}
+        if len(infinitivi) != 1:
             return match.group(0)
+        infinitiv = next(iter(infinitivi))
 
         broj += 1
         return f"{modal} {infinitiv}"

@@ -22,7 +22,6 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     ("biti", "jesam", "jesi", "jest", "jesmo", "jeste", "jesu"),
     # ── htjeti (nepravilan) ──
     ("htjeti", "hoću", "hoćeš", "hoće", "hoćemo", "hoćete", "hoće"),
-    ("htjeti", "htjednem", "htjedneš", "htjedne", "htjednemo", "htjednete", "htjednu"),
     # ── željeti ──
     ("željeti", "želim", "želiš", "želi", "želimo", "želite", "žele"),
     # ── moći (nepravilan) ──
@@ -38,21 +37,19 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     # ── umjeti ──
     ("umjeti", "umijem", "umiješ", "umije", "umijemo", "umijete", "umiju"),
     # ── smjeti / moći (alternativni oblik) ──
-    ("htjeti", "želim", "želiš", "želi", "želimo", "želite", "žele"),
     # ═══════════════════════════════════════════════════════════════════════
     # PRAVILNI GLAGOLI NA -ATI (a-konjugacija)
     # ═══════════════════════════════════════════════════════════════════════
     ("raditi", "radim", "radiš", "radi", "radimo", "radite", "rade"),
     ("davati", "dajem", "daješ", "daje", "dajemo", "dajete", "daju"),
-    ("dati", "dam", "daš", "da", "damo", "date", "daju"),
+    ("dati", "dam", "daš", "", "damo", "date", "daju"),
     ("imati", "imam", "imaš", "ima", "imamo", "imate", "imaju"),
     ("gledati", "gledam", "gledaš", "gleda", "gledamo", "gledate", "gledaju"),
     ("vidjeti", "vidim", "vidiš", "vidi", "vidimo", "vidite", "vide"),
-    ("gledati", "gledam", "gledaš", "gleda", "gledamo", "gledate", "gledaju"),
     ("slušati", "slušam", "slušaš", "sluša", "slušamo", "slušate", "slušaju"),
     ("čuti", "čujem", "čuješ", "čuje", "čujemo", "čujete", "čuju"),
     ("govoriti", "govorim", "govoriš", "govori", "govorimo", "govorite", "govore"),
-    ("reći", "rečem", "rečeš", "reče", "rečemo", "rečete", "reku"),
+    ("reći", "rečem", "rečeš", "reče", "rečemo", "rečete", ""),
     ("kazati", "kažem", "kažeš", "kaže", "kažemo", "kažete", "kažu"),
     ("pitati", "pitam", "pitaš", "pita", "pitamo", "pitate", "pitaju"),
     (
@@ -121,7 +118,6 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     ("mrziti", "mrzim", "mrziš", "mrzi", "mrzimo", "mrzite", "mrze"),
     ("braniti", "branim", "braniš", "brani", "branimo", "branite", "brane"),
     ("napadati", "napadam", "napadaš", "napada", "napadamo", "napadate", "napadaju"),
-    ("braniti", "branim", "braniš", "brani", "branimo", "branite", "brane"),
     (
         "počinjati",
         "počinjem",
@@ -232,12 +228,10 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     ),
     ("otići", "odem", "odeš", "ode", "odemo", "odete", "odu"),
     ("poći", "pođem", "pođeš", "pođe", "pođemo", "pođete", "pođu"),
-    ("doći", "dođem", "dođeš", "dođe", "dođemo", "dođete", "dođu"),
     ("doći", "stižem", "stižeš", "stiže", "stižemo", "stižete", "stižu"),
     ("stizati", "stižem", "stižeš", "stiže", "stižemo", "stižete", "stižu"),
     ("putovati", "putujem", "putuješ", "putuje", "putujemo", "putujete", "putuju"),
     ("voziti", "vozim", "voziš", "vozi", "vozimo", "vozite", "voze"),
-    ("letjeti", "letim", "letiš", "leti", "letimo", "letite", "lete"),
     # ═══════════════════════════════════════════════════════════════════════
     # GLAGOLI PERCEPCIJE I MENTALNIH AKTIVNOSTI
     # ═══════════════════════════════════════════════════════════════════════
@@ -271,7 +265,6 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
         "vjeruju",
     ),
     ("sumnjati", "sumnjam", "sumnjaš", "sumnja", "sumnjamo", "sumnjate", "sumnjaju"),
-    ("nadati", "nadam", "nadaš", "nada", "nadamo", "nadate", "nadaju"),
     (
         "planirati",
         "planiram",
@@ -319,11 +312,8 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     # GLAGOLI MANIPULACIJE
     # ═══════════════════════════════════════════════════════════════════════
     ("uzeti", "uzmem", "uzmeš", "uzme", "uzmemo", "uzmete", "uzmu"),
-    ("dati", "dam", "daš", "da", "damo", "date", "daju"),
     ("primiti", "primim", "primiš", "primi", "primimo", "primite", "prime"),
     ("poslati", "pošaljem", "pošalješ", "pošalje", "pošaljemo", "pošaljete", "pošalju"),
-    ("kupiti", "kupim", "kupiš", "kupi", "kupimo", "kupite", "kupe"),
-    ("prodati", "prodajem", "prodaješ", "prodaje", "prodajemo", "prodajete", "prodaju"),
     ("krasti", "kradem", "kradeš", "krade", "krademo", "kradete", "kradu"),
     # ═══════════════════════════════════════════════════════════════════════
     # GLAGOLI STANJA I POSTOJANJA
@@ -370,7 +360,6 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
     # ═══════════════════════════════════════════════════════════════════════
     ("pomoći", "pomognem", "pomogneš", "pomogne", "pomognemo", "pomognete", "pomognu"),
     ("pomagati", "pomažem", "pomažeš", "pomaže", "pomažemo", "pomažete", "pomažu"),
-    ("raditi", "radim", "radiš", "radi", "radimo", "radite", "rade"),
     ("uraditi", "uradim", "uradiš", "uradi", "uradimo", "uradite", "urade"),
     (
         "napraviti",
@@ -400,7 +389,6 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
         "iskoristite",
         "iskoriste",
     ),
-    ("trebati", "trebam", "trebaš", "treba", "trebamo", "trebate", "trebaju"),
     (
         "vrijediti",
         "vrijedim",
@@ -429,24 +417,7 @@ GLAGOLI_PARADIGME: list[tuple[str, str, str, str, str, str, str]] = [
         "djeluju",
     ),
     ("sjećati", "sjećam", "sjećaš", "sjeća", "sjećamo", "sjećate", "sjećaju"),
-    ("pamtiti", "pamtim", "pamtiš", "pamti", "pamtimo", "pamtite", "pamte"),
-    (
-        "vjerovati",
-        "vjerujem",
-        "vjeruješ",
-        "vjeruje",
-        "vjerujemo",
-        "vjerujete",
-        "vjeruju",
-    ),
-    ("nadati", "nadam", "nadaš", "nada", "nadamo", "nadate", "nadaju"),
-    ("čekati", "čekam", "čekaš", "čeka", "čekamo", "čekate", "čekaju"),
-    ("čekati", "čekam", "čekaš", "čeka", "čekamo", "čekate", "čekaju"),
-    ("voljeti", "volim", "voliš", "voli", "volimo", "volite", "vole"),
-    ("mrziti", "mrzim", "mrziš", "mrzi", "mrzimo", "mrzite", "mrze"),
     ("svidjeti", "svidim", "svidiš", "svidi", "svidimo", "svidite", "svide"),
-    ("umjeti", "umijem", "umiješ", "umije", "umijemo", "umijete", "umiju"),
-    ("znati", "znam", "znaš", "zna", "znamo", "znate", "znaju"),
 ]
 
 
@@ -479,7 +450,6 @@ MODALI_1SG: frozenset = frozenset(
         "moram",
         "smijem",
         "trebam",
-        "znam",
         "umijem",
         "počinjem",
         "prestajem",
@@ -502,7 +472,6 @@ MODALI_2SG: frozenset = frozenset(
         "moraš",
         "smiješ",
         "trebaš",
-        "znaš",
         "umiješ",
         "počinješ",
         "prestaješ",
@@ -524,7 +493,6 @@ MODALI_3SG: frozenset = frozenset(
         "mora",
         "smije",
         "treba",
-        "zna",
         "umije",
         "počinje",
         "prestaje",
@@ -546,7 +514,6 @@ MODALI_1PL: frozenset = frozenset(
         "moramo",
         "smijemo",
         "trebamo",
-        "znamo",
         "umijemo",
         "počinjemo",
         "prestajemo",
@@ -568,7 +535,6 @@ MODALI_2PL: frozenset = frozenset(
         "morate",
         "smijete",
         "trebate",
-        "znate",
         "umijete",
         "počinjete",
         "prestajete",
@@ -590,7 +556,6 @@ MODALI_3PL: frozenset = frozenset(
         "moraju",
         "smiju",
         "trebaju",
-        "znaju",
         "umiju",
         "počinju",
         "prestaju",
@@ -615,6 +580,40 @@ for _skup, _lice in (
 ):
     for _m in _skup:
         MODALI_LICA.setdefault(_m, _lice)
+
+
+# S13 (R11c-9): oblici koji vrijede za vise lica ("mogu" = 1sg i 3pl) se ne rjesavaju "prvi pobjeduje"
+GLAGOLI_CITANJA: dict[str, list] = {}
+for _par in GLAGOLI_PARADIGME:
+    for _oblik, _lice in zip(_par[1:], ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")):
+        if _oblik:
+            _l = GLAGOLI_CITANJA.setdefault(_oblik, [])
+            if (_par[0], _lice) not in _l:
+                _l.append((_par[0], _lice))
+
+MODALI_LICA_SVA: dict[str, set] = {}
+for _skup, _lice in (
+    (MODALI_1SG, "1sg"),
+    (MODALI_2SG, "2sg"),
+    (MODALI_3SG, "3sg"),
+    (MODALI_1PL, "1pl"),
+    (MODALI_2PL, "2pl"),
+    (MODALI_3PL, "3pl"),
+):
+    for _m in _skup:
+        MODALI_LICA_SVA.setdefault(_m, set()).add(_lice)
+MODALI_LICA_SVA.setdefault("mogu", set()).update({"1sg", "3pl"})
+
+
+def dobij_glagol_citanja(oblik: str) -> list:
+    """Sva citanja oblika: [(infinitiv, lice), ...]."""
+    return list(GLAGOLI_CITANJA.get(oblik.lower(), []))
+
+
+def dobij_modal_lica(oblik: str) -> set:
+    """Sva lica koja oblik modala moze imati (skup, moze biti prazan)."""
+    return set(MODALI_LICA_SVA.get(oblik.lower(), set()))
+
 
 
 def dobij_glagol(oblik: str) -> tuple[str, str] | None:
