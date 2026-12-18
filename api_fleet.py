@@ -474,8 +474,19 @@ class FleetManager:
 
     def reload(self):
         with self.lock:
+            stara = self.fleet
             self._load_config()
             self._resolve_models()
+            nova = self.fleet
+        # S03/R6-6: discovery nit je cuvala referencu na STARI rjecnik flote
+        if nova is not stara:
+            try:
+                from network import model_discovery as _md
+
+                if _md._FLEET_REF.get("fleet") is stara:
+                    _md.start_background_discovery(nova)
+            except Exception:
+                logger.debug("[FleetManager] discovery nije preusmjeren na novu flotu")
 
     def get_active_model(self, provider_upper: str, static_fallback: str = "") -> str:
         from network.model_discovery import (
@@ -512,7 +523,7 @@ class FleetManager:
         # Sve sto znamo o ovom provajderu je mrtvo -- okini pozadinski
         # rediscover umjesto da tiho vracamo isti mrtvi ID zauvijek.
         try:
-            key = self.get_best_key(prov)
+            key = self.peek_key(prov)  # S03/R6-9: bez pomaka kotaca kljuceva
             if key:
                 trigger_rediscover_background(prov, key)
         except Exception:
@@ -585,6 +596,16 @@ class FleetManager:
                 len(keys),
             )
             return chosen.key
+
+    def peek_key(self, provider: str):
+        """S03/R6-9: prvi dostupan kljuc; NE pomice kotac (za pozadinske provjere)."""
+        prov_u = provider.upper()
+        now = time.time()
+        with self.lock:
+            for ks in _bez_503_hladnih(self.fleet.get(prov_u, []), now):
+                if ks.available:
+                    return ks.key
+        return None
 
     def has_available_key(self, provider: str) -> bool:
         """Je li ima dostupan ključ; NE pomiče kotač (za provjere prije stvarnog odabira)."""
