@@ -535,6 +535,39 @@ async def _acquire_key_orig(key: str, provider: str | None = None):
         "[rate_limiter] semafori zauzeti: ...%s (%s)", key[-4:], (provider or "").upper()
     )
 
+    # S01/R4-18: dostupnost se provjerava ponovo TEK NAKON uzimanja semafora. Blok koji je
+    # cekao iza poziva sto je upravo dobio 429 ili poslao zahtjev inace bi isao na kljuc u
+    # cooldownu / unutar min_gap. Kratko cekanje (do 5 s) se prihvaca, duze oslobadja slotove.
+    if provider:
+        try:
+            from network.quota_tracker import quota_tracker as _qt_s01
+
+            _razlog_s01 = None
+            for _pokusaj_s01 in range(2):
+                try:
+                    _ok_s01, _r_s01 = _qt_s01.is_key_available(provider, key)
+                except Exception:
+                    _ok_s01, _r_s01 = True, ""
+                if _ok_s01:
+                    _razlog_s01 = None
+                    break
+                _razlog_s01 = _r_s01
+                _w_s01 = _cekanje_za_razlog(_r_s01)
+                if _pokusaj_s01 == 1 or _w_s01 is None or _w_s01 > 5.0:
+                    break
+                await asyncio.sleep(_w_s01)
+            if _razlog_s01:
+                raise RuntimeError(f"Ključ nedostupan nakon čekanja na red: {_razlog_s01}")
+        except ImportError:
+            pass
+        except BaseException:
+            for _s_s01 in reversed(_zauzeto):
+                try:
+                    _s_s01.release()
+                except Exception:
+                    pass
+            raise
+
     if provider:
         try:
             from network.quota_tracker import quota_tracker
