@@ -593,185 +593,236 @@ def style_epub_preview_css():
     )
 
 
+# REVIZIJA DIO 2/2: rucna revizija sumnjivih blokova (qa_flags i qa_flags_save)
+_REV_REZERVNA_BRAVA = _th_stil.Lock()
+
+
+def _revizija_brava():
+    """Brava ocjena pipelinea (_QS_LOCK); rezervna brava ako se pipeline ne moze uvesti."""
+    try:
+        from processing.pipeline import _QS_LOCK
+
+        return _QS_LOCK
+    except Exception:
+        return _REV_REZERVNA_BRAVA
+
+
+def _ime_sigurno(x) -> bool:
+    return (
+        isinstance(x, str)
+        and bool(x.strip())
+        and not any(z in x for z in ("/", "\\", "..", "\x00"))
+    )
+
+
 @bp.route("/api/qa_flags")
 def qa_flags():
     """
-    Vraca sve blokove s QA ocjenom < 9.5 (QA-FLAG).
-    Query parametri:
-      ?file=<knjiga_id>  (opcionalno)
+    Sumnjivi blokovi aktivne knjige (ili ?file=<knjiga>): ocjena ispod praga,
+    QA-FLAG marker ili stavka u human_review.json. Vraca pun tekst; ocjena 0 ostaje 0.
     """
-    import json as _json
-    from pathlib import Path as _P
+    import re as _re
 
+    from core.quality import _QUALITY_RESCUE_THRESHOLD
+    from utils.chk_pregled import (
+        finalni_chk,
+        ocjena_broj,
+        ocjene_iz,
+        plain_iz_html,
+        tekst_iz_chk,
+        ucitaj_review,
+    )
 
-    file_filter = request.args.get("file", "")
-
-    rezultati = []
     try:
-        if not _P(CHECKPOINT_BASE_DIR).exists():
-            return (
-                _json.dumps({"ok": True, "flags": []}),
-                200,
-                {"Content-Type": "application/json"},
+        file_filter = request.args.get("file", "")
+        if file_filter:
+            if not _ime_sigurno(file_filter):
+                return jsonify({"ok": False, "greska": "Neispravna knjiga"}), 400
+            cdir = Path(CHECKPOINT_BASE_DIR) / ("_skr_" + file_filter) / "checkpoints"
+        else:
+            cdir = _aktivna_chk()
+        if cdir is None or not Path(cdir).is_dir():
+            return jsonify({"ok": True, "flags": [], "ukupno": 0})
+
+        cdir = Path(cdir)
+        knjiga = cdir.parent.name.replace("_skr_", "", 1)
+        ocjene = ocjene_iz(cdir)
+        review = {x["stem"]: x for x in ucitaj_review(cdir)}
+        marker = _re.compile(r"<!-- QA-FLAG: ocjena=([0-9.]+) razlog=([^>]+) -->")
+
+        rezultati = []
+        for chk in finalni_chk(cdir):
+            stem = chk.stem
+            try:
+                raw = chk.read_text("utf-8", errors="replace")
+            except OSError:
+                continue
+
+            ocjena = ocjene.get(stem)
+            razlog = ""
+            if raw.lstrip().startswith("{"):
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    d = None
+                if isinstance(d, dict):
+                    if ocjena is None:
+                        for k in ("score", "ocjena", "ukupno"):
+                            v = ocjena_broj(d.get(k))
+                            if v is not None:
+                                ocjena = v
+                                break
+                    razlog = str(d.get("razlog") or d.get("reason") or "")
+
+            try:
+                tekst = tekst_iz_chk(raw)
+            except Exception:
+                tekst = raw
+
+            m = marker.search(tekst)
+            if m:
+                if ocjena is None:
+                    with contextlib.suppress(ValueError):
+                        ocjena = float(m.group(1))
+                razlog = razlog or m.group(2).strip()
+                tekst = marker.sub("", tekst, count=1).strip()
+
+            stavka = review.get(stem)
+            if stavka is not None:
+                razlog = razlog or str(stavka.get("reason") or "")
+                if ocjena is None:
+                    ocjena = ocjena_broj(stavka.get("score"))
+
+            sumnjiv = (
+                m is not None
+                or stavka is not None
+                or (ocjena is not None and ocjena < _QUALITY_RESCUE_THRESHOLD)
+            )
+            if not sumnjiv:
+                continue
+
+            rezultati.append(
+                {
+                    "knjiga": knjiga,
+                    "blok": stem,
+                    "fajl": chk.name,
+                    "ocjena": ocjena,
+                    "razlog": razlog[:500],
+                    "tekst": plain_iz_html(tekst),
+                    "izvor": (stavka or {}).get("izvor") or ("pipeline" if stavka else ""),
+                }
             )
 
-        # Prolaz kroz sve checkpoint foldere
-        for chk_dir in _P(CHECKPOINT_BASE_DIR).glob("_skr_*"):
-            if not chk_dir.is_dir():
-                continue
-            knjiga = chk_dir.name.replace("_skr_", "", 1)
-
-            if file_filter and file_filter != knjiga:
-                continue
-
-            cdir = chk_dir / "checkpoints"
-            if not cdir.exists():
-                continue
-
-            for chk in sorted(cdir.glob("*.chk")):
-                # Preskoci medjukorake
-                if ".prevod.chk" in chk.name or ".lektura.chk" in chk.name:
-                    continue
-                try:
-                    content = chk.read_text(encoding="utf-8", errors="replace")
-                except Exception:
-                    continue
-
-                # Trazi QA ocjenu
-                ocjena = None
-                razlog = ""
-                if content.strip().startswith("{"):
-                    try:
-                        data = _json.loads(content)
-                        ocjena = (
-                            data.get("score")
-                            or data.get("ocjena")
-                            or data.get("ukupno")
-                        )
-                        razlog = data.get("razlog", "") or data.get("reason", "")
-                        if ocjena is None:
-                            # Iz JSON-a uzmi tekst
-                            for k in ("text", "content", "translated", "html", "tekst"):
-                                if k in data:
-                                    content = data[k]
-                                    break
-                    except Exception:
-                        logger.exception("[C1_http] qualities.py:727 Exception")
-
-                # Ako nema ocjene u JSON-u, probaj iz imena quality_scores
-                if ocjena is None:
-                    qs_path = cdir / "quality_scores.json"
-                    if qs_path.exists():
-                        try:
-                            qs = _json.loads(qs_path.read_text(encoding="utf-8"))
-                            ocjena = qs.get(chk.stem)
-                        except Exception:
-                            logger.exception("[C1_http] qualities.py:737 Exception")
-
-                # QA-FLAG ako < 9.5 ili ima marker
-                ima_flag = "QA-FLAG" in content[:500] or (
-                    ocjena is not None and float(ocjena) < __import__("core.quality", fromlist=["_QUALITY_RESCUE_THRESHOLD"])._QUALITY_RESCUE_THRESHOLD
-                )
-
-                if ima_flag:
-                    # Očisti tekst za prikaz
-                    tekst = content
-                    if "<!-- QA-FLAG" in tekst:
-                        # Nađi razlog iz markera
-                        import re as _re
-
-                        m = _re.search(
-                            r"<!-- QA-FLAG: ocjena=([0-9.]+) razlog=([^>]+) -->", tekst
-                        )
-                        if m:
-                            with contextlib.suppress(Exception):
-                                ocjena = float(m.group(1))
-                            razlog = m.group(2).strip()
-                        tekst = tekst.replace(m.group(0), "").strip() if m else tekst
-
-                    from bs4 import BeautifulSoup as _BS
-
-                    try:
-                        soup = _BS(tekst, "html.parser")
-                        plain = soup.get_text(" ", strip=True)
-                    except Exception:
-                        plain = tekst
-
-                    rezultati.append(
-                        {
-                            "knjiga": knjiga,
-                            "blok": chk.stem,
-                            "fajl": chk.name,
-                            "ocjena": float(ocjena) if ocjena is not None else None,
-                            "razlog": razlog[:500],
-                            "tekst": plain[:1000],
-                        }
-                    )
+        rezultati.sort(key=lambda x: (x["ocjena"] is None, x["ocjena"] or 0.0))
+        return jsonify({"ok": True, "flags": rezultati, "ukupno": len(rezultati)})
     except Exception as e:
-        return (
-            _json.dumps({"ok": False, "greska": str(e)}),
-            500,
-            {"Content-Type": "application/json"},
-        )
-
-    rezultati.sort(key=lambda x: x["ocjena"] or 0)
-    return (
-        _json.dumps(
-            {"ok": True, "flags": rezultati, "ukupno": len(rezultati)},
-            ensure_ascii=False,
-        ),
-        200,
-        {"Content-Type": "application/json"},
-    )
+        logger.error("qa_flags greška: %s", e, exc_info=True)
+        return jsonify({"ok": False, "greska": str(e)}), 500
 
 
 @bp.route("/api/qa_flags/save", methods=["POST"])
 def qa_flags_save():
-    """Sacuvaj rucno ispravljeni chunk i oznaci kao rijesen."""
-    import json as _json
-    from pathlib import Path as _P
+    """Sprema rucno ispravljen blok: provjera teksta, HTML, ocjena 10.0, stem ispada iz human_review.json."""
+    import re as _re
 
+    from utils.chk_pregled import html_iz_teksta, plain_iz_html, tekst_iz_chk
 
-    data = request.get_json() or {}
-    knjiga = data.get("knjiga", "")
-    blok = data.get("blok", "")
-    novi_tekst = data.get("tekst", "")
+    def _odg(ok, poruka_ili_greska, status=200, **extra):
+        kljuc = "poruka" if ok else "greska"
+        return jsonify({"ok": ok, kljuc: poruka_ili_greska, **extra}), status
 
-    if not knjiga or not blok or not novi_tekst:
-        return (
-            _json.dumps({"ok": False, "greska": "Nedostaju parametri"}),
-            400,
-            {"Content-Type": "application/json"},
-        )
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _odg(False, "Tijelo zahtjeva mora biti JSON objekt", 400)
 
-    if (
-        not all(isinstance(x, str) for x in (knjiga, blok, novi_tekst))
-        or any(z in x for x in (knjiga, blok) for z in ("/", "\\", ".."))
+    knjiga = data.get("knjiga")
+    blok = data.get("blok")
+    novi_tekst = data.get("tekst")
+    if not all(isinstance(x, str) for x in (knjiga, blok, novi_tekst)):
+        return _odg(False, "Nedostaju ili su neispravni parametri", 400)
+    if not knjiga.strip() or not blok.strip() or not novi_tekst.strip():
+        return _odg(False, "Nedostaju parametri", 400)
+    if not _ime_sigurno(knjiga) or not _ime_sigurno(blok) or blok.endswith(
+        (".prevod", ".lektura")
     ):
-        return (
-            _json.dumps({"ok": False, "greska": "Neispravna knjiga ili blok"}),
-            400,
-            {"Content-Type": "application/json"},
+        return _odg(False, "Neispravna knjiga ili blok", 400)
+
+    cdir = Path(CHECKPOINT_BASE_DIR) / ("_skr_" + knjiga) / "checkpoints"
+    chk_path = cdir / (blok + ".chk")
+    if not chk_path.is_file():
+        return _odg(False, "Blok ne postoji", 404)
+
+    if _re.search(r"<\s*script", novi_tekst, _re.IGNORECASE):
+        return _odg(False, "Tekst ne smije sadržavati <script", 400)
+    if "NEPREVEDENO" in novi_tekst:
+        return _odg(False, "Tekst sadrži oznaku NEPREVEDENO", 400)
+
+    novi_html = html_iz_teksta(novi_tekst)
+    plain_novi = plain_iz_html(novi_html)
+    if not plain_novi:
+        return _odg(False, "Tekst je prazan", 400)
+
+    try:
+        stari = plain_iz_html(
+            tekst_iz_chk(chk_path.read_text("utf-8", errors="replace"))
+        )
+    except Exception:
+        stari = ""
+    if stari and len(plain_novi) < 0.5 * len(stari) and data.get("potvrdi") is not True:
+        return _odg(
+            False,
+            "Tekst je kraći od polovice izvornog bloka; potvrdi spremanje",
+            409,
+            potrebna_potvrda=True,
         )
 
-    chk_path = (
-        _P(CHECKPOINT_BASE_DIR) / ("_skr_" + knjiga) / "checkpoints" / (blok + ".chk")
-    )
-    if not chk_path.exists():
-        return (
-            _json.dumps({"ok": False, "greska": "Blok ne postoji"}),
-            404,
-            {"Content-Type": "application/json"},
-        )
+    upozorenja = []
+    try:
+        with _revizija_brava():
+            atomic_write_text(chk_path, novi_html, encoding="utf-8")
 
-    # Sacuvaj novi tekst (bez QA-FLAG markera — rijeseno)
-    atomic_write_text(chk_path, novi_tekst, encoding="utf-8")
+            qs_path = cdir / "quality_scores.json"
+            scores = {}
+            if qs_path.exists():
+                try:
+                    raw = json.loads(qs_path.read_text("utf-8"))
+                    if isinstance(raw, dict):
+                        scores = raw
+                except ValueError:
+                    upozorenja.append("quality_scores.json je bio neispravan")
+            scores[blok] = 10.0
+            _write_quality_scores(qs_path, scores)
 
-    return (
-        _json.dumps({"ok": True, "poruka": "Sacuvano"}),
-        200,
-        {"Content-Type": "application/json"},
-    )
+            try:
+                aktivna = _aktivna_chk()
+                if aktivna is not None and Path(aktivna).resolve() == cdir.resolve():
+                    SHARED_STATS.setdefault("quality_scores", {})[blok] = 10.0
+            except Exception:
+                logger.warning("qa_flags_save: SHARED_STATS nije osvježen", exc_info=True)
+
+            rp = cdir / "human_review.json"
+            if rp.exists():
+                try:
+                    d = json.loads(rp.read_text("utf-8"))
+                except ValueError:
+                    d = None
+                if isinstance(d, list):
+                    nove = [
+                        x
+                        for x in d
+                        if not (isinstance(x, dict) and x.get("stem") == blok)
+                    ]
+                    if len(nove) != len(d):
+                        atomic_write_text(
+                            rp,
+                            json.dumps(nove, ensure_ascii=False, indent=2),
+                            encoding="utf-8",
+                        )
+    except Exception as e:
+        logger.error("qa_flags_save greška: %s", e, exc_info=True)
+        return _odg(False, f"Spremanje nije uspjelo: {e}", 500)
+
+    return _odg(True, "Sacuvano", 200, ocjena=10.0, upozorenja=upozorenja)
 
 
 @bp.route("/api/report/<knjiga_id>")
