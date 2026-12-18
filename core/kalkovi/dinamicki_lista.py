@@ -50,7 +50,6 @@ DINAMICKI_KALKOVI = [
     ("porodica", "obitelj"),  # auto-promoted (HR)
     ("porodice", "obitelji"),  # auto-promoted (HR)
     ("porodicu", "obitelj"),  # auto-promoted (HR)
-    ("porodični", "obiteljski"),  # auto-promoted (HR)
     ("devojka", "djevojka"),  # auto-promoted (HR)
     ("devojke", "djevojke"),  # auto-promoted (HR)
     ("devojčica", "djevojčica"),  # auto-promoted (HR)
