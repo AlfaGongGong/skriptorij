@@ -634,29 +634,35 @@ async def mark_for_review(self, score_threshold: float = _QUALITY_RESCUE_THRESHO
     B14 FIX: Iterira samo finalne .chk fajlove (ne .prevod.chk, .lektura.chk).
     R1 FIX: Whitelist za naslovnicu/bibliografiju/sadržaj — ne flaguj EN ostatak.
     R2 FIX: EN threshold 0.05→0.10, severity razlikovanje score vs heuristic.
+    REVIZIJA: spaja s postojecim human_review.json po stemu (zapisi koje je pipeline
+    upisao preko _hr_oznaci ostaju); dijalog se provjerava na golom tekstu, ne na sirovom HTML-u.
     """
+    from utils.chk_pregled import (
+        finalni_chk,
+        ocjene_iz,
+        plain_iz_html,
+        spoji_review,
+        tekst_iz_chk,
+        ucitaj_review,
+    )
+
     chk_dir = _get_checkpoint_dir(self)
     review_list = []
+    scores = ocjene_iz(chk_dir)
+    finalni = finalni_chk(chk_dir)
+    _navodnici = ('"', "„", "“", "”", "»", "«")
+    _crtice = ("—", "–", "―")
+    _glagoli = ("reče", "rekla", "rekao", "upita", "odgovori", "viknu")
 
-    qs_cache = chk_dir / "quality_scores.json"
-    scores = {}
-    if qs_cache.exists():
+    for chk_file in finalni:
         try:
-            raw = json.loads(qs_cache.read_text("utf-8"))
-            for k, v in raw.items():
-                if isinstance(v, (int, float)):
-                    scores[k] = float(v)
-                elif isinstance(v, dict) and "score" in v:
-                    scores[k] = float(v["score"])
-        except Exception:
-            logger.warning("[C2_parse] retro.py:475 Exception")
-
-    # B14 FIX: samo finalni fajlovi
-    finalni_chk = [f for f in sorted(chk_dir.glob("*.chk")) if _je_finalni_chk(f)]
-
-    for chk_file in finalni_chk:
-        try:
-            text = chk_file.read_text("utf-8")
+            raw = chk_file.read_text("utf-8", errors="replace")
+            try:
+                text = tekst_iz_chk(raw)
+            except Exception:
+                text = raw
+            text = re.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", text or "")
+            plain = plain_iz_html(text)
             needs_review = False
             reason = []
             whitelisted = _je_whitelisted(chk_file.stem)
@@ -670,23 +676,22 @@ async def mark_for_review(self, score_threshold: float = _QUALITY_RESCUE_THRESHO
             # R1+R2 FIX: EN ostatak — preskoci whitelistane, threshold 0.10
             if not whitelisted:
                 en_score = _detektuj_en_ostatke(text)
-                if en_score > 0.10:  # R2: sniženo s 0.05 na 0.10
+                if en_score > 0.10:
                     needs_review = True
                     reason.append(f"Engleski ostatak: {en_score:.0%}")
 
-            if len(text.strip()) < 50:
+            if len(plain) < 50:
                 needs_review = True
                 reason.append("Prekratak tekst")
 
-            # Dijalog provjera — samo ako nije whitelisted
-            if not whitelisted and '"' in text and "—" not in text:
-                dijalog_glagoli = any(
-                    g in text.lower()
-                    for g in ["reče", "rekla", "rekao", "upita", "odgovori", "viknu"]
-                )
-                if dijalog_glagoli:
-                    needs_review = True
-                    reason.append("Dijalog bez em-crtice")
+            # Dijalog: navodnici u golom tekstu, bez crtice, uz glagol govorenja
+            if not whitelisted:
+                n_nav = sum(plain.count(q) for q in _navodnici)
+                if n_nav >= 2 and not any(c in plain for c in _crtice):
+                    low = plain.lower()
+                    if any(g in low for g in _glagoli):
+                        needs_review = True
+                        reason.append("Dijalog bez em-crtice")
 
             if needs_review:
                 review_list.append(
@@ -694,28 +699,34 @@ async def mark_for_review(self, score_threshold: float = _QUALITY_RESCUE_THRESHO
                         "file": chk_file.name,
                         "stem": chk_file.stem,
                         "score": qs,
-                        "reason": ", ".join(reason),
+                        "reason": "; ".join(reason),
                         "severity": "score"
                         if (qs is not None and qs < score_threshold)
                         else "heuristic",
-                        "preview": BeautifulSoup(text, "html.parser").get_text()[:120]
-                        + "...",
+                        "preview": plain[:120].replace("\n", " ") + "...",
+                        "izvor": "retro",
                     }
                 )
         except Exception:
-            logger.exception("[C1_http] retro.py:529 Exception")
+            logger.exception("[C1_http] retro.py mark_for_review blok")
 
+    try:
+        from processing.pipeline import _QS_LOCK as _hr_lock
+    except Exception:
+        _hr_lock = contextlib.nullcontext()
     review_path = chk_dir / "human_review.json"
-    self._atomic_write(
-        review_path,
-        json.dumps(review_list, ensure_ascii=False, indent=2),
-    )
+    with _hr_lock:
+        spojeno = spoji_review(ucitaj_review(chk_dir), review_list)
+        self._atomic_write(
+            review_path,
+            json.dumps(spojeno, ensure_ascii=False, indent=2),
+        )
     self.log(
         f"📋 {len(review_list)} chunkova označeno za reviziju "
-        f"(od {len(finalni_chk)} finalnih .chk fajlova)",
+        f"(od {len(finalni)} finalnih .chk fajlova; ukupno u popisu {len(spojeno)})",
         "system",
     )
-    return review_list
+    return spojeno
 
 
 def retroaktivna_rod_korekcija(
