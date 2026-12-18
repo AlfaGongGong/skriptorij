@@ -44,6 +44,27 @@ def get_active_fleet():
     return _active_fleet
 
 
+_SHARED_FLEET_LOCK = threading.Lock()
+
+
+def get_shared_fleet(config_path=None, state_path=None):
+    """S03/R18e-2: jedan zajednicki FleetManager po procesu. Vraca vec registriranu flotu;
+    ako je nema, stvara je i registrira. Svaki novi objekt ucitava config, registrira atexit
+    i pise isti api_state.json (zadnji pisac pobjedjuje), pa se kreira samo kad nema nijednog."""
+    global _active_fleet
+    with _SHARED_FLEET_LOCK:
+        if _active_fleet is not None:
+            return _active_fleet
+        if config_path is None:
+            try:
+                from config.settings import CONFIG_PATH as config_path
+            except Exception:
+                config_path = "dev_api.json"
+        kw = {"state_path": state_path} if state_path is not None else {}
+        _active_fleet = FleetManager(config_path=config_path, **kw)
+        return _active_fleet
+
+
 # FIX #11: unificirano s config.ai_config.PROVIDER_PRIORITY.
 # Bilo je duplo definirano — sada samo alias.
 try:
@@ -104,6 +125,27 @@ def _tekst_greske(body) -> str:
         return str(body).lower()
 
 
+_PACIFIK_REZERVA_JAVLJENA = False
+
+
+def _pacifik_utc_pomak_h(utc_sada) -> int:
+    """S03/R18e-8: pomak America/Los_Angeles od UTC bez tzdata: -7 (PDT) od 2. nedjelje u
+    ozujku 10:00 UTC do 1. nedjelje u studenom 09:00 UTC, inace -8 (PST)."""
+    import datetime
+
+    utc = datetime.timezone.utc
+    g = utc_sada.year
+
+    def n_ta_nedjelja(mj, n):
+        d = datetime.date(g, mj, 1)
+        d += datetime.timedelta(days=(6 - d.weekday()) % 7)
+        return d + datetime.timedelta(weeks=n - 1)
+
+    pocetak = datetime.datetime.combine(n_ta_nedjelja(3, 2), datetime.time(10, 0), tzinfo=utc)
+    kraj = datetime.datetime.combine(n_ta_nedjelja(11, 1), datetime.time(9, 0), tzinfo=utc)
+    return -7 if pocetak <= utc_sada < kraj else -8
+
+
 def _sekunde_do_ponoci_pacifika() -> float:
     """Google resetira dnevnu kvotu u ponoc po America/Los_Angeles (ne UTC)."""
     import datetime
@@ -114,11 +156,40 @@ def _sekunde_do_ponoci_pacifika() -> float:
 
         sada = datetime.datetime.now(ZoneInfo("America/Los_Angeles"))
     except Exception:
-        sada = datetime.datetime.now(utc)
+        # S03/R18e-8: nema zoneinfo/tzdata (cesto na Androidu): racunaj pomak rucno, ne UTC
+        global _PACIFIK_REZERVA_JAVLJENA
+        if not _PACIFIK_REZERVA_JAVLJENA:
+            _PACIFIK_REZERVA_JAVLJENA = True
+            logger.warning("[FleetManager] zoneinfo/tzdata nedostaje — ponoc Pacifika racunam rucno (pip install tzdata)")
+        _u = datetime.datetime.now(utc)
+        sada = _u.astimezone(datetime.timezone(datetime.timedelta(hours=_pacifik_utc_pomak_h(_u))))
     ponoc = (sada + datetime.timedelta(days=1)).replace(
         hour=0, minute=0, second=0, microsecond=0
     )
     return (ponoc.astimezone(utc) - sada.astimezone(utc)).total_seconds() + 60.0
+
+
+def _parse_trajanje_s(val):
+    """S03/R18e-9: '30', '30.5', '2m59.5s', '1h2m3s', '500ms' -> sekunde; None ako se ne moze."""
+    import re as _re
+
+    if val is None:
+        return None
+    s = str(val).strip().lower()
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    m = _re.fullmatch(
+        r"(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?",
+        s,
+    )
+    if not m or not any(m.groups()):
+        return None
+    h, mi, se, ms = (float(x) if x else 0.0 for x in m.groups())
+    return h * 3600.0 + mi * 60.0 + se + ms / 1000.0
 
 
 def _check_body_content(provider: str, body) -> tuple:
@@ -292,6 +363,9 @@ class FleetManager:
 
     def __init__(self, config_path="dev_api.json", state_path="api_state.json"):
         self.config_path = Path(config_path)
+        if str(state_path) == "api_state.json":
+            # S03/R18e-2: zadani put ne ovisi o cwd (isto mjesto kao dosad kad se pokrece iz korijena repoa)
+            state_path = Path(__file__).resolve().parent / "api_state.json"
         self.state_path = Path(state_path)
         self.lock = threading.Lock()
         self.fleet: dict = {}
@@ -618,29 +692,32 @@ class FleetManager:
 
 
     def record_request(self, provider: str, key: str):
-        """Zabilježi POKUŠAJ poziva (ne uspjeh)."""
+        """Zabilježi POKUŠAJ poziva (ne uspjeh). S03/R18e-7: pod lockom kao ostale metode."""
         prov_u = provider.upper()
-        for ks in self.fleet.get(prov_u, []):
-            if ks.key == key:
-                ks.total_requests += 1
-                ks.last_used = time.time()
-                return
+        with self.lock:
+            for ks in self.fleet.get(prov_u, []):
+                if ks.key == key:
+                    ks.total_requests += 1
+                    ks.last_used = time.time()
+                    return
 
     def record_success(self, provider: str, key: str):
-        """Zabilježi USPJEŠAN poziv."""
+        """Zabilježi USPJEŠAN poziv. S03/R18e-7: pod lockom."""
         prov_u = provider.upper()
-        for ks in self.fleet.get(prov_u, []):
-            if ks.key == key:
-                ks.calls_ok += 1
-                return
+        with self.lock:
+            for ks in self.fleet.get(prov_u, []):
+                if ks.key == key:
+                    ks.calls_ok += 1
+                    return
 
     def record_failure(self, provider: str, key: str):
-        """Zabilježi neuspješan poziv (total_requests je već brojao record_request)."""
+        """Zabilježi neuspješan poziv (total_requests je već brojao record_request). S03/R18e-7: pod lockom."""
         prov_u = provider.upper()
-        for ks in self.fleet.get(prov_u, []):
-            if ks.key == key:
-                ks.calls_failed += 1
-                return
+        with self.lock:
+            for ks in self.fleet.get(prov_u, []):
+                if ks.key == key:
+                    ks.calls_failed += 1
+                    return
 
     def record_usage(
         self, provider: str, key: str, req_count: int = 1, success: bool = True
@@ -694,13 +771,14 @@ class FleetManager:
 
         # Izvuci Retry-After iz headera
         retry_after = None
-        if headers:
+        if headers and status_code >= 400:  # S03/R18e-9: samo za greske; ne staje na necitljivom zaglavlju
             for hdr in ("Retry-After", "retry-after", "x-ratelimit-reset-requests"):
                 val = headers.get(hdr)
                 if val:
-                    with contextlib.suppress(TypeError, ValueError):
-                        retry_after = float(val)
-                    break
+                    _p_ra = _parse_trajanje_s(val)
+                    if _p_ra is not None:
+                        retry_after = _p_ra
+                        break
 
         # FIX: Google Gemini ne šalje Retry-After header za RPD — šalje retryDelay u JSON body-u
         # Format: {"error": {"details": [{"retryDelay": "86400s"}]}}
