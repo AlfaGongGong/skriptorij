@@ -1,5 +1,3 @@
-import time
-
 """
 utils/logging.py — Audit log builder za Booklyfi
 
@@ -14,15 +12,33 @@ Tipovi poruka:
   accordion → sirovi HTML (za složene prikaze)
 """
 
+import html as _html
 import logging as _stdlib_logging
 import re
+import threading as _threading
+import time
 from datetime import datetime
+
+from utils.redakt import redaktiraj as _redaktiraj
 
 _AUDIT_FILE_LOGGER = _stdlib_logging.getLogger("skriptorij.audit")
 logger = _stdlib_logging.getLogger(__name__)
 
 audit_logs: list[str] = []
 MAX_AUDIT_LINES = 500
+_AUDIT_LOCK = _threading.RLock()
+_AUDIT_LAST: dict = {}
+_AUDIT_LAST_LOCK = _threading.Lock()
+_AUDIT_LAST_MAX = 400
+# S17: HTML se escapa, dopustene su samo jednostavne oznake bez atributa (+ span class)
+_SAFE_TAG = re.compile(r"&lt;(/?)(b|i|em|strong|code|br|span)\s*/?&gt;", re.I)
+_SAFE_SPAN = re.compile(r"&lt;span class=(['\"])([\w \-]+)\1&gt;", re.I)
+
+
+def _esc(t):
+    s = _html.escape(str(t), quote=False)
+    s = _SAFE_SPAN.sub(lambda m: "<span class='" + m.group(2) + "'>", s)
+    return _SAFE_TAG.sub(lambda m: "<" + m.group(1) + m.group(2).lower() + ">", s)
 
 # FIX friendly-log: prepoznaje ceste tehnicke poruke i pretvara ih u
 # razumljiviju recenicu za UI. Original poruka NIKAD ne nestaje - ide
@@ -102,14 +118,19 @@ def add_audit(
     # zavrse u logs/sistem_*.log -- inace se gube kad shared_stats["live_audit"]
     # rotira preko MAX_AUDIT_LINES ili proces restartuje.
     if atype in ("critical", "error"):
-        _AUDIT_FILE_LOGGER.error(msg)
+        _AUDIT_FILE_LOGGER.error(_redaktiraj(msg))
     elif atype == "warning":
-        _AUDIT_FILE_LOGGER.warning(msg)
+        _AUDIT_FILE_LOGGER.warning(_redaktiraj(msg))
 
     _friendly, _tech_detail = _simplify_message(msg)
     if _tech_detail and not en_text:
         en_text = _tech_detail
-    msg = _friendly
+    msg = _redaktiraj(_friendly)
+    en_text = _redaktiraj(en_text) if en_text else en_text
+    _msg_raw, _en_raw = msg, en_text
+    if atype != "accordion":
+        msg = _esc(msg)
+        en_text = _esc(en_text) if en_text else en_text
 
     ts = datetime.now().strftime("%H:%M:%S")
 
@@ -182,22 +203,16 @@ def add_audit(
             f"</div>"
         )
 
-    audit_logs.append(entry)
+    with _AUDIT_LOCK:
+        audit_logs.append(entry)
+        # Drži samo zadnjih MAX_AUDIT_LINES zapisa (na mjestu, bez novog objekta)
+        if len(audit_logs) > MAX_AUDIT_LINES:
+            del audit_logs[:-MAX_AUDIT_LINES]
 
-    # Drži samo zadnjih MAX_AUDIT_LINES zapisa
-    if len(audit_logs) > MAX_AUDIT_LINES:
-        audit_logs = audit_logs[-MAX_AUDIT_LINES:]
+    msg, en_text = _msg_raw, _en_raw
 
     if shared_stats is not None:
         # Dedupe — modul-level _AUDIT_LAST (NE u SHARED_STATS — jsonify ne moze tuple kljuceve)
-        import threading as _threading
-
-        global _AUDIT_LAST, _AUDIT_LAST_LOCK
-        if "_AUDIT_LAST" not in globals():
-            _AUDIT_LAST = {}
-        if "_AUDIT_LAST_LOCK" not in globals():
-            _AUDIT_LAST_LOCK = _threading.Lock()
-
         with _AUDIT_LAST_LOCK:
             _now_ts = time.time()
             _key = (atype, msg[:120])
@@ -209,9 +224,17 @@ def add_audit(
                 _events = shared_stats.get("audit_events", [])
                 if _events:
                     _events[-1]["tekst"] = msg + " (×" + str(_prev["count"]) + ")"
+                with _AUDIT_LOCK:
+                    if audit_logs and audit_logs[-1] is entry:
+                        audit_logs.pop()
                 shared_stats["live_audit"] = "".join(audit_logs)
                 return
             _AUDIT_LAST[_key] = {"ts": _now_ts, "nivo": atype, "count": 1}
+            if len(_AUDIT_LAST) > _AUDIT_LAST_MAX:
+                for _k in [k for k, v in _AUDIT_LAST.items() if v.get("ts", 0) < _now_ts - 60.0]:
+                    _AUDIT_LAST.pop(_k, None)
+                if len(_AUDIT_LAST) > _AUDIT_LAST_MAX:
+                    _AUDIT_LAST.clear()
 
         shared_stats["live_audit"] = "".join(audit_logs)
         # ── Paralelno strukturirano (JSON za /api/monitor/audit) ──
