@@ -9,11 +9,14 @@ Prepoznavanje (izmjereno na stvarnom PDF-u):
   - odlomak: prvi red uvucen 1-11 razmaka, nastavak bez uvlake;
   - stranica s jednim kratkim naslovom velikim slovima = naslov dijela;
   - stranice bez teksta (ilustracije) se preskacu.
+S15: rezervno prepoznavanje poglavlja (Chapter/Poglavlje N), odlomci po praznom retku
+kad nema uvlaka, izbacivanje ponavljajucih zaglavlja i podnozja stranica.
 """
 from __future__ import annotations
 
 import html
 import logging
+import math
 import re
 import subprocess
 import tempfile
@@ -89,22 +92,115 @@ def stranice_iz_layout(tekst: str) -> list[str]:
     return st
 
 
-def parsiraj_sekcije(stranice: list[str]) -> list[dict]:
-    redovi = []  # (uvlaka, tekst, stranica, prvi_na_stranici, rijetka_stranica)
+_POGL_RE = re.compile(
+    r"^(?:chapter|poglavlje|glava|kapitel)\s+(\d{1,3}|[ivxlcdm]{1,8})\b\s*[.:–—-]?\s*(.{0,60})$",
+    re.IGNORECASE,
+)
+_PROLOG_RE = re.compile(r"^(prolog|epilog|prologue|epilogue)$", re.IGNORECASE)
+_ZAG_PRAG = 0.4  # R15b-3: udio stranica na kojima se rubni redak ponavlja
+_ZAG_MIN = 4
+_ZAG_MAX_DUZINA = 80
+_PRAZNO_UVUCENO_MAX = 0.02  # R15b-1: ispod ovog udjela uvucenih redaka prazan redak dijeli odlomke
+
+
+def _je_broj_stranice(l: str, s: str) -> bool:
+    """Stari uvjet: broj stranice centriran (uvucen 12+ razmaka)."""
+    return s.isdigit() and _uvlaka(l.expandtabs(4)) >= _CENTAR
+
+
+def _norm_rub(s: str) -> str:
+    return re.sub(r"\d+", "#", re.sub(r"\s+", " ", s.strip())).lower()
+
+
+def _kandidati_rubova(ls: list[str]) -> list[tuple[int, str]]:
+    return [
+        (k, l.strip())
+        for k, l in enumerate(ls)
+        if l.strip() and not _je_broj_stranice(l, l.strip())
+    ]
+
+
+def _ponavljajuci_rubovi(stranice: list[str]) -> tuple[set, set]:
+    """R15b-3: normalizirani retci koji se ponavljaju medu prva/zadnja 2 retka na >= 40% stranica
+    (najmanje 4) = tekuce zaglavlje / podnozje (naslov, autor, broj stranice uz lijevi rub)."""
+    zag: dict = {}
+    pod: dict = {}
+    n_str = 0
+    for t in stranice:
+        kand = _kandidati_rubova(t.splitlines())
+        if not kand:
+            continue
+        n_str += 1
+        for x in {_norm_rub(s) for _, s in kand[:2] if len(s) <= _ZAG_MAX_DUZINA}:
+            zag[x] = zag.get(x, 0) + 1
+        for x in {_norm_rub(s) for _, s in kand[-2:] if len(s) <= _ZAG_MAX_DUZINA}:
+            pod[x] = pod.get(x, 0) + 1
+    if n_str < 6:
+        return set(), set()
+    prag = max(_ZAG_MIN, math.ceil(n_str * _ZAG_PRAG))
+    return (
+        {k for k, v in zag.items() if v >= prag},
+        {k for k, v in pod.items() if v >= prag},
+    )
+
+
+def _rubni_indeksi(ls: list[str], zag: set, pod: set) -> set:
+    kand = _kandidati_rubova(ls)
+    skinuti = set()
+    for k, s in kand[:2]:
+        if len(s) <= _ZAG_MAX_DUZINA and _norm_rub(s) in zag:
+            skinuti.add(k)
+    for k, s in kand[-2:]:
+        if len(s) <= _ZAG_MAX_DUZINA and _norm_rub(s) in pod:
+            skinuti.add(k)
+    return skinuti
+
+
+def parsiraj_sekcije(stranice: list[str], _rezervno: bool = False) -> list[dict]:
+    zag, pod = _ponavljajuci_rubovi(stranice)
+    # (uvlaka, tekst, stranica, prvi_na_stranici, rijetka_stranica, prazan_unutar_stranice)
+    redovi = []
+    skinuto = 0
+    primjeri: list[str] = []
     for pn, t in enumerate(stranice, 1):
         ls = t.splitlines()
-        rijetka = sum(1 for l in ls if l.strip()) <= 3
+        rub = _rubni_indeksi(ls, zag, pod) if (zag or pod) else set()
+        skinuto += len(rub)
+        for k in sorted(rub):
+            if len(primjeri) < 3:
+                primjeri.append(ls[k].strip()[:40])
+        rijetka = sum(1 for k, l in enumerate(ls) if l.strip() and k not in rub) <= 3
+        neprazni = [
+            k
+            for k, l in enumerate(ls)
+            if l.strip() and k not in rub and not _je_broj_stranice(l, l.strip())
+        ]
         prvi = True
-        for l in ls:
+        for k, l in enumerate(ls):
             s = l.strip()
             if not s:
-                redovi.append((-1, "", pn, False, rijetka))
+                unutra = bool(neprazni) and neprazni[0] < k < neprazni[-1]
+                redovi.append((-1, "", pn, False, rijetka, unutra))
                 continue
+            if k in rub:
+                continue  # R15b-3: tekuce zaglavlje / podnozje
             ind = _uvlaka(l.expandtabs(4))
             if s.isdigit() and ind >= _CENTAR:
                 continue  # broj stranice
-            redovi.append((ind, s, pn, prvi, rijetka))
+            redovi.append((ind, s, pn, prvi, rijetka, False))
             prvi = False
+
+    if skinuto and not _rezervno:
+        logger.info(
+            "[pdf_ulaz] izbaceno %d redaka zaglavlja/podnozja (npr. %s)",
+            skinuto,
+            "; ".join(primjeri),
+        )
+    tijelo = [r for r in redovi if 0 <= r[0] < _CENTAR]
+    uvuceno = sum(1 for r in tijelo if 1 <= r[0] <= _PAR_MAX)
+    po_praznom = len(tijelo) >= 40 and uvuceno / len(tijelo) < _PRAZNO_UVUCENO_MAX
+    if po_praznom and not _rezervno:
+        logger.info("[pdf_ulaz] gotovo nema uvucenih redaka: odlomci se dijele praznim retkom")
 
     sekcije: list[dict] = []
     st = {"cur": None, "dio": None}
@@ -137,9 +233,11 @@ def parsiraj_sekcije(stranice: list[str]) -> list[dict]:
     n = len(redovi)
     i = 0
     while i < n:
-        ind, s, pn, prvi, rijetka = redovi[i]
+        ind, s, pn, prvi, rijetka, unutra = redovi[i]
         if ind == -1:
             isprazni_cen()
+            if po_praznom and unutra:
+                isprazni()
             i += 1
             continue
         m = _BROJ_RE.match(s)
@@ -159,6 +257,31 @@ def parsiraj_sekcije(stranice: list[str]) -> list[dict]:
             nova(m.group(1), _naslov(" ".join(nas)) if nas else "")
             i = j
             continue
+        if _rezervno and len(s) <= 70 and (prvi or (i > 0 and redovi[i - 1][0] == -1)):
+            # R15b-2: rezervno prepoznavanje poglavlja ("Chapter 3", "Poglavlje IV", "Prolog")
+            mp = _POGL_RE.match(s)
+            if mp:
+                naslov_t = mp.group(2).strip(" .:–—-")
+                j = i + 1
+                if not naslov_t:
+                    k = i + 1
+                    while k < n and redovi[k][0] == -1:
+                        k += 1
+                    if (
+                        k < n
+                        and len(redovi[k][1]) <= 60
+                        and (redovi[k][0] >= _CENTAR or _caps_naslov(redovi[k][1]))
+                        and not _POGL_RE.match(redovi[k][1])
+                    ):
+                        naslov_t = redovi[k][1]
+                        j = k + 1
+                nova(mp.group(1).upper(), _naslov(naslov_t) if naslov_t else "")
+                i = j
+                continue
+            if _PROLOG_RE.match(s):
+                nova(None, s.capitalize())
+                i += 1
+                continue
         centr = ind >= _CENTAR
         if centr and _razmaknuta(s):
             nova(None, _naslov(s))
@@ -191,12 +314,25 @@ def parsiraj_sekcije(stranice: list[str]) -> list[dict]:
         i += 1
     isprazni()
 
-    sekcije = [s for s in sekcije if s["odlomci"]]
-    for s in sekcije:
-        for k, (tip, v) in enumerate(s["odlomci"]):
+    sekcije = [x for x in sekcije if x["odlomci"]]
+    for x in sekcije:
+        for k, (tip, v) in enumerate(x["odlomci"]):
             if tip == "p":
-                s["odlomci"][k] = ("p", _kapa(v))
+                x["odlomci"][k] = ("p", _kapa(v))
                 break
+    if not _rezervno and len(sekcije) <= 1 and len(stranice) >= 30:
+        druga = parsiraj_sekcije(stranice, _rezervno=True)
+        if len(druga) > len(sekcije):
+            logger.info(
+                "[pdf_ulaz] rezervno prepoznavanje poglavlja: %d umjesto %d", len(druga), len(sekcije)
+            )
+            return druga
+        logger.warning(
+            "[pdf_ulaz] samo %d poglavlje na %d stranica: poglavlja nisu prepoznata "
+            "(ni '✦ N ✦' ni 'Chapter/Poglavlje N')",
+            len(sekcije),
+            len(stranice),
+        )
     return sekcije
 
 
@@ -390,6 +526,8 @@ def pdf_u_epub(pdf_path, out_path=None, log=None) -> Path:
     naslov, autor = _meta(pdf)
     cover = _naslovnica(pdf, stranice[0] if stranice else "")
     log("PDF ulaz: %d stranica, %d poglavlja, %d znakova" % (len(stranice), len(sekcije), znakova))
+    if len(sekcije) == 1 and len(stranice) > 30:
+        log("UPOZORENJE PDF ulaz: samo jedno poglavlje na %d stranica; poglavlja nisu prepoznata" % len(stranice))
     try:
         return napravi_epub(sekcije, out, naslov, autor, "sr", cover, seed=pdf.stem)
     except OSError:
