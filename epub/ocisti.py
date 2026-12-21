@@ -63,21 +63,56 @@ def _blockquote_tekst_u_p(s):
     return n
 
 
+_SVG_ATRIBUTI = {a.lower(): a for a in (
+    "viewBox", "preserveAspectRatio", "gradientUnits", "gradientTransform", "patternUnits",
+    "patternContentUnits", "patternTransform", "clipPathUnits", "maskUnits", "maskContentUnits",
+    "primitiveUnits", "filterUnits", "markerHeight", "markerWidth", "markerUnits", "refX", "refY",
+    "startOffset", "stdDeviation", "baseFrequency", "numOctaves", "tableValues", "textLength",
+    "lengthAdjust", "spreadMethod", "pathLength", "calcMode", "keyPoints", "keySplines", "keyTimes",
+    "repeatCount", "repeatDur", "attributeName", "attributeType", "xChannelSelector",
+    "yChannelSelector", "zoomAndPan", "stitchTiles", "surfaceScale", "specularConstant",
+    "specularExponent", "limitingConeAngle", "pointsAtX", "pointsAtY", "pointsAtZ",
+    "diffuseConstant", "edgeMode", "kernelMatrix", "kernelUnitLength", "preserveAlpha",
+    "targetX", "targetY", "viewTarget", "requiredExtensions", "requiredFeatures",
+    "systemLanguage", "contentScriptType", "contentStyleType",
+)}
+_SVG_ELEMENTI = {e.lower(): e for e in (
+    "linearGradient", "radialGradient", "clipPath", "textPath", "foreignObject", "animateMotion",
+    "animateTransform", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite",
+    "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow",
+    "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge",
+    "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight",
+    "feTile", "feTurbulence", "altGlyph", "glyphRef",
+)}
+
+
+def _vrati_svg_imena(s):
+    """R15a-16: html.parser spusta imena SVG elemenata i atributa u mala slova (viewBox -> viewbox,
+    linearGradient -> lineargradient), pa izmijenjena stranica s SVG omotom ostane neispravna.
+    Unutar svakog <svg> vraca standardna imena."""
+    for svg in s.find_all("svg"):
+        for el in [svg] + svg.find_all(True):
+            if el.name in _SVG_ELEMENTI:
+                el.name = _SVG_ELEMENTI[el.name]
+            if el.attrs:
+                el.attrs = {_SVG_ATRIBUTI.get(k, k): v for k, v in el.attrs.items()}
+
+
 def ocisti_epub(putanja, dry=False):
     putanja = str(putanja)
     rez = {"img": 0, "link": 0, "datoteka": 0}
     with zipfile.ZipFile(putanja) as z:
         info = z.infolist()
-        podaci = {i.filename: z.read(i.filename) for i in info}
-    donji = {n.lower(): n for n in podaci}
-    soupovi, ids = {}, {}
-    for n, b in podaci.items():
-        if n.lower().endswith(_HTML):
-            s = BeautifulSoup(b.decode("utf-8", "replace"), "html.parser")
-            soupovi[n] = s
-            ids[n] = {str(e.get(a)) for e in s.find_all(True) for a in ("id", "name") if e.get(a)}
-    izmijenjeno = {}
-    for n, s in soupovi.items():
+        # R15a-15: u memoriji su samo HTML stranice; slike i ostalo se citaju tek pri pisanju
+        stranice = {i.filename: z.read(i.filename) for i in info if i.filename.lower().endswith(_HTML)}
+    donji = {i.filename.lower(): i.filename for i in info}
+    ids = {}
+    for n, b in stranice.items():
+        s = BeautifulSoup(b.decode("utf-8", "replace"), "html.parser")
+        ids[n] = {str(e.get(a)) for e in s.find_all(True) for a in ("id", "name") if e.get(a)}
+    nova = {}
+    for n, b in stranice.items():
+        s = BeautifulSoup(b.decode("utf-8", "replace"), "html.parser")
         nav = posixpath.basename(n).lower() in ("nav.xhtml", "toc.xhtml") or s.find(attrs={"epub:type": "toc"}) is not None
         ch = False
         # EPUB 2 / XHTML 1.1: br ne smije biti izravno u body (RSC-005); izvor ga ima izmedju <p>
@@ -110,23 +145,21 @@ def ocisti_epub(putanja, dry=False):
                     rez["link"] += 1
                     ch = True
         if ch:
-            izmijenjeno[n] = s
-    rez["datoteka"] = len(izmijenjeno)
-    if dry or not izmijenjeno:
+            _vrati_svg_imena(s)
+            orig = b.decode("utf-8", "replace")
+            t = str(s)
+            if orig.lstrip().startswith("<?xml") and not t.lstrip().startswith("<?xml"):
+                t = orig[: orig.find("?>") + 2] + "\n" + t
+            nova[n] = t.encode("utf-8")
+    rez["datoteka"] = len(nova)
+    if dry or not nova:
         return rez
-    nova = {}
-    for n, s in izmijenjeno.items():
-        orig = podaci[n].decode("utf-8", "replace")
-        t = str(s)
-        if orig.lstrip().startswith("<?xml") and not t.lstrip().startswith("<?xml"):
-            t = orig[: orig.find("?>") + 2] + "\n" + t
-        nova[n] = t.encode("utf-8")
     fd, tmp = tempfile.mkstemp(suffix=".epub", dir=os.path.dirname(putanja) or ".")
     os.close(fd)
     try:
-        with zipfile.ZipFile(tmp, "w") as zo:
+        with zipfile.ZipFile(putanja) as zi, zipfile.ZipFile(tmp, "w") as zo:
             for i in info:
-                zo.writestr(i, nova.get(i.filename, podaci[i.filename]), compress_type=i.compress_type)
+                zo.writestr(i, nova[i.filename] if i.filename in nova else zi.read(i), compress_type=i.compress_type)
         os.replace(tmp, putanja)
     except Exception:
         if os.path.exists(tmp):

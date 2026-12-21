@@ -117,7 +117,7 @@ def _inject_epub_global_css(soup):
     if existing:
         existing.decompose()
 
-    style = soup.new_tag("style", id="booklyfi-style")
+    style = soup.new_tag("style", id="booklyfi-style", type="text/css")  # R15a-18: XHTML 1.1 trazi type
     style.string = _EPUB_PAPER_CSS
     if soup.head:
         soup.head.append(style)

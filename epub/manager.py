@@ -35,7 +35,7 @@ class EpubStylerManager:
         try:
             import os as _os
             p = r.get("epub_path") if isinstance(r, dict) else None
-            if p and _os.path.isfile(str(p)):
+            if p and r.get("ok") and _os.path.isfile(str(p)):  # R15a-12: neuspjela stilizacija ne dira izvorni EPUB
                 from epub.ocisti import ocisti_epub
                 r["ocisceno"] = ocisti_epub(p)
                 from core.epub_popravci import popravi as _pop
