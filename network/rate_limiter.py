@@ -410,6 +410,33 @@ def _cekanje_za_razlog(reason: str):
     return None
 
 
+async def _provjeri_nakon_semafora(provider, key):
+    """R4-18: dok je blok cekao na semafore, prethodni poziv je mogao dobiti 429/cooldown ili tek
+    poslati zahtjev. Ponovna provjera: min_gap se docekuje (najvise 5 s); cooldown/RPD/tpm_gate
+    baca RuntimeError (pozivatelj otpusta slotove, http_client prelazi na sljedeci kljuc)."""
+    import re as _re
+
+    try:
+        from network.quota_tracker import quota_tracker
+
+        ok, reason = quota_tracker.is_key_available(provider, key)
+    except Exception:
+        return
+    if ok:
+        return
+    if "min_gap" in reason:
+        brojevi = _re.findall(r"([\d.]+)s", reason)
+        ostalo = 1.0
+        if len(brojevi) >= 2:
+            try:
+                ostalo = float(brojevi[1]) - float(brojevi[0])
+            except ValueError:
+                ostalo = 1.0
+        await asyncio.sleep(min(max(ostalo, 0.0) + 0.05, 5.0))
+        return
+    raise RuntimeError(f"Ključ nedostupan nakon čekanja na semafor: {reason}")
+
+
 async def acquire_key(key: str, provider: str | None = None):
     """R5-6: nakon cekanja dostupnost kljuca se provjerava ponovo (do 3 provjere, najvise
     2 cekanja). Prije se nakon sleepa slijepo nastavljalo i kljuc je mogao biti jos u cooldownu."""
@@ -524,6 +551,8 @@ async def _acquire_key_orig(key: str, provider: str | None = None):
         sem = get_key_semaphore(key)
         await _acquire_async(sem)
         _zauzeto.append(sem)
+        if provider:
+            await _provjeri_nakon_semafora(provider, key)
     except BaseException:
         for _s in reversed(_zauzeto):
             try:
