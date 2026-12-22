@@ -16,3 +16,7 @@
 **Šta je urađeno:** 4 spora testa bez stvarnih pauza; handoff i audit plan usklađeni.
 **Šta je ostalo:** pali testovi (TEST_PAD)
 **Sljedeći korak:** A12 Pregled stilizatora EPUB-a, prvi dio
+
+2026-12-21 13:46 (HEAD 38a047c): OPISI ZA OSTATAK SREDNJIH izvadjeni u DIJAGNOZA.txt (14 od 14), kod nije mijenjan. Raniji pokusaj (DIO 1/2 FAILED 13:43): u ispisu testa nema zavrsne linije, popis palih isti kao prije (7 failed, 9 errors); istek vremena NEPOTVRDJENO. STANJE: sljedeci Ostatak srednjih (1. dio).
+
+2026-12-21 13:48 (HEAD 38a047c): OPISI ZA OSTATAK SREDNJIH izvadjeni u DIJAGNOZA.txt (14 od 14), kod nije mijenjan. Raniji pokusaj (DIO 1/2 FAILED 13:43): u ispisu testa nema zavrsne linije, popis palih isti kao prije (7 failed, 9 errors); istek vremena NEPOTVRDJENO. STANJE: sljedeci Ostatak srednjih (1. dio).
