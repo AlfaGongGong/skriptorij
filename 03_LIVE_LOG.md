@@ -34,3 +34,9 @@
 **Šta je urađeno:** R16-8: popis losih blokova (/api/quality, /api/quality_scores), kategorije kvalitete i RETRO koriste jedan prag core.quality._QUALITY_RESCUE_THRESHOLD (8.0; bilo 6.5), zastarjeli komentari u processing/retro.py ispravljeni; R16-16: uvoz app.py ne stvara flotu ni niti, _get_fleet() koristi api_fleet.get_shared_fleet, a pokreni_pozadinske_niti() zove main.py prije app.run; R18b-10: upload_from_path ne prepisuje postojecu knjigu (isti sadrzaj se ponovo koristi, drugaciji dobiva _2, _3), realpath umjesto abspath, tijelo 'null' daje 400, pocetna mapa preglednika nije tvrdo upisana. Test: tests/unit/test_b01_dio2.py. Nepotvrdjeno u pravom pokretanju servera. NAPOMENA: static/js moze imati vlastiti prag 6.5 (nije diran).
 **Šta je ostalo:** nista za B01
 **Sljedeći korak:** B02
+
+## [2026-12-22 13:28] [Claude] - B02
+**Status:** DONE
+**Commits:** 58479b4
+**Šta je urađeno:** R13c-8: stare ncx/nav stavke manifesta uklanjaju se prije dodavanja novih, spine toc je uvijek ncx; R18a-2: uklonjen _init_review_state pri uvozu; R18a-8: prazan EN tekst se ne pamti, istoimena poglavlja se spajaju, mape originala i Download su u config/settings.py (BOOKLYFI_ORIGINALI_DIR, BOOKLYFI_DOWNLOAD_DIR); R18a-10: prijedlog za sve vrste gresaka ide kroz cir2lat i provjeru jezika (kratak engleski fragment razlicit od originala moze proci). Test: tests/unit/test_b02.py. Nepotvrdjeno na stvarnoj knjizi.
+**Sljedeći korak:** M01
