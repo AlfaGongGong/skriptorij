@@ -20,6 +20,8 @@ from flask import (
 )
 
 from api_fleet import FleetManager
+from core.quality import _QUALITY_EXCELLENT_THRESHOLD as _PRAG_ODLICAN  # B01-D2 (R16-8)
+from core.quality import _QUALITY_RESCUE_THRESHOLD as _PRAG_LOS
 from utils.file_utils import putanja_u_mapi as _putanja_u_mapi
 from utils.chk_pregled import finalni_chk as _finalni_chk
 from utils.chk_pregled import ocjene_iz as _ocjene_iz
@@ -40,48 +42,53 @@ def _rebuild_epub(eng, shared_stats: dict, shared_controls: dict) -> None:
     finalize(eng)
 
 
-# ── Fleet singleton ───────────────────────────────────────────────────────────
+# ── Fleet (B01-D2, R16-16: nista se ne pokrece pri uvozu modula) ──────────────
 try:
     from config.settings import CONFIG_PATH as _CONFIG_PATH
 except ImportError:
     _CONFIG_PATH = "dev_api.json"
 
-_fleet_fallback = FleetManager(config_path=_CONFIG_PATH)
-
-# FIX: Registruj fleet kao aktivan — bez ovoga _reload_active_fleet() ne radi,
-# pa dodavanje/brisanje ključeva kroz UI ne osvježava prikaz flote.
 import logging
 
-from api_fleet import register_active_fleet
-
 logger = logging.getLogger("booklyfi.app")
-register_active_fleet(_fleet_fallback)
 
-# Pokreni background discovery modela ODMAH pri startu servera,
-# ne cekaj prvi SkriptorijAllInOne init. Tako kes bude pun prije obrade.
-try:
-    from network.model_discovery import prime_cache_sync, start_background_discovery
-    import threading as _threading
-
-    # FIX 2026-10-30: prime_cache_sync ide u background thread.
-    # Sinhrono blokira startup 3.6 min (43 ključa × 5s timeout).
-    # Cache se puni u pozadini, Flask se diže odmah.
-    _threading.Thread(
-        target=prime_cache_sync,
-        args=(_fleet_fallback.fleet,),
-        daemon=True,
-        name="prime-cache",
-    ).start()
-    start_background_discovery(_fleet_fallback.fleet)
-    print("[BOOKLYFI] Model discovery pokrenut (prime u background thread-u)")
-except Exception as _e:
-    print(f"[BOOKLYFI] Model discovery nije pokrenut: {_e}")
+_POZADINA_LOCK = threading.Lock()
+_pozadina_pokrenuta = False
 
 
 def _get_fleet() -> FleetManager:
+    """Zajednicka flota procesa (api_fleet.get_shared_fleet): stvara se i registrira tek pri
+    prvoj potrebi, ne pri uvozu app.py (uvoz u testovima ne ucitava config ni ne zove API-je)."""
     import api_fleet as _af
 
-    return _af._active_fleet if _af._active_fleet is not None else _fleet_fallback
+    return _af.get_shared_fleet(config_path=_CONFIG_PATH)
+
+
+def pokreni_pozadinske_niti() -> bool:
+    """R16-16: eksplicitni start pozadinskih niti (punjenje kesa modela i otkrivanje modela).
+    Zove ga main.py prije app.run; uvoz app.py ih vise ne pokrece. Idempotentno; vraca True
+    samo kad je start stvarno izvrsen."""
+    global _pozadina_pokrenuta
+    with _POZADINA_LOCK:
+        if _pozadina_pokrenuta:
+            return False
+        _pozadina_pokrenuta = True
+    try:
+        from network.model_discovery import prime_cache_sync, start_background_discovery
+
+        flota = _get_fleet()
+        # prime_cache_sync ide u pozadinsku nit: sinkrono bi blokirao start (43 kljuca x 5 s timeout)
+        threading.Thread(
+            target=prime_cache_sync,
+            args=(flota.fleet,),
+            daemon=True,
+            name="prime-cache",
+        ).start()
+        start_background_discovery(flota.fleet)
+        print("[BOOKLYFI] Model discovery pokrenut (prime u background thread-u)")
+    except Exception as _e:
+        print(f"[BOOKLYFI] Model discovery nije pokrenut: {_e}")
+    return True
 
 
 # L56: dev_api.json = cijela flota API kljuceva. Strogo citanje (neispravan JSON se NIKAD
@@ -583,7 +590,7 @@ def create_app() -> Flask:
 
         vals = list(scores.values())
         prosjek = round(sum(vals) / len(vals), 2) if vals else None
-        losi = {k: v for k, v in scores.items() if v < 6.5}
+        losi = {k: v for k, v in scores.items() if v < _PRAG_LOS}
 
         return jsonify(
             {
@@ -635,9 +642,9 @@ def create_app() -> Flask:
 
             vals = list(scores.values())
             n = len(vals)
-            excellent = sum(1 for v in vals if v >= 8.5)
-            good = sum(1 for v in vals if 6.5 <= v < 8.5)
-            poor = sum(1 for v in vals if 4.0 <= v < 6.5)
+            excellent = sum(1 for v in vals if v >= _PRAG_ODLICAN)
+            good = sum(1 for v in vals if _PRAG_LOS <= v < _PRAG_ODLICAN)
+            poor = sum(1 for v in vals if 4.0 <= v < _PRAG_LOS)
             critical = sum(1 for v in vals if v < 4.0)
             avg = round(sum(vals) / n, 2)
 
@@ -690,7 +697,7 @@ def create_app() -> Flask:
                         "critical": critical,
                         "pct_print_ready": round((excellent / n) * 100, 1),
                     },
-                    "losi_blokovi": {k: v for k, v in scores.items() if v < 6.5},
+                    "losi_blokovi": {k: v for k, v in scores.items() if v < _PRAG_LOS},
                     "metrics": metrics_data,
                     "metrics_summary": metrics_summary,
                 }
@@ -960,7 +967,7 @@ def create_app() -> Flask:
                                 engine,
                                 force=False,
                                 only_bad=True,
-                                bad_threshold=6.5,
+                                bad_threshold=_PRAG_LOS,
                             )
                         )
                         SHARED_STATS["status"] = "ZAVRŠENO (RETRO)"

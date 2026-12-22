@@ -401,7 +401,7 @@ async def retroaktivna_relektura_v10(
 
         ocjena = round(float(max(1.0, min(10.0, ocjena))), 1)
 
-        # FIX: QA retry — ako ocjena < 9.2, pokušaj sa feedbackom (isto kao regular)
+        # FIX: QA retry — ako je ocjena ispod _RETRO_QA_THRESHOLD (= _QUALITY_RESCUE_THRESHOLD), pokušaj sa feedbackom (isto kao regular)
         if ocjena < _RETRO_QA_THRESHOLD:
             try:
                 from processing.workers import _retry_s_feedbackom
@@ -741,7 +741,7 @@ def retroaktivna_rod_korekcija(
 
     Args:
         samo_loše:     Ako True, obrađuje samo blokove s lošim quality scoreom.
-        bad_threshold: Threshold ispod kojeg je blok 'loš' (default: 6.5).
+        bad_threshold: Threshold ispod kojeg je blok 'loš' (default: _QUALITY_RESCUE_THRESHOLD iz core.quality).
 
     Returns:
         {

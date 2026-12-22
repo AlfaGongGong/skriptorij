@@ -16,7 +16,7 @@ import webbrowser
 from pathlib import Path
 
 # Uvoz fabrike aplikacije i dijeljenog stanja
-from app import app
+from app import app, pokreni_pozadinske_niti  # B01-D2 (R16-16)
 from config.logging_config import configure_logging
 from config.settings import PORT, SHARED_CONTROLS, SHARED_STATS
 
@@ -353,6 +353,8 @@ if __name__ == "__main__":
 
     _termux_wake_lock()
     atexit.register(_termux_wake_unlock)
+
+    pokreni_pozadinske_niti()  # B01-D2 (R16-16): flota i otkrivanje modela tek pri stvarnom startu
 
     try:
         app.run(
