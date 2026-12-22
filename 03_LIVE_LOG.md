@@ -27,3 +27,10 @@
 **Šta je urađeno:** epub/styler.py: R12-4 odlomci se normaliziraju jednom i usporedjuju po skupinama prefiksa (prag 80 znakova); R12-8 TOC putanje prema mapi nav/ncx datoteke uz unquote i normpath; R13-6 dedup blokova: najmanje 20 rijeci, kraci najmanje pola duljeg, skupovi rijeci racunati jednom; R13a-4 surogatni parovi \\uXXXX spojeni, samostalni surogat ostaje; R13a-5 div se vadi razdvajanjem i unutarnjih roditelja; R13a-15 odlomci s ugnijezdenim tagovima razdvajaju se po tekstnim cvorovima (unutar em/strong \\n postaje razmak); R13c-6 petlja po poglavljima u try, greska imenuje poglavlje i vraca ok=False. Test: tests/unit/test_b01_styler.py. Nepotvrdjeno na stvarnoj knjizi.
 **Šta je ostalo:** B01 DIO 2/2 (R16-8, R16-16, R18b-10)
 **Sljedeći korak:** B01 DIO 2/2
+
+## [2026-12-22 13:01] [Claude] - B01 DIO 2/2
+**Status:** DONE
+**Commits:** 96a3dee
+**Šta je urađeno:** R16-8: popis losih blokova (/api/quality, /api/quality_scores), kategorije kvalitete i RETRO koriste jedan prag core.quality._QUALITY_RESCUE_THRESHOLD (8.0; bilo 6.5), zastarjeli komentari u processing/retro.py ispravljeni; R16-16: uvoz app.py ne stvara flotu ni niti, _get_fleet() koristi api_fleet.get_shared_fleet, a pokreni_pozadinske_niti() zove main.py prije app.run; R18b-10: upload_from_path ne prepisuje postojecu knjigu (isti sadrzaj se ponovo koristi, drugaciji dobiva _2, _3), realpath umjesto abspath, tijelo 'null' daje 400, pocetna mapa preglednika nije tvrdo upisana. Test: tests/unit/test_b01_dio2.py. Nepotvrdjeno u pravom pokretanju servera. NAPOMENA: static/js moze imati vlastiti prag 6.5 (nije diran).
+**Šta je ostalo:** nista za B01
+**Sljedeći korak:** B02
