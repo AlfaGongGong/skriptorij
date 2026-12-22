@@ -24,12 +24,6 @@ NAPOMENA o em-crtici:
 # ── Poštapalice i srbizmi u dijalogu ─────────────────────────────────────
 
 DIJALOG_KALKOVI = [
-    # "Dobro" kao srbistički filler na početku odgovora u dijalogu
-    # Samo kad je izolirano ili na početku replike, ne u frazama
-    (
-        r'(?m)^(—\s*|"\s*)Dobro,\s+(?=(?:ali|međutim|dakle|tako))',
-        r"\1",
-    ),  # "Dobro, ali → ali
     # Uobičajene srpske uzrečice koje AI ubacuje
     # F0.0 (2026-11-04): ZAMRZNUTO — "važi" je običan glagol u HR/BS
     # ("pravilo važi za sve"). Zamjena kvari smisao.

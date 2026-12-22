@@ -15,7 +15,6 @@ PLEONAZMI = [
     (r"\bpopela\s+se\s+gore\b", "popela se"),
     (r"\bnastaviti\s+(?:i\s+)?dalje\b", "nastaviti"),
     (r"\bnastavlja\s+(?:i\s+)?dalje\b", "nastavlja"),
-    (r"\bnastavlja\s+dalje\s+s\b", "nastavlja s"),
     # F1.4 ZAMRZNUTO: zamjena kvari rod/broj ili znacenje
     # (r"\bkrenuti\s+naprijed\b", "krenuti"),
     # F1.4 ZAMRZNUTO: zamjena kvari rod/broj ili znacenje

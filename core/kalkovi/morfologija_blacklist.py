@@ -74,7 +74,6 @@ HALUCIRANI_OBLICI: dict[str, str] = {
     "ulazivao": "ulazio",
     "prolazivao": "prolazio",
     "ostajivao": "ostajao",
-    "sijedio": "sjedio",
     # Nepostojeći glagolski pridjevi radni
     "donesavši": "donijevši",
     "iznesavši": "iznijevši",
@@ -120,7 +119,7 @@ Nikada ne koristiš sljedeće oblike jer NE POSTOJE u hrvatskom:
 Ispravni oblici koje UVIJEK koristiš:
 - volio/voljela, vidio/vidjela, čuo/čula, hodao/hodala
 - gledao/gledala, mislio/mislila, trčao/trčala, pjevao/pjevala
-- sjedio/sjedjela (NE: sijedio — to je ekavizam)
+- sjedio = bio u sjedećem položaju; sijedio = dobivao sijede vlasi (ne miješati)
 
 Pravilo: glagoli u muškom rodu jednine perfekta završavaju na -ao ili -io,
 NIKAD na -avao ili -ivao osim ako je to standardni oblik (npr. poznavao ✓, čitavao ✓ arhaično).

@@ -1,11 +1,12 @@
-import logging
-logger = logging.getLogger(__name__)
 #!/usr/bin/env python3
 """core/glosar_ekstrakcija.py — Ekstrakcija, cistka i AI provjera glosara."""
 
 import json
+import logging
 import re
 import time
+
+logger = logging.getLogger(__name__)
 
 # P17: ukupni rok za jedan AI batch (svi provideri zajedno), sekunde
 GLOSAR_BATCH_ROK_S = 300
