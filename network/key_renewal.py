@@ -8,7 +8,7 @@ RPM_RESET   → Ključ je prekoračio minutni limit (429 kratki).
               Resetuje: cooldown, _last_request_time, rate_limiter per-key.
               NE resetuje: calls_ok/failed/rejected, 401 historiju.
 
-RPD_RESET   → Provajder je resetovao dnevnu kvotu (ponoć UTC ili ručno).
+RPD_RESET   → Provajder je resetovao dnevnu kvotu (ponoć po Pacifiku ili ručno).
               Resetuje: cooldown, errors, consecutive_401,
               rate_limiter provider backoff za cijeli provajder.
               NE resetuje: calls_ok (historija uspješnih poziva ostaje).
