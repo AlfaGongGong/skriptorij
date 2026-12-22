@@ -675,8 +675,8 @@ def get_provider_for_model(model_ime: str) -> str | None:
 
         if model_ime in _PROFILI:
             return _PROFILI[model_ime].provider.upper()
-    except Exception:
-        logger.exception("[C1_http] ai_config.py:658 Exception")
+    except Exception as e:
+        logger.debug("get_provider_for_model: profili nisu dostupni: %r", e)
 
     # 1. Direktno po imenu (prefix/substring)
     _PREFIX_MAP = (
@@ -759,7 +759,7 @@ def get_provider_for_model(model_ime: str) -> str | None:
             for prov, api in MODEL_MAP.items():
                 if api == api_string:
                     return prov
-    except Exception:
-        logger.exception("[C1_http] ai_config.py:742 Exception")
+    except Exception as e:
+        logger.debug("get_provider_for_model: MODEL_MAP nije dostupan: %r", e)
 
     return None

@@ -534,7 +534,7 @@ def create_app() -> Flask:
             summary = fleet.get_fleet_summary()
             total_keys = sum(v["total"] for v in summary.values())
 
-            raw_qs = SHARED_STATS.get("quality_scores", {})
+            raw_qs = dict(SHARED_STATS.get("quality_scores") or {})
             normalized_qs: dict[str, float] = {}
             for k, v in raw_qs.items():
                 if isinstance(v, (int, float)):
@@ -564,6 +564,7 @@ def create_app() -> Flask:
                     "book_name": book_name,
                     "current_file": current_file,
                     "quality_scores": normalized_qs,
+                    "glosar_problemi": dict(SHARED_STATS.get("glosar_problemi") or {}),
                     "fleet_active": total_keys,
                     "output_dir": str(OUTPUT_DIR),
                 }
@@ -601,7 +602,7 @@ def create_app() -> Flask:
 
     @app.route("/api/quality")
     def api_quality():
-        scores_raw = SHARED_STATS.get("quality_scores", {})
+        scores_raw = dict(SHARED_STATS.get("quality_scores") or {})
 
         if not scores_raw:
             try:
@@ -631,7 +632,7 @@ def create_app() -> Flask:
                     "ukupno": len(scores),
                     "loših": len(losi),
                 },
-                "glosar_problemi": SHARED_STATS.get("glosar_problemi", {}),
+                "glosar_problemi": dict(SHARED_STATS.get("glosar_problemi") or {}),
             }
         )
 
@@ -643,7 +644,7 @@ def create_app() -> Flask:
 
             _book_req = _req_qs.args.get("book", "").strip()
             _qs_dir = _chk_dir(_book_req or _aktivna_knjiga())
-            scores_raw = {} if _book_req else SHARED_STATS.get("quality_scores", {})
+            scores_raw = {} if _book_req else dict(SHARED_STATS.get("quality_scores") or {})
             if not scores_raw and _qs_dir and (_qs_dir / "quality_scores.json").exists():
                 try:
                     scores_raw = json.loads(
@@ -1947,7 +1948,7 @@ def create_app() -> Flask:
 
         scores = _ocjene_iz(chk_dir)
         if not scores and chk_dir == _chk_dir(_aktivna_knjiga()):
-            scores = _ocjene_iz_dict(SHARED_STATS.get("quality_scores", {}))
+            scores = _ocjene_iz_dict(dict(SHARED_STATS.get("quality_scores") or {}))
 
         chk_files = _finalni_chk(chk_dir)
         if not chk_files:

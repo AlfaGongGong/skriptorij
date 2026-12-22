@@ -2,6 +2,7 @@
 
 import os
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -60,11 +61,16 @@ def _resolve_checkpoint_base() -> Path:
     """Pokušava koristiti Android storage, pada na lokalnu putanju."""
     try:
         _ANDROID_CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
-        test = _ANDROID_CHECKPOINT_DIR / ".write_test"
-        test.touch()
-        test.unlink()
+        # jedinstveno ime: dva procesa ne brisu jedan drugome probnu datoteku
+        with tempfile.NamedTemporaryFile(dir=_ANDROID_CHECKPOINT_DIR, prefix=".write_test_"):
+            pass
         return _ANDROID_CHECKPOINT_DIR
-    except OSError:
+    except OSError as exc:
+        print(
+            f"[settings] {_ANDROID_CHECKPOINT_DIR} nije dostupan ({exc}); "
+            f"checkpointi idu u {_LOCAL_CHECKPOINT_DIR}",
+            file=sys.stderr,
+        )
         _LOCAL_CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
         return _LOCAL_CHECKPOINT_DIR
 
