@@ -46,6 +46,7 @@ tools/claude_files_mcp/
 dev_api.json.bak
 dev_api.json.tmp
 data/few_shot_abercombie.json
+data/few_shot_primjeri.json
 data/odluke.jsonl
 
 # Dijagnostika (jedan fiksni fajl) i stari backupi (git je backup)

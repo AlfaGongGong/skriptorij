@@ -1,5 +1,7 @@
 """P2.5: arbitraza nalaza verifikatora (kriv_smisao).
 
+SAMO CLI: koristi je tools/arbitar_run.py, aplikacija je ne uvozi (R10c-2).
+
 Cista logika, bez mreze i bez AI poziva. AI poziv se ubacuje izvana.
 Ovdje: predfilter, trazenje fragmenta u sirovom .chk, provjera zamjene,
 prompt, parsiranje odgovora.

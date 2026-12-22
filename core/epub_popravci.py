@@ -55,7 +55,8 @@ def popravi_guide(opf, opf_path, imena, citaj):
     def ima(cilj, frag):
         if cilj not in kes:
             kes[cilj] = citaj(cilj).decode("utf-8", "ignore")
-        return re.search(r'\b(?:id|name)="%s"' % re.escape(frag), kes[cilj]) is not None
+        uzorak = r"""(?<![\w-])(?:id|name)\s*=\s*(["'])%s\1""" % re.escape(frag)
+        return re.search(uzorak, kes[cilj]) is not None
 
     def zam(m):
         pre, href, frag, post = m.groups()

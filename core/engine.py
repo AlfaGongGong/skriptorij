@@ -313,7 +313,7 @@ class SkriptorijAllInOne:
         Algoritam:
           1. Konkatenira tekst prvih N fajlova (max 5000 znakova po fajlu)
           2. Računa % HR dijakritičkih znakova i EN stop-word postotak
-          3. Odluka: ako je ≥60% sadržaja HR → "LEKTURA", inače → "PREVOD"
+          3. Odluka: HR dijakritici > 0.3% ili EN ostaci < 5% → "LEKTURA", inače → "PREVOD"
 
         Rezultat se sprema u self.knjiga_mode.
         """

@@ -13,13 +13,17 @@ P17 (R10a-16..23; opisi nepoznati, popravak izveden iz koda):
 """
 
 import json
+import logging
 import os
 import re
+import shutil
 import threading
 from difflib import SequenceMatcher
 from pathlib import Path
 
-FEW_SHOT_PATH = Path(__file__).parent.parent / "data" / "few_shot_abercombie.json"
+FEW_SHOT_PATH = Path(__file__).parent.parent / "data" / "few_shot_primjeri.json"
+_STARO_IME = "few_shot_abercombie.json"  # R10a-15: baza je nosila ime jedne knjige
+logger = logging.getLogger(__name__)
 MAX_SHOTS = 5000
 MAX_PO_KNJIZI = 1500
 _LOCK = threading.Lock()  # pisanje u bazu
@@ -169,7 +173,7 @@ def _potpis_fajla():
 
 def _ucitaj_s_diska():
     """Tolerira prazan/korumpiran fajl, vraca [] umjesto da pukne.
-    Formati: list (stari) ili dict s kljucem "parovi" (few_shot_abercombie.json)."""
+    Formati: list (stari) ili dict s kljucem "parovi"."""
     try:
         content = FEW_SHOT_PATH.read_text(encoding="utf-8")
         if not content.strip():
@@ -184,9 +188,23 @@ def _ucitaj_s_diska():
     return [s for s in data if isinstance(s, dict) and isinstance(s.get("en"), str)]
 
 
+def _preseli_staru_bazu():
+    """Kopira bazu sa starog imena na novo (jednom); stara datoteka ostaje kao kopija."""
+    stara = FEW_SHOT_PATH.with_name(_STARO_IME)
+    if FEW_SHOT_PATH.exists() or not stara.is_file():
+        return
+    tmp = FEW_SHOT_PATH.with_name(f"{FEW_SHOT_PATH.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copy2(stara, tmp)
+        tmp.replace(FEW_SHOT_PATH)
+    except OSError as e:
+        logger.warning("few-shot: baza nije preseljena iz %s: %r", stara.name, e)
+
+
 def _stanje():
     """(shots, norm) iz predmemorije; fajl se cita samo kad mu se potpis promijeni."""
     with _CACHE_LOCK:
+        _preseli_staru_bazu()
         sig = _potpis_fajla()
         if sig is None:
             _CACHE.update(sig=None, shots=[], norm=[])
