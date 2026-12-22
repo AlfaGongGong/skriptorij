@@ -107,6 +107,7 @@ def _kontekst(monkeypatch, odgovor, system="sys"):
         return _Odg(odgovor)
 
     monkeypatch.setattr(api_fleet, "get_active_fleet", lambda: _Flota())
+    monkeypatch.setattr(api_fleet, "get_shared_fleet", lambda *a, **k: _Flota())
     monkeypatch.setattr(md, "get_cached_model_list", lambda p: [])
     monkeypatch.setattr(md, "get_dead_models", lambda p: [])
     monkeypatch.setattr(qt.quota_tracker, "is_model_available", lambda *a, **k: (True, ""))

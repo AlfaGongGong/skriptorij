@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from processing import pipeline as P
+from tests.unit.test_g3_kapija import engine  # noqa: F401
 
 
 class Fake:
@@ -68,6 +69,20 @@ def test_cisti_tekst_bez_tagova():
     assert out == "Prijevod." and mark == 0
 
 
-def test_korektor_se_preskace_za_auto_hr():
-    src = open(P.__file__, encoding="utf-8").read()
-    assert 'if prov_l == "AUTO-HR" else await self._call_ai_engine(' in src
+@pytest.mark.parametrize("lektor_pao", [True, False])
+def test_korektor_se_preskace_za_auto_hr(engine, monkeypatch, lektor_pao):  # noqa: F811
+    monkeypatch.setenv("BOOKLYFI_KOREKTOR", "1")
+    engine.knjiga_mode = "LEKTURA"
+    hr = "<p>Starac je polako hodao cestom, a vjetar mu je hladno puhao u lice dok je padala noć.</p>"
+    uloge = []
+
+    async def _call(prompt, chunk_idx, *a, uloga="", **k):
+        uloge.append(uloga)
+        if uloga == "LEKTOR" and lektor_pao:
+            return None, "ALL_FAILED"
+        return hr, "LAZNI"
+
+    engine._call_ai_engine = _call
+    asyncio.run(engine.process_chunk_with_ai(hr, "", "", 0, "chapter001.html"))
+    assert "LEKTOR" in uloge
+    assert ("KOREKTOR" in uloge) is not lektor_pao

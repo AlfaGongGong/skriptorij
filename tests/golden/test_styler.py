@@ -16,6 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 FIXTURE = Path(__file__).parent / "fixtures" / "mini_hatred.epub"
 
 
+@pytest.fixture(autouse=True)
+def _bez_provjere_jezika(monkeypatch):
+    """Probna knjiga je engleska; G20 kapija jezika ima svoje testove, ovdje se testira slaganje."""
+    import core.jezik_epub
+
+    monkeypatch.setattr(core.jezik_epub, "ocijeni_knjigu", lambda *a, **k: (True, "", {}))
+
+
 @pytest.mark.skipif(not FIXTURE.exists(), reason="Mini EPUB fixture nedostaje")
 def test_styler_run_on_mini_epub(tmp_path):
     """run_epub_styler mora da vrati ok=True, ima chapters>0, toc_created=True."""
@@ -26,7 +34,10 @@ def test_styler_run_on_mini_epub(tmp_path):
 
     assert res.get("ok") is True, f"styler pao: {res.get('error')}"
     assert res.get("chapters", 0) > 0, f"nema chapters: {res}"
-    assert res.get("dropcaps_added", 0) > 0, f"nema dropcaps: {res}"
+    import epub.styler
+
+    if epub.styler.DROPCAP_MAP:  # slike inicijala postoje samo na uredjaju
+        assert res.get("dropcaps_added", 0) > 0, f"nema dropcaps: {res}"
     assert res.get("toc_created") is True, f"TOC nije kreiran: {res}"
     assert out.exists(), "output EPUB nije kreiran"
     assert out.stat().st_size > 0, "output EPUB je prazan"

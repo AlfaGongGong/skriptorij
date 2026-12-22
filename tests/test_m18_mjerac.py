@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-import ast
 import json
 import os
 import sys
@@ -97,11 +95,25 @@ def test_cijeli_prolaz_i_trend(tmp_path, monkeypatch):
     assert not list(logs.glob("*.tmp"))
 
 
-def test_spojeno_u_run_i_workers():
-    run = open(os.path.join(KORIJEN, "run.py"), encoding="utf-8").read()
-    ast.parse(run)
-    assert "def _qa_mjerac_kraj_knjige(" in run
-    assert "lambda: _obrada_karantene_kraj_knjige(engine)" in run and "lambda: _qa_mjerac_kraj_knjige(engine)" in run
-    w = open(os.path.join(KORIJEN, "processing/workers.py"), encoding="utf-8").read()
-    ast.parse(w)
-    assert "chk_dir: str | None = None" in w and "chk_dir=chk_dir" in w
+def test_run_poziva_mjerac_za_knjigu(tmp_path, monkeypatch):
+    import run
+
+    pozivi, logovi = [], []
+    monkeypatch.delenv("BOOKLYFI_QA", raising=False)
+    monkeypatch.setattr(
+        qb.qa_benchmark, "analiziraj_fajl", lambda **k: pozivi.append(k) or {"greska": "nema blokova"}
+    )
+
+    class Motor:
+        book_path = str(tmp_path / "knjiga.epub")
+        checkpoint_dir = tmp_path
+
+        def log(self, poruka, *a):
+            logovi.append(poruka)
+
+    run._qa_mjerac_kraj_knjige(Motor())
+    assert pozivi == [{"file_name": "knjiga.epub", "chk_dir": tmp_path}]
+    assert "nema blokova" in logovi[0]
+    monkeypatch.setenv("BOOKLYFI_QA", "0")
+    run._qa_mjerac_kraj_knjige(Motor())
+    assert len(pozivi) == 1
