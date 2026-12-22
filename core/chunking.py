@@ -55,7 +55,7 @@ def _word_count(node) -> int:
 def _tag_open_close(tag) -> tuple:
     """Vraca (open_tag, close_tag)."""
     full = str(tag)
-    inner = "".join(str(c) for c in tag.children)
+    inner = tag.decode_contents()  # isto escapeanje kao str(tag): &, <, > ne kvare oznake
     close_tag = f"</{tag.name}>"
     if inner and full.endswith(close_tag):
         open_tag = full[: len(full) - len(inner) - len(close_tag)]
