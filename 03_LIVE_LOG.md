@@ -40,3 +40,9 @@
 **Commits:** 58479b4
 **Šta je urađeno:** R13c-8: stare ncx/nav stavke manifesta uklanjaju se prije dodavanja novih, spine toc je uvijek ncx; R18a-2: uklonjen _init_review_state pri uvozu; R18a-8: prazan EN tekst se ne pamti, istoimena poglavlja se spajaju, mape originala i Download su u config/settings.py (BOOKLYFI_ORIGINALI_DIR, BOOKLYFI_DOWNLOAD_DIR); R18a-10: prijedlog za sve vrste gresaka ide kroz cir2lat i provjeru jezika (kratak engleski fragment razlicit od originala moze proci). Test: tests/unit/test_b02.py. Nepotvrdjeno na stvarnoj knjizi.
 **Sljedeći korak:** M01
+
+## [2026-12-22 14:00] [Claude] - T01
+**Status:** DONE
+**Commits:** 275b629
+**Šta je urađeno:** tests/conftest.py iskljucuje mrezu i uvozi main.py prije testova; golden stiler preskace kapiju jezika; testovi koji su trazili tekst u kodu (M18, F08) sada provjeravaju ponasanje; M07 koristi laznu zajednicku flotu. Palih testova: 0. M01-M04 preskoceni po nalogu korisnika (repo ociscen).
+**Sljedeći korak:** T02
