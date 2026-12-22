@@ -547,6 +547,7 @@ class FleetManager:
             self._flush_state()
 
     def reload(self):
+        self.flush_now()  # R6-12: brojaci se spreme prije ponovnog citanja
         with self.lock:
             stara = self.fleet
             self._load_config()
@@ -590,7 +591,7 @@ class FleetManager:
 
                 fallback = _MM.get(prov, "")
             except Exception:
-                logger.exception("[C1_http] api_fleet.py:431 Exception")
+                logger.debug("[FleetManager] MODEL_MAP nije dostupan", exc_info=True)
         if fallback and fallback not in dead:
             return fallback
 
@@ -601,7 +602,7 @@ class FleetManager:
             if key:
                 trigger_rediscover_background(prov, key)
         except Exception:
-            logger.exception("[C1_http] api_fleet.py:442 Exception")
+            logger.debug("[FleetManager] ponovno otkrivanje modela nije pokrenuto", exc_info=True)
         return fallback
 
     def get_best_key(self, provider: str):
@@ -637,7 +638,7 @@ class FleetManager:
                     prov_u,
                     " | ".join(reasons),
                 )
-                logger.warning(
+                logger.debug(
                     "[FleetManager] get_best_key(%s): svi ključevi nedostupni (%d ključ(a))",
                     prov_u,
                     len(keys),
@@ -831,7 +832,7 @@ class FleetManager:
                             )
                         break
             except Exception:
-                logger.exception("[C1_http] api_fleet.py:688 Exception")
+                logger.debug("[FleetManager] retryDelay nije citljiv", exc_info=True)
 
             # Ako je RESOURCE_EXHAUSTED bez retryDelay — ne znamo je li RPM ili RPD.
             # 2026-10-23 FIX: Google za RPM 429 salje SAMO
@@ -1073,7 +1074,7 @@ class FleetManager:
         # PROBLEM #2 fix: broji samo dostupne ključeve (available=True),
         # ne sve — ključevi u cooldownu ne smiju utjecati na window_size
         with self.lock:
-            return sum(1 for keys in self.fleet.values() for ks in keys if ks.available)
+            return len({ks.key for keys in self.fleet.values() for ks in keys if ks.available})  # R6-17
 
     def get_translation_key_count(self) -> int:
         """P02: razliciti dostupni kljucevi providera koji smiju prevoditi."""

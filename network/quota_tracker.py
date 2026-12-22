@@ -829,6 +829,36 @@ class QuotaTracker:
             self._persist_cooldowns()
         return out
 
+    def reset_kljuc(self, provider: str, key: str) -> bool:
+        """R18b-11: rucni reset svih pauza jednog kljuca; dnevni brojaci ostaju."""
+        pq = self._get_provider(provider.upper())
+        kq = pq.get_key(key) if pq else None
+        if not kq:
+            return False
+        kq.reset_cooldown()
+        kq.reset_last_request()
+        kq.reset_consecutive_401()
+        kq.reset_errors()
+        kq.obnovi(minutni=True)
+        with kq._lock:
+            kq._model_cd.clear()
+        pq.ocisti_provider_cooldown()
+        self._persist_cooldowns()
+        return True
+
+    def stanje_modela(self, provider: str, key: str) -> tuple:
+        """R18b-11: (pozivi danas po modelu, pauze po modelu) za jedan kljuc."""
+        pq = self._get_provider(provider.upper())
+        kq = pq.get_key(key) if pq else None
+        if not kq:
+            return {}, {}
+        dan = dan_kvote()
+        now = time.time()
+        with kq._lock:
+            rpd = {m: int(e.get("n", 0)) for m, e in kq._model_rpd.items() if e.get("dan") == dan}
+            cds = {m: (u, r) for m, (u, r) in kq._model_cd.items() if u > now}
+        return rpd, cds
+
     def get_provider_status(self, provider: str) -> dict | None:
         pq = self._get_provider(provider.upper())
         return pq.get_status_summary() if pq else None

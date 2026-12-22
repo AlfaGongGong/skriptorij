@@ -2,7 +2,6 @@
 
 import logging
 logger = logging.getLogger(__name__)
-import contextlib
 import time
 from datetime import UTC, datetime
 
@@ -29,20 +28,8 @@ def _modeli_kljuca(qt, prov, key):
     if not qt:
         return out
     try:
-        from network.quota_tracker import dan_kvote
-
-        dan = dan_kvote()
-        pq = qt._providers.get(prov)
-        if pq is None:
-            return out
-        with pq._lock:
-            kq = pq._keys.get(key)
-        if kq is None:
-            return out
+        rpd, cds = qt.stanje_modela(prov, key)
         now = time.time()
-        with kq._lock:
-            rpd = {mm: int(e.get("n", 0)) for mm, e in kq._model_rpd.items() if e.get("dan") == dan}
-            cds = {mm: (u, r) for mm, (u, r) in kq._model_cd.items() if u > now}
         for mm in sorted(set(rpd) | set(cds)):
             u, r = cds.get(mm, (0.0, ""))
             out.append(
@@ -148,23 +135,19 @@ def reset_key():
     prefix = data.get("key_prefix") or ""
     if not prov or not prefix:
         return jsonify({"ok": False, "error": "provider i key_prefix"}), 400
+    pocetak, tocke, rep = prefix.partition("…")
+    if len(pocetak) < 6:
+        return jsonify({"ok": False, "error": "key_prefix mora imati barem 6 znakova"}), 400
     fleet = _fleet()
+    if fleet is None:
+        return jsonify({"ok": False, "error": "flota jos nije pokrenuta"}), 503
+    from network.quota_tracker import quota_tracker as qt
+
     hit = 0
-    try:
-        from network.quota_tracker import quota_tracker as qt
-    except Exception:
-        qt = None
     for ks in fleet.fleet.get(prov, []):
-        k = ks.key if hasattr(ks, "key") else str(ks)
-        if k.startswith(prefix):
-            if hasattr(ks, "cooldown_until"):
-                ks.cooldown_until = 0.0
-            if hasattr(ks, "cooldown_reason"):
-                ks.cooldown_reason = None
-            if qt:
-                with contextlib.suppress(Exception):
-                    qt.reset(prov, k)
-            hit += 1
+        if ks.key.startswith(pocetak) and (not tocke or ks.key.endswith(rep)):
+            if qt.reset_kljuc(prov, ks.key):
+                hit += 1
     return jsonify({"ok": True, "reset": hit})
 
 
