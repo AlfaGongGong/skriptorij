@@ -96,6 +96,19 @@ def _android_ili(rel: str, lokalno: Path) -> Path:
     return _ANDROID_BOOKS / rel if Path("/storage/emulated/0").is_dir() else lokalno
 
 
+# B02 (R18a-8): izvorni (EN) EPUB-ovi i Download mapa
+ORIGINALI_DIR: Path = Path(
+    os.environ.get("BOOKLYFI_ORIGINALI_DIR") or _android_ili("original", _HOME_SKR / "original")
+)
+DOWNLOAD_DIR: Path = Path(
+    os.environ.get("BOOKLYFI_DOWNLOAD_DIR")
+    or (
+        "/storage/emulated/0/Download"
+        if Path("/storage/emulated/0").is_dir()
+        else Path(os.path.expanduser("~")) / "Downloads"
+    )
+)
+
 KANON_DIR: Path = Path(
     os.environ.get("BOOKLYFI_KANON_DIR") or (_PROJECT_ROOT / "data" / "kanon" / "knjige")
 )

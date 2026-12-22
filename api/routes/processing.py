@@ -22,7 +22,9 @@ from flask import Blueprint, jsonify, request
 from config.settings import (
     CHECKPOINT_BASE_DIR,
     CONFIG_PATH,
+    DOWNLOAD_DIR,
     INPUT_DIR,
+    ORIGINALI_DIR,
     PROJECTS_ROOT,
     SHARED_CONTROLS,
     SHARED_STATS,
@@ -492,32 +494,6 @@ def rebuild_review():
         return jsonify({"error": str(e)}), 500
 
 
-# Učitaj human_review.json pri importu (ako postoji)
-def _init_review_state():
-    hr_path = None
-    book = SHARED_STATS.get("current_file", "")
-    if not book:
-        lbp = Path(PROJECTS_ROOT) / "last_book.json"
-        if lbp.exists():
-            with contextlib.suppress(Exception):
-                book = json.loads(lbp.read_text()).get("last_book", "")
-    if book:
-        clean = re.sub(r"[^a-zA-Z0-9_\\-]", "", Path(book).stem)
-        hr_path = (
-            Path(PROJECTS_ROOT) / f"_skr_{clean}" / "checkpoints" / "human_review.json"
-        )
-    if hr_path and hr_path.exists():
-        try:
-            data = json.loads(hr_path.read_text("utf-8"))
-            SHARED_STATS["current_file"] = data.get("file_path", "")
-            SHARED_STATS["segments"] = data.get("segments", [])
-        except Exception:
-            logger.exception("[C1_http] processing.py:860 Exception")
-
-
-_init_review_state()
-
-
 @bp.route("/api/epub_preview")
 def epub_preview():
     """
@@ -822,7 +798,7 @@ _P26_TIP_NAZIV = {
     "ime": "Ime je krivo prevedeno",
 }
 _P26_EN_CACHE = {}
-_P26_ORIGINALI = Path("/storage/emulated/0/Books/MoonReader/original")
+_P26_ORIGINALI = ORIGINALI_DIR
 
 
 def _p26_ime_knjige():
@@ -861,6 +837,13 @@ def _p26_knjiga():
     return k.name[len("_skr_"):] if k is not None else clean
 
 
+def _p26_dodaj(out, putanja, tekst):
+    """B02 (R18a-8): kljuc ostaje ime poglavlja; istoimena poglavlja se spajaju."""
+    ime = putanja.rsplit("/", 1)[-1]
+    tekst = re.sub(r"\s+", " ", tekst)
+    out[ime] = f"{out[ime]} {tekst}" if ime in out else tekst
+
+
 def _p26_en_tekstovi(clean):
     """EN tekst izvornog EPUB-a (trazi se po rijecima iz imena knjige); cache po knjizi."""
     import html as _h
@@ -878,7 +861,7 @@ def _p26_en_tekstovi(clean):
                             if n.endswith((".html", ".xhtml")) and "/Text/" in n:
                                 raw = z.read(n).decode("utf-8", "ignore")
                                 t = _h.unescape(re.sub(r"<[^>]+>", " ", raw))
-                                out[n.rsplit("/", 1)[1]] = re.sub(r"\s+", " ", t)
+                                _p26_dodaj(out, n, t)
                 except Exception as e:
                     print("[P2.6] EN čitanje nije uspjelo:", f, repr(e))
                 break
@@ -891,10 +874,11 @@ def _p26_en_tekstovi(clean):
                         if n.endswith((".html", ".xhtml")):
                             raw = z.read(n).decode("utf-8", "ignore")
                             t = _h.unescape(re.sub(r"<[^>]+>", " ", raw))
-                            out[n.rsplit("/", 1)[-1]] = re.sub(r"\s+", " ", t)
+                            _p26_dodaj(out, n, t)
         except Exception as e:
             print("[P2.15] EN fallback nije uspio:", repr(e))
-    _P26_EN_CACHE[clean] = out
+    if out:  # B02 (R18a-8): prazan rezultat se ne pamti
+        _P26_EN_CACHE[clean] = out
     return out
 
 
@@ -1001,6 +985,25 @@ def _p26_ocisti(txt, staro):
     return t
 
 
+def _p26_provjera_jezika(novo, hr, en, tip):
+    """B02 (R18a-10): za sve vrste gresaka -> (latinicni prijedlog, razlog odbijanja ili '')."""
+    from core.gate_provjere import broj_cirilice, cir2lat
+    from core.sidro import _n
+    from core.text_utils import _en_recenice
+
+    t = cir2lat(novo or "").strip()
+    if not t:
+        return t, "prazno"
+    if broj_cirilice(t):
+        return t, "ćirilica"
+    prepisan_en = tip != "ime" and len(t.split()) >= 3 and _n(t) == _n(en)
+    if prepisan_en or _en_recenice(t):
+        return t, "engleski tekst"
+    if t == hr:
+        return t, "isto kao staro"
+    return t, ""
+
+
 def _p26_ai_prevedi(prompt, br, blok):
     """Jedan AI poziv (uloga VERIFIER s vlastitim sistemskim promptom, kao tools/arbitar_run.py)."""
     import asyncio
@@ -1066,9 +1069,10 @@ def review_prevedi():
         _novo = (_p26_ocisti(_odg, hr) or "").strip()
         if not _novo:
             _novo = str(_odg or "").strip().strip('"„“”')
-        from core.gate_provjere import cir2lat as _c2l
-        _novo = _c2l(_novo)
-        _ok, _razlog = _sd.provjeri_prijedlog(hr, en, _novo)
+        _novo, _razlog = _p26_provjera_jezika(_novo, hr, en, _tip_raw)
+        _ok = not _razlog
+        if _ok:
+            _ok, _razlog = _sd.provjeri_prijedlog(hr, en, _novo)
         if not _ok:
             return jsonify({"error": "Prijedlog nije prošao provjeru (" + _razlog + "). Pokušaj ponovo ili preskoči."}), 502
         return jsonify({"prijedlog": _novo})
@@ -1088,12 +1092,15 @@ def review_prevedi():
     novo = _p26_ocisti(odg, hr)
     if not novo:
         return jsonify({"error": "Model nije vratio upotrebljiv prijedlog. Pokušaj ponovo ili ostavi staro."}), 502
+    novo, razlog = _p26_provjera_jezika(novo, hr, en, _tip_raw)
+    if razlog:
+        return jsonify({"error": "Prijedlog nije prošao provjeru (" + razlog + "). Pokušaj ponovo ili ostavi staro."}), 502
     return jsonify({"prijedlog": novo})
 
 
 
 # ── P2.6e zavrsi: primijeni odluke s kartica -> slozi EPUB -> kapija ─────────
-_P26_DOWNLOAD = Path("/storage/emulated/0/Download")
+_P26_DOWNLOAD = DOWNLOAD_DIR
 
 
 def _p26_izvorni_epub():

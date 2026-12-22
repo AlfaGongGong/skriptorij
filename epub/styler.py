@@ -1029,6 +1029,26 @@ def _je_poglavlje(html_bytes, full_path):
     return True
 
 
+def _ukloni_stare_toc_stavke(mtag, hrefovi):
+    """B02 (R13c-8): prije dodavanja novog ncx/nav uklanja stare stavke za iste
+    datoteke (i svaki drugi ncx), a ostalima skida svojstvo 'nav'."""
+    import posixpath
+    from urllib.parse import unquote
+
+    for it in list(mtag.find_all("item")):
+        href = posixpath.normpath(unquote((it.get("href") or "").split("#")[0]))
+        if href in hrefovi or it.get("media-type") == "application/x-dtbncx+xml":
+            it.decompose()
+            continue
+        svojstva = (it.get("properties") or "").split()
+        if "nav" in svojstva:
+            ostalo = [x for x in svojstva if x != "nav"]
+            if ostalo:
+                it["properties"] = " ".join(ostalo)
+            else:
+                del it["properties"]
+
+
 def _toc_putanja(href, izvor, files, opf_dir):
     """B01-D1 (R12-8): href iz nav/ncx -> putanja u arhivi. Razrjesava se prema mapi
     nav/ncx datoteke (izvor), uz unquote (%20) i normpath (../). Ako tako dobivena putanja
@@ -3087,6 +3107,8 @@ def run_epub_styler(
             if fh not in existing and h not in existing:
                 ref.decompose()
 
+    _ukloni_stare_toc_stavke(mtag, {Path(ncx_path).name, Path(nav_path).name})
+
     for iid, path, mt in (
         ("booklyfi-naslovna", nas_path, "application/xhtml+xml"),
         ("booklyfi-impresum", imp_path, "application/xhtml+xml"),
@@ -3192,8 +3214,7 @@ def run_epub_styler(
             _ir72 = opf_soup.new_tag("itemref")
             _ir72["idref"] = _nid72
             stag.append(_ir72)
-    if not stag.get("toc"):
-        stag["toc"] = "ncx"
+    stag["toc"] = "ncx"
     files[opf_path] = str(opf_soup).encode("utf-8")
 
 
