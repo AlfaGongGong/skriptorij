@@ -20,3 +20,10 @@
 2026-12-21 13:46 (HEAD 38a047c): OPISI ZA OSTATAK SREDNJIH izvadjeni u DIJAGNOZA.txt (14 od 14), kod nije mijenjan. Raniji pokusaj (DIO 1/2 FAILED 13:43): u ispisu testa nema zavrsne linije, popis palih isti kao prije (7 failed, 9 errors); istek vremena NEPOTVRDJENO. STANJE: sljedeci Ostatak srednjih (1. dio).
 
 2026-12-21 13:48 (HEAD 38a047c): OPISI ZA OSTATAK SREDNJIH izvadjeni u DIJAGNOZA.txt (14 od 14), kod nije mijenjan. Raniji pokusaj (DIO 1/2 FAILED 13:43): u ispisu testa nema zavrsne linije, popis palih isti kao prije (7 failed, 9 errors); istek vremena NEPOTVRDJENO. STANJE: sljedeci Ostatak srednjih (1. dio).
+
+## [2026-12-22 12:45] [Claude] - B01 DIO 1/2
+**Status:** DONE
+**Commits:** 7223b28
+**Šta je urađeno:** epub/styler.py: R12-4 odlomci se normaliziraju jednom i usporedjuju po skupinama prefiksa (prag 80 znakova); R12-8 TOC putanje prema mapi nav/ncx datoteke uz unquote i normpath; R13-6 dedup blokova: najmanje 20 rijeci, kraci najmanje pola duljeg, skupovi rijeci racunati jednom; R13a-4 surogatni parovi \\uXXXX spojeni, samostalni surogat ostaje; R13a-5 div se vadi razdvajanjem i unutarnjih roditelja; R13a-15 odlomci s ugnijezdenim tagovima razdvajaju se po tekstnim cvorovima (unutar em/strong \\n postaje razmak); R13c-6 petlja po poglavljima u try, greska imenuje poglavlje i vraca ok=False. Test: tests/unit/test_b01_styler.py. Nepotvrdjeno na stvarnoj knjizi.
+**Šta je ostalo:** B01 DIO 2/2 (R16-8, R16-16, R18b-10)
+**Sljedeći korak:** B01 DIO 2/2
