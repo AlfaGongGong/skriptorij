@@ -4032,7 +4032,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 h += `<td style="text-align:right">${n}</td>`;
                 h += `<td style="text-align:right;color:var(--tx-3)">${ago}</td>`;
                 h += `<td style="text-align:right"${rs}>${cd}</td>`;
-                h += `<td style="text-align:right"><button class="btn btn-sm" style="padding:1px 5px;font-size:.65rem" onclick="window._monReset('${prov}','${k.key.split("…")[0]}')">↻</button></td>`;
+                h += `<td style="text-align:right"><button class="btn btn-sm" style="padding:1px 5px;font-size:.65rem" onclick="window._monReset('${prov}','${k.key}')">↻</button></td>`;
                 h += `</tr>`;
                 if ((k.modeli||[]).length) {  // F17: poziva danas po modelu + cooldown modela
                     const ms = k.modeli.map(mo => {
@@ -4064,7 +4064,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     window._monReset = async (prov, prefix) => {
-        if (!await showConfirm("Resetiraj cooldown", `Resetiraj cooldown za ${prov} ključ ${prefix}…?`, {icon: "🔄", yesLabel: "🔄 Resetiraj", danger: false})) return;
+        if (!await showConfirm("Resetiraj cooldown", `Resetiraj cooldown za ${prov} ključ ${prefix}?`, {icon: "🔄", yesLabel: "🔄 Resetiraj", danger: false})) return;
         try {
             await fetch("/api/monitor/reset_key", {
                 method: "POST",

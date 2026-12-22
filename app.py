@@ -116,6 +116,36 @@ def _keys_cfg_load(cfg_path):
     return cfg
 
 
+def _prov_cist(provider: str) -> str:
+    return re.sub(r"[^A-Z0-9_]", "", provider.upper())
+
+
+def _kljucevi_stavke(raw) -> list:
+    """(oznaka, kljuc) istim redom kao FleetManager; oznaka je indeks liste ili ime u dictu."""
+    if isinstance(raw, list):
+        parovi = list(enumerate(raw))
+    elif isinstance(raw, dict):
+        parovi = [(k, v.get("key", k) if isinstance(v, dict) else v) for k, v in raw.items()]
+    else:
+        parovi = []
+    return [(o, s.strip()) for o, s in parovi if isinstance(s, str) and s.strip()]
+
+
+def _dodaj_kljuc(cfg: dict, prov: str, key: str) -> None:
+    raw = cfg.setdefault(prov, [])
+    if any(k == key for _, k in _kljucevi_stavke(raw)):
+        return
+    if isinstance(raw, list):
+        raw.append(key)
+    elif isinstance(raw, dict):
+        n = len(raw) + 1
+        while f"key_{n}" in raw:
+            n += 1
+        raw[f"key_{n}"] = key
+    else:
+        cfg[prov] = [key]
+
+
 def _keys_cfg_save(cfg_path, cfg):
     import shutil as _sh
 
@@ -1198,20 +1228,16 @@ def create_app() -> Flask:
             key = data.get("key", "").strip()
             if not key or len(key) < 8:
                 return jsonify({"error": "Ključ je prekratak (min 8 znakova)"}), 400
-            prov_u = provider.upper()
+            prov_u = _prov_cist(provider)
+            if not prov_u:
+                return jsonify({"error": "Neispravan naziv provajdera"}), 400
             cfg_path = Path(_CONFIG_PATH)
             with _KEYS_LOCK:
                 try:
                     cfg = _keys_cfg_load(cfg_path)
                 except _KeysCfgError as _ke:
                     return jsonify({"error": str(_ke), "hint": "dev_api.json nije izmijenjen"}), 409
-                if prov_u not in cfg:
-                    cfg[prov_u] = []
-                if isinstance(cfg[prov_u], list):
-                    if key not in cfg[prov_u]:
-                        cfg[prov_u].append(key)
-                elif isinstance(cfg[prov_u], dict):
-                    cfg[prov_u][f"key_{len(cfg[prov_u]) + 1}"] = key
+                _dodaj_kljuc(cfg, prov_u, key)
                 _keys_cfg_save(cfg_path, cfg)
             _get_fleet().reload()
             return jsonify({"ok": True, "provider": prov_u})
@@ -1221,18 +1247,22 @@ def create_app() -> Flask:
     @app.route("/api/keys/<provider>/<int:index>", methods=["DELETE"])
     def api_keys_delete(provider, index):
         try:
-            prov_u = provider.upper()
+            prov_u = _prov_cist(provider)
+            if not prov_u:
+                return jsonify({"error": "Neispravan naziv provajdera"}), 400
             cfg_path = Path(_CONFIG_PATH)
             with _KEYS_LOCK:
                 try:
                     cfg = _keys_cfg_load(cfg_path)
                 except _KeysCfgError as _ke:
                     return jsonify({"error": str(_ke), "hint": "dev_api.json nije izmijenjen"}), 409
-                if prov_u not in cfg or not isinstance(cfg[prov_u], list):
+                if prov_u not in cfg:
                     return jsonify({"error": "Provajder nije pronađen"}), 404
-                if index >= len(cfg[prov_u]):
+                stavke = _kljucevi_stavke(cfg[prov_u])
+                if index >= len(stavke):
                     return jsonify({"error": "Index van granica"}), 400
-                removed = cfg[prov_u].pop(index)
+                oznaka, removed = stavke[index]
+                del cfg[prov_u][oznaka]
                 _keys_cfg_save(cfg_path, cfg)
             _get_fleet().reload()
             return jsonify({"ok": True, "removed": removed[:8] + "..."})
@@ -1255,7 +1285,7 @@ def create_app() -> Flask:
             if raw is None:
                 return jsonify({"error": "Provajder nije pronađen"}), 404
 
-            keys_list = raw if isinstance(raw, list) else raw.get("keys", [])
+            keys_list = [k for _, k in _kljucevi_stavke(raw)]
             if index < 0 or index >= len(keys_list):
                 return jsonify({"error": "Index van granica"}), 400
 
@@ -1398,7 +1428,7 @@ def create_app() -> Flask:
             raw = cfg.get(prov_u)
             if raw is None:
                 return jsonify({"error": f"Provajder {prov_u} nije pronađen"}), 404
-            keys_list = raw if isinstance(raw, list) else raw.get("keys", [])
+            keys_list = [k for _, k in _kljucevi_stavke(raw)]
             if index < 0 or index >= len(keys_list):
                 return jsonify({"error": "Indeks van opsega"}), 400
             key = keys_list[index].strip()
