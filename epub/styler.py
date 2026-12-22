@@ -220,35 +220,40 @@ def _normalizuj(soup: BeautifulSoup) -> None:
 
 
 def _ukloni_duplikate_p(soup: BeautifulSoup) -> int:
-    """Ukloni <p> ciji je pocetak prefix ili identican drugom <p>. Zadrzava duzi."""
+    """Ukloni <p> ciji je pocetak prefix ili identican drugom <p>. Zadrzava duzi.
+    B01-D1 (R12-4): svaki odlomak se normalizira jednom, a usporedba ide samo unutar
+    skupine istog prefiksa (umjesto svaki sa svakim, O(n^2)). Prag je _DUP_P_MIN
+    normaliziranih znakova (bio 60), da se kratke ponovljene replike ne brisu."""
     import re as _re
 
     def norm(t):
         t = _re.sub(r"^[\u2014\u2013\-\s]+", "", t.strip())
         return _re.sub(r"\s+", " ", t).lower()
 
-    ps = soup.find_all("p")
-    to_remove = []
-    for i, p1 in enumerate(ps):
-        t1 = p1.get_text(strip=True)
-        if len(t1) < 30:
+    skupine = {}
+    for p in soup.find_all("p"):
+        t = p.get_text(strip=True)
+        if len(t) < 30:
             continue
-        n1 = norm(t1)
-        for p2 in ps[i+1:]:
-            t2 = p2.get_text(strip=True)
-            if len(t2) < 30:
-                continue
-            n2 = norm(t2)
-            mn = min(len(n1), len(n2))
-            if mn < 60:
-                continue
-            if n1[:mn] == n2[:mn]:
-                to_remove.append(p2 if len(t1) > len(t2) else p1)
-                break
+        n = norm(t)
+        if len(n) < _DUP_P_MIN:
+            continue
+        skupine.setdefault(n[:_DUP_P_MIN], []).append((p, len(t), n))
+    to_remove = []
+    for grupa in skupine.values():
+        for i, (p1, l1, n1) in enumerate(grupa):
+            for p2, l2, n2 in grupa[i + 1:]:
+                mn = min(len(n1), len(n2))
+                if n1[:mn] == n2[:mn]:
+                    to_remove.append(p2 if l1 > l2 else p1)
+                    break
     for el in set(to_remove):
         if el.parent is not None:
             el.decompose()
     return len(to_remove)
+
+
+_DUP_P_MIN = 80
 
 
 def _skrati_overlap(prethodni, sljedeci, min_rijeci=15):
@@ -293,14 +298,63 @@ def _dedup_log(knjiga, fajl, blok, rijeci, tekst, vrsta):
         logger.exception("[dedup_log] upis nije uspio: %s / %s", knjiga, fajl)
 
 
-def _je_duplikat(t1, t2, threshold=0.7):
-    """Fuzzy match: 70%+ zajednickih rijeci (duzine >3)."""
+def _skup_rijeci(t):
     import re as _re
-    w1 = set(w.lower() for w in _re.findall(r"\w+", t1) if len(w) > 3)
-    w2 = set(w.lower() for w in _re.findall(r"\w+", t2) if len(w) > 3)
+
+    return set(w.lower() for w in _re.findall(r"\w+", t) if len(w) > 3)
+
+
+def _je_duplikat(t1, t2, threshold=0.7):
+    """Fuzzy match: 70%+ zajednickih rijeci (duzine >3). Prima tekst ili vec izracunat skup."""
+    w1 = t1 if isinstance(t1, (set, frozenset)) else _skup_rijeci(t1)
+    w2 = t2 if isinstance(t2, (set, frozenset)) else _skup_rijeci(t2)
     if not w1 or not w2:
         return False
     return len(w1 & w2) / min(len(w1), len(w2)) >= threshold
+
+
+_DUP_MIN_RIJECI = 20  # B01-D1 (R13-6): kraci blok ima najmanje toliko rijeci da bi mogao biti duplikat
+_DUP_OMJER_DULJINE = 0.5  # kraci blok mora imati bar pola rijeci duljeg
+
+
+def _nadji_duplikate_blokova(delovi, blok_ids, html_name, knjiga):
+    """B01-D1 (R13-6): indeksi blokova koje treba obrisati kao duplikate. Skupovi rijeci i
+    duljine racunaju se jednom po bloku; parovi s kracim blokom ispod _DUP_MIN_RIJECI rijeci ili
+    kracim od pola duljeg preskacu se prije skupe usporedbe slijeda (SequenceMatcher)."""
+    za_brisanje = set()
+    n = len(delovi)
+    skupovi = [_skup_rijeci(t) for t in delovi]
+    duljine = [len(re.findall(r"\w+", re.sub(r"<[^>]+>", " ", t))) for t in delovi]
+    plain = ["<p" not in t for t in delovi]
+    for i1 in range(n):
+        if i1 in za_brisanje:
+            continue
+        for i2 in range(i1 + 1, n):
+            if i2 in za_brisanje:
+                continue
+            kraci, duzi = min(duljine[i1], duljine[i2]), max(duljine[i1], duljine[i2])
+            if kraci < _DUP_MIN_RIJECI or kraci < _DUP_OMJER_DULJINE * duzi:
+                continue
+            # plain vs HTML: 70%+ prag; HTML vs HTML: 90%+ (stroze)
+            th = 0.7 if (plain[i1] or plain[i2]) else 0.90
+            if not _je_duplikat(skupovi[i1], skupovi[i2], th):
+                continue
+            if not _je_duplikat_slijed(delovi[i1], delovi[i2]):
+                print(f"  [dup-preskoceno] {html_name}: blok_{i1}/blok_{i2} dijele rijeci, ali ne i slijed (nije duplikat)")
+                continue
+            w1 = len(delovi[i1].split())
+            w2 = len(delovi[i2].split())
+            # Obrisi kraci
+            if w1 >= w2:
+                _dedup_log(knjiga, html_name, blok_ids[i2], w2, delovi[i2], "dup")
+                za_brisanje.add(i2)
+                print(f"  [dup] {html_name}: obrisan blok_{i2} ({'plain' if plain[i2] else 'HTML'}, {w2}w) — duplikat blok_{i1} ({w1}w, {th*100:.0f}%)")
+            else:
+                _dedup_log(knjiga, html_name, blok_ids[i1], w1, delovi[i1], "dup")
+                za_brisanje.add(i1)
+                print(f"  [dup] {html_name}: obrisan blok_{i1} ({'plain' if plain[i1] else 'HTML'}, {w1}w) — duplikat blok_{i2} ({w2}w, {th*100:.0f}%)")
+            break
+    return za_brisanje
 
 
 def _je_duplikat_slijed(t1, t2, prag=0.8):
@@ -975,6 +1029,41 @@ def _je_poglavlje(html_bytes, full_path):
     return True
 
 
+def _toc_putanja(href, izvor, files, opf_dir):
+    """B01-D1 (R12-8): href iz nav/ncx -> putanja u arhivi. Razrjesava se prema mapi
+    nav/ncx datoteke (izvor), uz unquote (%20) i normpath (../). Ako tako dobivena putanja
+    ne postoji u files, a stari izracun (opf_dir + href) postoji, vrijedi stari."""
+    import posixpath
+    from urllib.parse import unquote
+
+    h = unquote((href or "").split("#")[0].strip())
+    if not h or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", h):
+        return ""
+    if h.startswith("/"):
+        nova = posixpath.normpath(h.lstrip("/"))
+    else:
+        nova = posixpath.normpath(posixpath.join(posixpath.dirname(izvor), h))
+    stara = h
+    if opf_dir and not h.startswith(opf_dir):
+        stara = (opf_dir + "/" + h) if not h.startswith("/") else h.lstrip("/")
+    if nova not in files and stara in files:
+        return stara
+    return nova
+
+
+def _toc_trazi(mapa, href, full):
+    """B01-D1 (R12-8): trazi naslov u TOC mapi po manifest hrefu, punoj putanji i njihovim
+    unquote/normpath oblicima."""
+    import posixpath
+    from urllib.parse import unquote
+
+    for k in (href, full, posixpath.normpath(unquote(full)), posixpath.normpath(unquote(href))):
+        v = mapa.get(k)
+        if v:
+            return v
+    return None
+
+
 def _izvuci_toc_mapu(files, opf_dir):
     mapa = {}
     for n in files:
@@ -987,14 +1076,8 @@ def _izvuci_toc_mapu(files, opf_dir):
                 continue
             for a in nav.find_all("a"):
                 nas = a.get_text(strip=True)
-                href = a.get("href", "").split("#")[0]
+                href = _toc_putanja(a.get("href", ""), n, files, opf_dir)
                 if nas and href:
-                    if opf_dir and not href.startswith(opf_dir):
-                        href = (
-                            (opf_dir + "/" + href)
-                            if not href.startswith("/")
-                            else href.lstrip("/")
-                        )
                     mapa[href] = nas
             if mapa:
                 return mapa
@@ -1010,14 +1093,8 @@ def _izvuci_toc_mapu(files, opf_dir):
                 con = nav.find("content")
                 if lab and con:
                     nas = lab.get_text(strip=True)
-                    s2 = con.get("src", "").split("#")[0]
+                    s2 = _toc_putanja(con.get("src", ""), ncx, files, opf_dir)
                     if nas and s2:
-                        if opf_dir and not s2.startswith(opf_dir):
-                            s2 = (
-                                (opf_dir + "/" + s2)
-                                if not s2.startswith("/")
-                                else s2.lstrip("/")
-                            )
                         mapa[s2] = nas
             if mapa:
                 return mapa
@@ -1589,6 +1666,81 @@ def _odvoji_broj_prefiks(body):
     return None
 
 
+_U_ESC_RX = re.compile(r"\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|\\u([0-9a-f]{4})", re.I)
+_NL_RX = re.compile(r"(?:\s*\\n\s*)+")
+
+
+def _dekodiraj_u_escape(s):
+    """B01-D1 (R13a-4): doslovni \\uXXXX -> znak. Surogatni par (\\ud83d\\ude00) se spaja u jedan
+    znak; samostalni surogat i znakovi nevaljani u XML-u ostaju kakvi jesu (ne rusi zapis)."""
+
+    def zam(m):
+        if m.group(1):
+            hi, lo = int(m.group(1), 16), int(m.group(2), 16)
+            return chr(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
+        v = int(m.group(3), 16)
+        if 0xD800 <= v <= 0xDFFF or v in (0xFFFE, 0xFFFF) or (v < 0x20 and v not in (9, 10, 13)):
+            return m.group(0)
+        return chr(v)
+
+    return _U_ESC_RX.sub(zam, s)
+
+
+def _razdvoji_nl_u_ugnijezdenom(soup, p):
+    """B01-D1 (R13a-15): odlomak s ugnijezdenim tagovima i doslovnim \\n. Tekstni cvor koji je
+    izravno dijete odlomka razdvaja odlomak (ostatak ide u novi odlomak); cvor unutar <em>/<strong>
+    i slicno ne moze se razdvojiti, pa \\n postaje razmak. Vraca 1 ako je nastao novi odlomak."""
+    from bs4 import NavigableString
+
+    novi_ukupno = 0
+    radi = [p]
+    while radi:
+        el = radi.pop()
+        for tn in list(el.find_all(string=True)):
+            if type(tn) is not NavigableString or (tn.parent is not None and tn.parent.name in ("style", "script")):
+                continue
+            s = str(tn)
+            if "\\n" not in s:
+                continue
+            if tn.parent is not el:
+                tn.replace_with(NavigableString(_NL_RX.sub(" ", s)))
+                continue
+            dijelovi = _NL_RX.split(s)
+            prvi, zadnji, srednji = dijelovi[0], dijelovi[-1], dijelovi[1:-1]
+            sljedeci = list(tn.next_siblings)
+            tn.replace_with(NavigableString(prvi.rstrip()))
+            for x in sljedeci:
+                x.extract()
+
+            def nova_p():
+                novi = soup.new_tag("p")
+                if el.get("class"):
+                    novi["class"] = list(el.get("class"))
+                return novi
+
+            prev = el
+            for d in srednji:
+                if d.strip():
+                    novi = nova_p()
+                    novi.append(NavigableString(d.strip()))
+                    prev.insert_after(novi)
+                    prev = novi
+                    novi_ukupno += 1
+            zp = nova_p()
+            if zadnji.strip():
+                zp.append(NavigableString(zadnji.lstrip()))
+            for x in sljedeci:
+                zp.append(x)
+            if zp.get_text(strip=True) or zp.find(True):
+                prev.insert_after(zp)
+                radi.append(zp)
+                novi_ukupno += 1
+            break
+        if not el.get_text(strip=True) and not el.find(True) and el.parent is not None:
+            el.decompose()
+    return 1 if novi_ukupno else 0
+
+
 def _razdvoji_literalne_nl(soup):
     """Doslovni znakovi backslash+n u tekstu odlomka (ostatak JSON-a iz .chk, npr.
     'rijec.\\n\\nSljedeci odlomak') -> pravi odlomci. Odlomke s ugnijezdenim tagovima
@@ -1599,13 +1751,14 @@ def _razdvoji_literalne_nl(soup):
             continue
         s = str(tn)
         if "\\u" in s:
-            ns = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), s)
+            ns = _dekodiraj_u_escape(s)
             if ns != s:
                 tn.replace_with(ns)
     for p in list(soup.find_all("p")):
         if not p.find(True) and "\u00a0" in p.get_text() and not p.get_text().replace("\u00a0", "").strip():
             p.decompose()
         if p.find(True):
+            n_split += _razdvoji_nl_u_ugnijezdenom(soup, p)
             continue
         s = p.get_text()
         if "\\n" not in s:
@@ -1827,7 +1980,16 @@ _INLINE_RODITELJI = ("p", "h1", "h2", "h3", "h4", "h5", "h6")
 
 def _div_iz_inline(soup):
     # L8: div unutar p/h* nije dopusten (RSC-005). Roditelj se razdvaja: p(prije) + div + p(poslije).
+    # B01-D1 (R13a-5): razdvajaju se i unutarnji roditelji (span/em...), pa tekst iza diva u istom
+    # inline elementu ostaje iza diva ("A B X C D", ne "A B C X D").
     from bs4 import NavigableString, Tag
+
+    def klon(t):
+        at = {k: (list(v) if isinstance(v, list) else v) for k, v in t.attrs.items() if k != "id"}
+        return soup.new_tag(t.name, attrs=at)
+
+    def ima_sadrzaja(lista):
+        return any((isinstance(x, NavigableString) and x.strip()) or isinstance(x, Tag) for x in lista)
 
     n = 0
     for _ in range(500):
@@ -1839,17 +2001,30 @@ def _div_iz_inline(soup):
         if d is None:
             break
         a = d.find_parent(_INLINE_RODITELJI)
-        c = d
-        while c.parent is not None and c.parent is not a:
-            c = c.parent
-        poslije = list(c.next_siblings)
+        node, desna, rep = d, None, None
+        while True:
+            par = node.parent
+            sljedeci = list(node.next_siblings)
+            ima = desna is not None or ima_sadrzaja(sljedeci)
+            if par is a:
+                if ima:
+                    rep = klon(a)
+                    if desna is not None:
+                        rep.append(desna)
+                    for x in sljedeci:
+                        rep.append(x.extract())
+                break
+            if ima:
+                k = klon(par)
+                if desna is not None:
+                    k.append(desna)
+                for x in sljedeci:
+                    k.append(x.extract())
+                desna = k
+            else:
+                desna = None
+            node = par
         d.extract()
-        rep = None
-        if any((isinstance(x, NavigableString) and x.strip()) or isinstance(x, Tag) for x in poslije):
-            at = {k: v for k, v in a.attrs.items() if k != "id"}
-            rep = soup.new_tag(a.name, attrs=at)
-            for x in poslije:
-                rep.append(x.extract())
         a.insert_after(d)
         if rep is not None:
             d.insert_after(rep)
@@ -2443,7 +2618,7 @@ def run_epub_styler(
         hb = files.get(full) or files.get(href)
         if not hb:
             continue
-        toc_naslov = toc_mapa.get(href) or toc_mapa.get(full)
+        toc_naslov = _toc_trazi(toc_mapa, href, full)
         _e_hr = _toc_hr.get(href.rsplit("/", 1)[-1])
         _m63k = _SPLIT_RX.search(href)
         _k63 = _m63k.group(1).lower() if _m63k else None
@@ -2607,40 +2782,7 @@ def run_epub_styler(
                 if not _delovi: continue
 
                 # F0.7+F0.8: obrisi duplikate (plain vs HTML, HTML vs HTML)
-                _za_brisanje = set()
-                _parovi = [(i, t) for i, t in enumerate(_delovi)]
-                for _i1, _t1 in _parovi:
-                    if _i1 in _za_brisanje: continue
-                    _je_plain1 = "<p" not in _t1
-                    for _i2, _t2 in _parovi:
-                        if _i1 >= _i2: continue
-                        if _i2 in _za_brisanje: continue
-                        _je_plain2 = "<p" not in _t2
-                        # plain vs HTML: 70%+ threshold
-                        # HTML vs HTML: 90%+ threshold (stroze)
-                        if _je_plain1 and _je_plain2:
-                            _th = 0.7
-                        elif _je_plain1 or _je_plain2:
-                            _th = 0.7
-                        else:
-                            _th = 0.90
-                        if not _je_duplikat(_t1, _t2, _th):
-                            continue
-                        if not _je_duplikat_slijed(_t1, _t2):
-                            print(f"  [dup-preskoceno] {_html_name}: blok_{_i1}/blok_{_i2} dijele rijeci, ali ne i slijed (nije duplikat)")
-                            continue
-                        _w1 = len(_t1.split())
-                        _w2 = len(_t2.split())
-                        # Obrisi kraci
-                        if _w1 >= _w2:
-                            _dedup_log(epub_path.stem, _html_name, _blok_ids[_i2], _w2, _t2, "dup")
-                            _za_brisanje.add(_i2)
-                            print(f"  [dup] {_html_name}: obrisan blok_{_i2} ({'plain' if _je_plain2 else 'HTML'}, {_w2}w) — duplikat blok_{_i1} ({_w1}w, {_th*100:.0f}%)")
-                        else:
-                            _dedup_log(epub_path.stem, _html_name, _blok_ids[_i1], _w1, _t1, "dup")
-                            _za_brisanje.add(_i1)
-                            print(f"  [dup] {_html_name}: obrisan blok_{_i1} ({'plain' if _je_plain1 else 'HTML'}, {_w1}w) — duplikat blok_{_i2} ({_w2}w, {_th*100:.0f}%)")
-                        break
+                _za_brisanje = _nadji_duplikate_blokova(_delovi, _blok_ids, _html_name, epub_path.stem)
                 if _za_brisanje:
                     _delovi = [t for i, t in enumerate(_delovi) if i not in _za_brisanje]
                     _blok_ids = [_bi for i, _bi in enumerate(_blok_ids) if i not in _za_brisanje]
@@ -2734,68 +2876,74 @@ def run_epub_styler(
         logger.exception("[L72] razdvajanje zalijepljenih poglavlja")
     _NASLOV_PREVOD.clear()
     for p in poglavlja:
-        soup = BeautifulSoup(
-            files[p["full_path"]].decode("utf-8", errors="replace"), "html.parser"
-        )
-        _ukloni_sve(soup)
-        _normalizuj(soup)
-        # 2026-11-06: .chk se spaja ovdje direktno (mimo packagera), pa tipografiju
-        # (siroci ", crtice, trotocje) primijeni na tekstualnim cvorovima prije provjere
         try:
-            from core.tipografija import normaliziraj_soup as _tip_norm
-            _apostrof_fix(soup)
-            _navodnici_popravi(soup)
-            _ukloni_razmak_pred_zatvarajucim(soup)
-            _tip_norm(soup)
-            _crtica_navodnik_kraj(soup)
-        except Exception:
-            logger.exception("[tipografija] styler: normalizacija")
-        # 2026-11-04: tipografiju radi samo core/tipografija.py (packager); styler samo provjerava
-        try:
-            from core.tipografija import provjeri as _tip_provjeri
-            for _pr in _tip_provjeri(str(soup)):
-                logger.warning("[tipografija] %s: %s", p.get("full_path"), _pr)
-        except Exception:
-            logger.exception("[tipografija] styler: provjera")
-        _razdvoji_literalne_nl(soup)
-        _popravi_fragment_pocetka(soup)
-        _stil_ocisti_p(soup)
-        _ukloni_dup_par(soup)
-        _ukloni_duplikate_p(soup)
-        _dodaj_vijenac(soup)
-        _ocisti_fffc(soup)
-        _normaliziraj_naslov_dnevnika(soup)
-        _m63 = _SPLIT_RX.search(p["href"])
-        _cn63 = _chk_naslovi.get(_m63.group(1).lower()) if _m63 else None
-        if _cn63:
-            p["naslov"] = _cn63
-        if p.get("no_heading"):
-            pass
-        else:
-            _h1_tekst = _dodaj_naslov(
-                soup, p["order"], naslov=p.get("naslov"), knjiga=book_title
+            soup = BeautifulSoup(
+                files[p["full_path"]].decode("utf-8", errors="replace"), "html.parser"
             )
-            # L49: broj iz prethodnog 'samo-slika' dokumenta
-            if _h1_tekst and p.get("pending_broj"):
-                _h1_tekst = _primijeni_broj_prethodnog(
-                    soup, p["pending_broj"], _h1_tekst, p["order"]
+            _ukloni_sve(soup)
+            _normalizuj(soup)
+            # 2026-11-06: .chk se spaja ovdje direktno (mimo packagera), pa tipografiju
+            # (siroci ", crtice, trotocje) primijeni na tekstualnim cvorovima prije provjere
+            try:
+                from core.tipografija import normaliziraj_soup as _tip_norm
+                _apostrof_fix(soup)
+                _navodnici_popravi(soup)
+                _ukloni_razmak_pred_zatvarajucim(soup)
+                _tip_norm(soup)
+                _crtica_navodnik_kraj(soup)
+            except Exception:
+                logger.exception("[tipografija] styler: normalizacija")
+            # 2026-11-04: tipografiju radi samo core/tipografija.py (packager); styler samo provjerava
+            try:
+                from core.tipografija import provjeri as _tip_provjeri
+                for _pr in _tip_provjeri(str(soup)):
+                    logger.warning("[tipografija] %s: %s", p.get("full_path"), _pr)
+            except Exception:
+                logger.exception("[tipografija] styler: provjera")
+            _razdvoji_literalne_nl(soup)
+            _popravi_fragment_pocetka(soup)
+            _stil_ocisti_p(soup)
+            _ukloni_dup_par(soup)
+            _ukloni_duplikate_p(soup)
+            _dodaj_vijenac(soup)
+            _ocisti_fffc(soup)
+            _normaliziraj_naslov_dnevnika(soup)
+            _m63 = _SPLIT_RX.search(p["href"])
+            _cn63 = _chk_naslovi.get(_m63.group(1).lower()) if _m63 else None
+            if _cn63:
+                p["naslov"] = _cn63
+            if p.get("no_heading"):
+                pass
+            else:
+                _h1_tekst = _dodaj_naslov(
+                    soup, p["order"], naslov=p.get("naslov"), knjiga=book_title
                 )
-            # P2.16: nav/ncx moraju imati isti naslov kao h1 u fajlu
-            if _h1_tekst:
-                p["naslov"] = _h1_tekst
-        _div_iz_inline(soup)  # L8
-        p["_ima_h1"] = bool(soup.find("h1"))
-        if _dodaj_dropcap(soup):
-            dropcaps += 1
-        head = soup.find("head")
-        if not head:
-            head = soup.new_tag("head")
-            parent = soup.html if soup.html else soup
-            parent.insert(0, head)
-        st = soup.new_tag("style", type="text/css")
-        st.string = CSS
-        head.append(st)
-        files[p["full_path"]] = str(soup).encode("utf-8")
+                # L49: broj iz prethodnog 'samo-slika' dokumenta
+                if _h1_tekst and p.get("pending_broj"):
+                    _h1_tekst = _primijeni_broj_prethodnog(
+                        soup, p["pending_broj"], _h1_tekst, p["order"]
+                    )
+                # P2.16: nav/ncx moraju imati isti naslov kao h1 u fajlu
+                if _h1_tekst:
+                    p["naslov"] = _h1_tekst
+            _div_iz_inline(soup)  # L8
+            p["_ima_h1"] = bool(soup.find("h1"))
+            if _dodaj_dropcap(soup):
+                dropcaps += 1
+            head = soup.find("head")
+            if not head:
+                head = soup.new_tag("head")
+                parent = soup.html if soup.html else soup
+                parent.insert(0, head)
+            st = soup.new_tag("style", type="text/css")
+            st.string = CSS
+            head.append(st)
+            files[p["full_path"]] = str(soup).encode("utf-8")
+        except Exception as _e13c:
+            logger.exception("[R13c-6] stilizacija poglavlja %s", p.get("full_path"))
+            _msg13c = "stilizacija poglavlja " + str(p.get("full_path")) + " pala: " + type(_e13c).__name__ + ": " + str(_e13c)
+            _log("   -> " + _msg13c, "error")
+            return {"ok": False, "error": _msg13c}
 
     _log("   -> %d dropcapa" % dropcaps, "tech")
 
