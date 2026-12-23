@@ -16,7 +16,7 @@ def pokreni(izlaz, args):
     with tempfile.TemporaryDirectory() as d:
         xml = Path(d) / "r.xml"
         cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", f"--junitxml={xml}", *args]
-        kod = subprocess.run(cmd, timeout=1800).returncode
+        kod = subprocess.run(cmd, timeout=3600).returncode
         if kod not in (0, 1) or not xml.exists():
             print(f"pytest nije zavrsio (kod {kod})")
             return 2

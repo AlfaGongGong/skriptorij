@@ -1,16 +1,7 @@
 import logging
+import re
 logger = logging.getLogger(__name__)
-# core/prompts.py — BUGFIX B09
-# B09: get_lektor_prompt(..., for_gemma=True) umetao literal "{text}" placeholder
-#      koji nikad nije bio zamijenjen stvarnim tekstom.
-#      Gemma mod je sada uklonjen iz API poziva — Gemma modeli idu kroz
-#      standardni LEKTOR_TEMPLATE s merged system+user u http_client.py
-#      (_NO_SYSTEM_ROLE set već ovo rješava na HTTP nivou).
-#      Zadržavamo LEKTOR_TEMPLATE_GEMMA kao reference-only ali
-#      get_lektor_prompt više ne prima for_gemma parametar.
-
-# ─── Svi template stringovi ostaju identični originalu ───────────────────────
-# (kopirani verbatim — samo get_lektor_prompt je promijenjen)
+# core/prompts.py — predlošci uputa (promptova) za AI.
 
 PREVODILAC_TEMPLATE = """Ti si vrhunski književni prevodilac-lektor s 25 godina iskustva u vodećim izdavačkim kućama (Fraktura, VBZ, Ljevak). Radiš JEDAN prolaz koji istovremeno prevodi i lektorira do print-ready standarda.
 
@@ -51,7 +42,7 @@ PRAVILA (sva obavezna):
 
 5. TIPOGRAFIJA (obavezno!):
    Navodnici: „ovako” (U+201E otvara, U+201D zatvara) — NIKAD ASCII "ovako"
-   Dijalog: replika UVIJEK s — em-crticom (U+2014), NIKAD u navodnicima | Tri tačke: … (U+2026, jedan znak)
+   Dijalog: replika UVIJEK s — em-crticom (U+2014), NIKAD u navodnicima | Tri točke: … (U+2026, jedan znak)
    Nikad razmak ispred interpunkcije: točno, ne točno .
 
 6. HTML: Zadrži SVE tagove točno (<p>, <em>, <i>, <b>, <br>)
@@ -126,7 +117,7 @@ PRAVILA:
    - Srpska leksika ZABRANJENA: preduzeti→poduzeti, saglasan→suglasan, hiljada→tisuća/hiljada prema glosaru.
    - Zarez ispred koji/koja/što/jer/da (zavisna); NE ispred "i" između dviju surečenica.
    - Dijalog: em-crtica (—) na početku replike, ne navodnici. Citati u tekstu: „ovako”.
-   - Tri tačke kao … (jedan znak); bez razmaka ispred interpunkcije; bez dvostrukih razmaka.
+   - Tri točke kao … (jedan znak); bez razmaka ispred interpunkcije; bez dvostrukih razmaka.
    - Imena likova i termini identični kroz cijeli tekst i glosar.
 
 KRITIČNO:
@@ -205,7 +196,7 @@ PROVJERI I ISPRAVI SVAKU KATEGORIJU:
    - Zarez OBAVEZNO ispred: koji/koja/koje/što/jer/da (zavisna surečenica)
    - Zarez NE ispred "i" između dviju surečenica (osim nabrajanja 3+)
    - Em-crtica (—) za dijalog i stanku; en-crtica (–) za raspon (str. 10–15)
-   - Tri tačke: mora biti … (jedan Unicode znak U+2026, nikad "...")
+   - Tri točke: mora biti … (jedan Unicode znak U+2026, nikad "...")
    - Nikad razmak ISPRED znaka interpunkcije
    - Nikad dvostruki razmaci
 
@@ -317,9 +308,9 @@ Vrati ISKLJUCIVO ispravljeni tekst, identican originalu osim ispravki. Bez uvoda
 """
 
 POLISH_TEMPLATE = """\
-Ti si vrhunski human-like polisher sa 25+ godina iskustva u izdavaštvu.
-Uzmi ovaj tekst i pretvori ga u konačnu, print-ready verziju koja zvuči 100% ljudski.
-Koristi burstiness, perplexity, prirodne nepravilnosti i suptilne ljudske dodire.
+Ti si iskusan urednik u izdavaštvu.
+Dotjeraj ovaj tekst za tisak: mijenjaj samo ritam rečenica i nezgrapne izraze.
+Ne mijenjaj sadržaj, smisao, imena ni HTML oznake i ne uvodi greške ni nepravilnosti.
 Žanr: {zanr} | Ton: {ton} | Tip bloka: {tip_bloka}
 Stilski vodič: {stilski_vodic}
 Vrati SAMO polirani tekst. Nula komentara.
@@ -432,7 +423,7 @@ def get_prevodilac_prompt(
         tip_bloka_instrukcije=tip_inst,
         autor_stil=autor_stil,
         glosar_injekcija=_skrati_glosar(glosar_injekcija) or "Nema glosara.",
-        prev_kraj=(prev_kraj[-300:] if prev_kraj else "— početak —"),
+        prev_kraj=(re.sub(r"<[^>]+>", "", prev_kraj or "")[-300:].strip() or "— početak —"),
     )
 
 

@@ -10,7 +10,7 @@ VERZIJA 2.0 — Realni sistem ocjenjivanja:
   - AI scorer dobiva konkretan rubrik umjesto slobodnog ocjenjivanja
   - Fallback nikad ne vraća None — uvijek vraća realnu heurističku ocjenu
   - Posebna provjera: isti tekst prije/poslije relekture → penalizacija
-  - Kompozitni score: heuristika (40%) + AI ocjena (60%)
+  - Kompozitni score: heuristika (25%) + AI ocjena (75%)
 """
 
 import json
@@ -21,8 +21,7 @@ from bs4 import BeautifulSoup
 
 # ─── Konstante ────────────────────────────────────────────────────────────────
 
-# Prag za retry — realno dostizan (AI scoreri max 9.2-9.3).
-# Score < 9.2 -> retry s feedbackom; score >= 9.2 -> OK, ne diraj.
+# Prag za retry: score < 8.0 -> ponovna obrada s povratnom informacijom.
 _QUALITY_RESCUE_THRESHOLD = 8.0  # P2.x prag: uz stvarne AI ocjene (kompozit ~8.5-9.0) 9.2 bi retroom obuhvatio gotovo sve blokove
 
 # Prag za prihvatanje kesa — ne gubi revidirano pri restartu.
