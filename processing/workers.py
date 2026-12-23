@@ -37,7 +37,7 @@ def _robust_json_parse(raw: str) -> dict | None:
         if isinstance(result, dict):
             return result
     except (json.JSONDecodeError, ValueError):
-        logger.warning("[C2_parse] workers.py:68 Exception")
+        logger.warning("[C2_parse] workers.py Exception")
 
     # 2. Ukloni markdown fences
     cleaned = re.sub(r"```(?:json)?\s*", "", raw)
@@ -47,7 +47,7 @@ def _robust_json_parse(raw: str) -> dict | None:
         if isinstance(result, dict):
             return result
     except (json.JSONDecodeError, ValueError):
-        logger.warning("[C2_parse] workers.py:78 Exception")
+        logger.warning("[C2_parse] workers.py Exception")
 
     # 3. Izvuci sve JSON objekte iz teksta i pokušaj svaki
     # Napredniji approach: pronađi sve { ... } blokove respektirajući ugniježđenost
@@ -85,7 +85,7 @@ def _robust_json_parse(raw: str) -> dict | None:
             if isinstance(result, dict):
                 return result
         except (json.JSONDecodeError, ValueError):
-            logger.warning("[C2_parse] workers.py:116 Exception")
+            logger.warning("[C2_parse] workers.py Exception")
 
     # 5. Agresivna sanacija: AI je vratio Python-style dict (jednostruki navodnici, trailing commas)
     if first_brace != -1 and last_brace > first_brace:
@@ -101,7 +101,7 @@ def _robust_json_parse(raw: str) -> dict | None:
                 if isinstance(result, dict):
                     return result
         except Exception:
-            logger.warning("[C2_parse] workers.py:132 Exception")
+            logger.warning("[C2_parse] workers.py Exception")
 
         # 5b. Regex sanacija: ' → ", trailing commas, liste
         try:
@@ -116,7 +116,7 @@ def _robust_json_parse(raw: str) -> dict | None:
             if isinstance(result, dict):
                 return result
         except Exception:
-            logger.warning("[C2_parse] workers.py:147 Exception")
+            logger.warning("[C2_parse] workers.py Exception")
 
     return None
 
@@ -1068,7 +1068,7 @@ async def process_single_file_worker(self, file_path):
                                 )
                                 res = marker + res
                             except Exception:
-                                logger.exception("[C1_http] workers.py:840 Exception")
+                                logger.exception("[C1_http] workers.py Exception")
                         else:
                             self.log("  QA: " + str(ukupno) + " OK nakon retry-a", "tech")
                     else:
@@ -1094,9 +1094,9 @@ async def process_single_file_worker(self, file_path):
                                 res = spasen
                                 self.log("  Rescue uspio", "tech")
                         except Exception:
-                            logger.debug("[C3_fallback] workers.py:866 Exception")
+                            logger.debug("[C3_fallback] workers.py Exception")
                 except Exception:
-                    logger.debug("[C3_fallback] workers.py:868 Exception")
+                    logger.debug("[C3_fallback] workers.py Exception")
             final_parts.append(res)
 
         # Ažuriraj UI povremeno

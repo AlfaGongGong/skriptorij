@@ -182,7 +182,7 @@ class AdaptiveParallelism:
                                 _sc is None or _sc >= _QUALITY_RESCUE_THRESHOLD
                             )
                     except Exception:
-                        logger.exception("[C1_kriticno] parallel.py:88 Exception")
+                        logger.exception("[C1_kriticno] parallel.py Exception")
 
                     if not _is_cache_hit:
                         na_mrezu[0] = True
@@ -229,6 +229,7 @@ class AdaptiveParallelism:
                                 f"{_pokusaj + 1}/{_MAX_PONOVNIH} za {_pauza}s",
                                 "warning",
                             )
+                            # R3-13: slot se NAMJERNO drzi tijekom pauze (koci navalu kod 429/503)
                             _t_rest, _stop = _pauza, False
                             while _t_rest > 0 and not _stop:
                                 _sc = getattr(self.engine, "shared_controls", None)
