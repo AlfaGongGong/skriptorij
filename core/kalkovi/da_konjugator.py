@@ -101,15 +101,6 @@ def _konjuguj_segment(tekst: str, agresivno: bool) -> tuple[str, int]:
     return rezultat, broj
 
 
-def konjuguj_batch(html_list: list) -> int:
-    """Batch konjugacija nad listom HTML stringova."""
-    ukupno = 0
-    for i, html in enumerate(html_list):
-        novi, n = konjuguj(html)
-        if n > 0:
-            html_list[i] = novi
-            ukupno += n
-    return ukupno
 
 
 if __name__ == "__main__":

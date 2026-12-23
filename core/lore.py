@@ -5,6 +5,7 @@
 - velika slova se prilagodjavaju: pocetak recenice -> kanon s velikim pocetnim, VERZALI -> VERZALI
 - zamjena je doslovna (backslash i \\g<..> u kanonskoj rijeci nemaju posebno znacenje)
 """
+import functools
 import re
 
 _TAG = re.compile(r"(<[^>]*>)")
@@ -18,6 +19,12 @@ def _prilagodi_velika(nadjeno: str, hr: str) -> str:
     return hr
 
 
+@functools.lru_cache(maxsize=4096)
+def _uzorak(bad: str):
+    """R10a-13: svaka odbacena varijanta kompilira se samo jednom."""
+    return re.compile(r"(?<!\w)" + re.escape(bad) + r"(?!\w)", re.IGNORECASE)
+
+
 def _pravila(termini):
     pravila = []
     for en, info in (termini or {}).items():
@@ -29,7 +36,7 @@ def _pravila(termini):
         for bad in info.get("odbacene_varijante", []) or []:
             if not isinstance(bad, str) or not bad or bad.lower() == hr.lower():
                 continue
-            pravila.append((re.compile(r"(?<!\w)" + re.escape(bad) + r"(?!\w)", re.IGNORECASE), hr))
+            pravila.append((_uzorak(bad), hr))
     return pravila
 
 

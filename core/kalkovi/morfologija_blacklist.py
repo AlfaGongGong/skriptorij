@@ -91,20 +91,6 @@ HALUCIRANI_OBLICI: dict[str, str] = {
 }
 
 # ── 2. ISPRAVNI OBLICI ────────────────────────────────────────────────────
-ISPRAVNI_OBLICI: list[str] = [
-    "volio / voljela / voljeli",
-    "vidio / vidjela / vidjeli",
-    "čuo / čula / čuli",
-    "hodao / hodala / hodali",
-    "gledao / gledala / gledali",
-    "mislio / mislila / mislili",
-    "uzdahnuo / uzdahnula",
-    "ispijajući (ne: popivajući)",
-    "sjedio / sjedjela (ne: sijedio)",
-    "trčao / trčala (ne: trčavao)",
-    "pjevao / pjevala (ne: pjevavao)",
-    "skenirao / skenirala (ne: skeniravao)",
-]
 
 # ── 3. PROMPT BLOK ────────────────────────────────────────────────────────
 BLACKLIST_PROMPT_BLOK: str = """

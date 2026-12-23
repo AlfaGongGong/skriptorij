@@ -411,8 +411,6 @@ def provjeri_blok(en_text, hr_text, glosar, fleet=None,
 # ── P2.1: oznaka bloka (ok / sumnjiv / los) ──────────────────────────────────
 # Izvodi se iz rezultata provjeri_blok(); NE mijenja score ni ponasanje provjere.
 OZNAKA_TEZKI_TIPOVI = ("negacija", "broj", "izostavljeno", "dodano", "ime")  # => "los"
-OZNAKA_ZA_PREGLED = ("kriv_smisao",)                                          # => "sumnjiv"
-OZNAKA_LOS_ISPOD = 7.0   # ZASTARJELO: score vise ne utjece na oznaku (ostavljeno radi importa)
 
 # _L17_: korisnikove odluke na karticama: dodano 4/57 i izostavljeno 4/41 "prevedi ponovo" (ostalo "ostavi"),
 # pa ti tipovi sami ne cine blok "los". broj 14/24, ime 7/7, negacija 3/4 ostaju "los".

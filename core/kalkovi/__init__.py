@@ -121,8 +121,6 @@ try:
         HALUCIRANI_OBLICI,
         skeniraj_halucinacije,
     )
-
-    _MORFOLOGIJA_BLACKLIST_DOSTUPNA = True
 except ImportError:
     BLACKLIST_PROMPT_BLOK = ""
     HALUCIRANI_OBLICI = {}
@@ -130,5 +128,3 @@ except ImportError:
 
     def skeniraj_halucinacije(tekst):
         return []
-
-    _MORFOLOGIJA_BLACKLIST_DOSTUPNA = False

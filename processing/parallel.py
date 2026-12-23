@@ -30,8 +30,7 @@ def _spremi_uklonjeno(engine, file_name, idx, tekst):
 
 # Veličina sliding window-a — max N paralelnih chunkova (svaki = 4 AI poziva).
 # 3 chunka × 4 faze = 12 paralelnih poziva — sigurno za free tier.
-# Za 8 ključeva to znači 4 paralelna poziva (konzervativno, bez DDoS-a)
-_SLIDING_WINDOW_SIZE = 3  # PROBLEM #1 fix: bio 1 (ubijao dinamički algoritam); sada = gornja granica iz _get_window_size (max 6)
+_SLIDING_WINDOW_SIZE = 3  # PROBLEM #1 fix: bio 1 (ubijao dinamički algoritam); sada = gornja granica prozora (najvise 3)
 
 
 # P2.9: ponovni pokusaji kad blok padne (429 oluja); .prevod.chk cache cini ponovni pokusaj jeftinim
@@ -88,7 +87,7 @@ class AdaptiveParallelism:
         if total_active == 1:
             return 1
 
-        # Konzervativno: 1 slot per 2 ključa, min 2, max 6
+        # Konzervativno: 1 slot per 2 ključa, min 2, najvise _SLIDING_WINDOW_SIZE
         dynamic = max(2, min(total_active // 2, 6))
 
         return min(dynamic, _SLIDING_WINDOW_SIZE)
@@ -155,6 +154,8 @@ class AdaptiveParallelism:
         # Semaphore koji osigurava max window_size istovremenih poziva
         semaphore = asyncio.Semaphore(window_size)
 
+        na_mrezu = [False]  # R3-14
+
         async def process_one(idx, chunk):
             async with semaphore:
                 try:
@@ -184,6 +185,7 @@ class AdaptiveParallelism:
                         logger.exception("[C1_kriticno] parallel.py:88 Exception")
 
                     if not _is_cache_hit:
+                        na_mrezu[0] = True
                         # Stagger proporcionalan min_gap-u provajdera — ne fiksan 0.1-0.8s.
                         # S window_size=1 i min_gap=7.5s (Gemini 3.5-flash): stagger je 0s
                         # (već serijski). S window_size=2: idx 0 → 0s, idx 1 → 3.75s.
@@ -264,8 +266,9 @@ class AdaptiveParallelism:
             self.engine.log(f"❌ Drugi prolaz greska: {e}", "error")
 
         # Humanizovana pauza nakon cijelog batcha (između poglavlja)
-        delay = random.uniform(*self._human_delay)
-        await asyncio.sleep(delay)
+        # R3-14: bez pauze kad je cijelo poglavlje doslo iz cachea
+        if na_mrezu[0]:
+            await asyncio.sleep(random.uniform(*self._human_delay))
 
         # P2.17: ukloni echo konteksta (blok N pocinje kopijom kraja bloka N-1)
         try:

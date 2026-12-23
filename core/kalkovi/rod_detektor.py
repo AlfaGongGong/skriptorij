@@ -443,6 +443,31 @@ def _je_zaustavna(ime: str) -> bool:
     return len(ime) < 2 or ime in _ZAUSTAVI or ime.lower() in _ZAUSTAVI_MALA
 
 
+_TITULE = frozenset(
+    "the lord lady sir gospodin gospođa gđa mr mrs ms miss dr kralj kraljica princ princeza "
+    "otac majka brat sestra teta ujak stric baka djed kapetan general knez kneginja "
+    "vojvoda vojvotkinja stari stara mladi mlada".split()
+)
+
+
+def _prosiri_imena(glosar_rod: dict) -> dict:
+    """R11b-17: uz puno ime ("Katherine Ancrath") dodaje i samo ime, kad je rod jednoznacan."""
+    prva: dict = {}
+    for ime, rod in glosar_rod.items():
+        dijelovi = ime.split() if isinstance(ime, str) else []
+        if rod not in ("M", "Ž") or len(dijelovi) < 2:
+            continue
+        p = dijelovi[0]
+        if len(p) < 3 or not p[:1].isupper() or p.lower().rstrip(".") in _TITULE or _je_zaustavna(p):
+            continue
+        prva.setdefault(p, set()).add(rod)
+    out = dict(glosar_rod)
+    for p, rodovi in prva.items():
+        if p not in out and len(rodovi) == 1:
+            out[p] = next(iter(rodovi))
+    return out
+
+
 class _RodRegistar:
     """
     Per-knjiga evidencija lika -> rod. Perzistira u REGISTRI_DIR/{knjiga_id}.json.
@@ -526,7 +551,7 @@ class _RodRegistar:
     def dodaj_iz_glosara(self, glosar_rod: dict[str, str]) -> None:
         """Inicijalizira registar iz book_context glosara (visoka pouzdanost)."""
         with self._lock:
-            for ime, rod in glosar_rod.items():
+            for ime, rod in _prosiri_imena(glosar_rod).items():
                 if rod in ("M", "Ž") and not _je_zaustavna(ime):
                     entry = self._data.setdefault(
                         ime, {"rod": None, "clue_m": 0, "clue_z": 0}

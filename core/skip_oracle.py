@@ -73,16 +73,3 @@ def moze_skipovati_korektor(prevod_score, lektor_ulaz, lektor_izlaz):
         True,
         f"preskok (score={prevod_score:.1f}, promjena={promjena:.1%}, sličnost={slicnost:.2f})",
     )
-
-
-def moze_skipovati_lektora(tekst_je_vec_bs_hr, en_ratio):
-    """
-    Odlučuje da li LEKTOR može biti preskočen za tekst koji je već na BS/HR.
-    BEZ DEGRADACIJE: samo ako je EN ratio < 3% i tekst dovoljno dug.
-    """
-    plain = _plain_text(tekst_je_vec_bs_hr)
-    if len(plain) < 100:
-        return False, "prekratak tekst"
-    if en_ratio > 0.03:
-        return False, f"EN ratio {en_ratio:.1%} > 3%"
-    return True, "tekst već na BS/HR, EN<3%"
