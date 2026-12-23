@@ -123,6 +123,8 @@ def test_set_cached_model_list_revives_dead_models():
     _md.mark_model_dead("GEMINI", "gemini-2.0-flash")
     assert "gemini-2.0-flash" in _md.get_dead_models("GEMINI")
 
+    # R6-14: oživljava se tek nakon 24 sata
+    _md._dead_since.clear()
     # API ponovo vraća model u listi — oživjava ga
     _md._set_cached_model_list(
         "GEMINI", ["gemini-2.0-flash", "gemini-2.5-flash-lite-preview-06-17"]

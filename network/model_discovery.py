@@ -115,6 +115,7 @@ _PROVIDER_FILTERS: dict[str, list] = {
         lambda m: "pro" not in m,
         lambda m: "ultra" not in m,
         lambda m: "embed" not in m,
+        lambda m: not any(k in m for k in ("image", "-live", "audio", "computer-use")),
     ],
     "MISTRAL": [
         lambda m: "embed" not in m,
@@ -484,6 +485,8 @@ def fetch_models(provider: str, api_key: str, timeout: float = 10.0) -> list[str
 _model_cache: dict[str, tuple[str, float]] = {}
 _model_list_cache: dict[str, tuple[list, float]] = {}
 _dead_models: dict[str, set] = {}
+_dead_since: dict[tuple, float] = {}
+_DEAD_REVIVE_S = 86400.0
 _cache_lock = threading.Lock()
 _dead_lock = threading.Lock()
 
@@ -492,6 +495,7 @@ def mark_model_dead(provider: str, model_id: str) -> None:
     prov = provider.upper()
     with _dead_lock:
         _dead_models.setdefault(prov, set()).add(model_id)
+        _dead_since[(prov, model_id)] = time.time()
     logger.debug("[ModelDiscovery] %s: model %s označen kao dead (404)", prov, model_id)
 
 
@@ -589,7 +593,10 @@ def _set_cached_model_list(provider: str, model_list: list[str]) -> None:
         with _dead_lock:
             dead = _dead_models.get(prov)
             if dead:
-                revived = dead & set(model_list)
+                revived = {
+                    m for m in dead & set(model_list)
+                    if now - _dead_since.get((prov, m), 0.0) >= _DEAD_REVIVE_S
+                }
                 if revived:
                     logger.info(
                         "[ModelDiscovery] %s: oživljeni modeli: %s", prov, revived
@@ -664,16 +671,23 @@ def _cache_age(prov: str) -> float:
     return time.time() - entry[1]
 
 
+def _prvi_uspjesan(provider: str, key_states, **kw) -> list[str]:
+    """R6-13: ako prvi kljuc ne vrati modele, proba sljedeca dva."""
+    for ks in list(key_states)[:3]:
+        models = fetch_models(provider, ks.key if hasattr(ks, "key") else str(ks), **kw)
+        if models:
+            return models
+    return []
+
+
 def _discovery_pass(fleet) -> None:
     for provider, key_states in list((fleet or {}).items()):
         if not key_states:
             continue
         if _cache_age(provider) < _REFRESH_INTERVAL * 0.8:
             continue
-        first = key_states[0]
-        key = first.key if hasattr(first, "key") else str(first)
         try:
-            models = fetch_models(provider, key)
+            models = _prvi_uspjesan(provider, key_states)
             if models:
                 _set_cached_model_list(provider.upper(), models)
                 logger.info(
@@ -726,9 +740,8 @@ def prime_cache_sync(fleet) -> int:
     for prov, keys in (fleet or {}).items():
         if not keys:
             continue
-        key = keys[0].key if hasattr(keys[0], "key") else str(keys[0])
         try:
-            models = fetch_models(prov, key, timeout=5.0)
+            models = _prvi_uspjesan(prov, keys, timeout=5.0)
             if models:
                 _set_cached_model_list(prov, models)
                 filled += 1

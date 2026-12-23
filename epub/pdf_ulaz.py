@@ -432,7 +432,9 @@ def napravi_epub(sekcije, out_path, naslov, autor, jezik="sr", cover=None, seed=
     ncx = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n'
-        '<head><meta name="dtb:uid" content="urn:uuid:%s"/></head>\n'
+        '<head><meta name="dtb:uid" content="urn:uuid:%s"/>'
+        '<meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/>'
+        '<meta name="dtb:maxPageNumber" content="0"/></head>\n'
         "<docTitle><text>%s</text></docTitle>\n<navMap>\n%s</navMap>\n</ncx>\n"
         % (uid, _esc(naslov), nav)
     )
@@ -443,18 +445,21 @@ def napravi_epub(sekcije, out_path, naslov, autor, jezik="sr", cover=None, seed=
         'media-type="application/oebps-package+xml"/></rootfiles>\n</container>\n'
     )
     tmp = out.with_name(out.name + ".tmp")
-    with zipfile.ZipFile(tmp, "w") as z:
-        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-        d = zipfile.ZIP_DEFLATED
-        z.writestr("META-INF/container.xml", container, compress_type=d)
-        z.writestr("OEBPS/content.opf", opf, compress_type=d)
-        z.writestr("OEBPS/toc.ncx", ncx, compress_type=d)
-        z.writestr("OEBPS/style.css", _CSS, compress_type=d)
-        if cover:
-            z.writestr("OEBPS/cover.jpg", cover, compress_type=d)
-        for k, s in enumerate(sekcije):
-            z.writestr("OEBPS/" + imena[k], _xhtml(s, jezik), compress_type=d)
-    tmp.replace(out)
+    try:
+        with zipfile.ZipFile(tmp, "w") as z:
+            z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+            d = zipfile.ZIP_DEFLATED
+            z.writestr("META-INF/container.xml", container, compress_type=d)
+            z.writestr("OEBPS/content.opf", opf, compress_type=d)
+            z.writestr("OEBPS/toc.ncx", ncx, compress_type=d)
+            z.writestr("OEBPS/style.css", _CSS, compress_type=d)
+            if cover:
+                z.writestr("OEBPS/cover.jpg", cover, compress_type=d)
+            for k, s in enumerate(sekcije):
+                z.writestr("OEBPS/" + imena[k], _xhtml(s, jezik), compress_type=d)
+        tmp.replace(out)
+    finally:
+        tmp.unlink(missing_ok=True)
     return out
 
 
@@ -502,13 +507,25 @@ def _naslovnica(pdf: Path, prvi_tekst: str):
         return None
 
 
+def _jezik_sekcija(sekcije) -> str:
+    """R15b-5: "en" za engleski izvor, inace "hr"."""
+    tekst = " ".join(v for s in sekcije for t, v in s["odlomci"] if t == "p")[:20000].lower()
+    rijeci = re.findall(r"[^\W\d_]+", tekst)
+    if not rijeci:
+        return "hr"
+    en = sum(w in {"the", "and", "of", "was", "that", "with", "his", "her"} for w in rijeci)
+    return "en" if en / len(rijeci) > 0.08 else "hr"
+
+
 def pdf_u_epub(pdf_path, out_path=None, log=None) -> Path:
     log = log or logger.info
     pdf = Path(pdf_path)
     out = Path(out_path) if out_path else pdf.with_suffix(".epub")
-    if out.exists() and out.stat().st_size > 1000 and out.stat().st_mtime >= pdf.stat().st_mtime:
-        log("PDF ulaz: koristim postojeci EPUB %s" % out)
-        return out
+    zamjenski = Path(__file__).resolve().parent.parent / "data" / "pdf_epub" / (pdf.stem + ".epub")
+    for k in [out] if out_path else [out, zamjenski]:
+        if k.exists() and k.stat().st_size > 1000 and k.stat().st_mtime >= pdf.stat().st_mtime:
+            log("PDF ulaz: koristim postojeci EPUB %s" % k)
+            return k
     try:
         r = subprocess.run(
             ["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True,
@@ -516,6 +533,8 @@ def pdf_u_epub(pdf_path, out_path=None, log=None) -> Path:
         )
     except FileNotFoundError as exc:
         raise RuntimeError("pdftotext nije instaliran (pkg install poppler)") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("pdftotext: isteklo vrijeme (900 s)") from exc
     if r.returncode != 0:
         raise RuntimeError("pdftotext greska: %s" % r.stderr[:300])
     stranice = stranice_iz_layout(r.stdout)
@@ -529,8 +548,8 @@ def pdf_u_epub(pdf_path, out_path=None, log=None) -> Path:
     if len(sekcije) == 1 and len(stranice) > 30:
         log("UPOZORENJE PDF ulaz: samo jedno poglavlje na %d stranica; poglavlja nisu prepoznata" % len(stranice))
     try:
-        return napravi_epub(sekcije, out, naslov, autor, "sr", cover, seed=pdf.stem)
+        return napravi_epub(sekcije, out, naslov, autor, _jezik_sekcija(sekcije), cover, seed=pdf.stem)
     except OSError:
         alt = Path(__file__).resolve().parent.parent / "data" / "pdf_epub" / (pdf.stem + ".epub")
         log("PDF ulaz: nema upisa uz PDF, pisem u %s" % alt)
-        return napravi_epub(sekcije, alt, naslov, autor, "sr", cover, seed=pdf.stem)
+        return napravi_epub(sekcije, alt, naslov, autor, _jezik_sekcija(sekcije), cover, seed=pdf.stem)

@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import base64
 import copy
+import functools
 import logging
 import os
 import re
 import shutil
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 
@@ -190,8 +192,14 @@ def _normalizuj(soup: BeautifulSoup) -> None:
     # table layout → p
     for table in soup.find_all("table"):
         if len(table.find_all("tr")) <= 1:
-            p_new = soup.new_tag("p")
-            p_new.string = table.get_text(" ", strip=True)
+            blokovski = ["p", "div", "ul", "ol", "table", "h1", "h2", "h3", "blockquote"]
+            p_new = soup.new_tag("div" if table.find(blokovski) else "p")
+            celije = table.find_all(["caption", "td", "th"]) or [table]
+            for i, celija in enumerate(celije):
+                if i:
+                    p_new.append(" ")
+                for child in list(celija.children):
+                    p_new.append(child.extract())
             table.replace_with(p_new)
 
     # span bez stila → unwrap
@@ -340,7 +348,7 @@ def _nadji_duplikate_blokova(delovi, blok_ids, html_name, knjiga):
             if not _je_duplikat(skupovi[i1], skupovi[i2], th):
                 continue
             if not _je_duplikat_slijed(delovi[i1], delovi[i2]):
-                print(f"  [dup-preskoceno] {html_name}: blok_{i1}/blok_{i2} dijele rijeci, ali ne i slijed (nije duplikat)")
+                logger.info(f"  [dup-preskoceno] {html_name}: blok_{i1}/blok_{i2} dijele rijeci, ali ne i slijed (nije duplikat)")
                 continue
             w1 = len(delovi[i1].split())
             w2 = len(delovi[i2].split())
@@ -348,12 +356,12 @@ def _nadji_duplikate_blokova(delovi, blok_ids, html_name, knjiga):
             if w1 >= w2:
                 _dedup_log(knjiga, html_name, blok_ids[i2], w2, delovi[i2], "dup")
                 za_brisanje.add(i2)
-                print(f"  [dup] {html_name}: obrisan blok_{i2} ({'plain' if plain[i2] else 'HTML'}, {w2}w) — duplikat blok_{i1} ({w1}w, {th*100:.0f}%)")
+                logger.info(f"  [dup] {html_name}: obrisan blok_{i2} ({'plain' if plain[i2] else 'HTML'}, {w2}w) — duplikat blok_{i1} ({w1}w, {th*100:.0f}%)")
             else:
                 _dedup_log(knjiga, html_name, blok_ids[i1], w1, delovi[i1], "dup")
                 za_brisanje.add(i1)
-                print(f"  [dup] {html_name}: obrisan blok_{i1} ({'plain' if plain[i1] else 'HTML'}, {w1}w) — duplikat blok_{i2} ({w2}w, {th*100:.0f}%)")
-            break
+                logger.info(f"  [dup] {html_name}: obrisan blok_{i1} ({'plain' if plain[i1] else 'HTML'}, {w1}w) — duplikat blok_{i2} ({w2}w, {th*100:.0f}%)")
+                break
     return za_brisanje
 
 
@@ -473,7 +481,7 @@ def _ukloni_dup_par(soup):
     for k in sorted(brisi):
         ps[k].extract()
     if brisi:
-        print("  [dup-par] obrisano odlomaka: %d" % len(brisi))
+        logger.info("  [dup-par] obrisano odlomaka: %d" % len(brisi))
     return len(brisi)
 
 
@@ -627,7 +635,7 @@ def _navodnici_popravi(soup):
                 continue
             break
     if ukupno:
-        print("  [nav-fix] popravljeno navodnika: %d" % ukupno)
+        logger.info("  [nav-fix] popravljeno navodnika: %d" % ukupno)
     return ukupno
 
 
@@ -697,7 +705,7 @@ def _popravi_fragment_pocetka(soup):
             last = nodes[-1]
             ls = str(last).rstrip()
             if not ls.endswith(".") or ls.endswith("…"):
-                print(f"  [frag-fix] preskoceno {cur.get('id')}: prethodni ne zavrsava tackom")
+                logger.info(f"  [frag-fix] preskoceno {cur.get('id')}: prethodni ne zavrsava tackom")
                 continue
             last.replace_with(ls[:-1] + " " + frag)
             akcija = "dodajem prethodnom"
@@ -709,9 +717,9 @@ def _popravi_fragment_pocetka(soup):
             cur.decompose()
         else:
             first.extract()
-        print(f"  [frag-fix] {cur.get('id')}: {akcija}: {frag[:50]}")
+        logger.info(f"  [frag-fix] {cur.get('id')}: {akcija}: {frag[:50]}")
     if n_drop or n_move:
-        print(f"  [frag-fix] obrisano: {n_drop}, premjesteno: {n_move}")
+        logger.info(f"  [frag-fix] obrisano: {n_drop}, premjesteno: {n_move}")
     return n_drop + n_move
 
 
@@ -771,7 +779,7 @@ def _stil_ocisti_p(soup):
             continue
         vidjeni.append(nt)
     if spojeno or uklonjeno:
-        print("  [p-fix] spojeno presjecenih: %d, uklonjeno duplikata: %d" % (spojeno, uklonjeno))
+        logger.info("  [p-fix] spojeno presjecenih: %d, uklonjeno duplikata: %d" % (spojeno, uklonjeno))
     return spojeno, uklonjeno
 
 def _razdvoji_dijalog_p(soup: BeautifulSoup) -> int:
@@ -897,7 +905,10 @@ def _img_popravi(files: dict[str, bytes]) -> int:
 
 
 def _write(path: Path, files: dict[str, bytes]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp_fd, tmp = tempfile.mkstemp(suffix=".epub.tmp", dir=path.parent)
+    os.close(tmp_fd)
     try:
         with zipfile.ZipFile(tmp, "w") as z:
             if "mimetype" in files:
@@ -908,18 +919,36 @@ def _write(path: Path, files: dict[str, bytes]) -> None:
                 )
         with zipfile.ZipFile(tmp, "a", zipfile.ZIP_DEFLATED) as z:
             for n, d in files.items():
-                if n == "mimetype":
-                    continue
-                z.writestr(n, d)
-        os.close(tmp_fd)
-        shutil.move(tmp, str(path))
-    except Exception:
+                if n != "mimetype":
+                    z.writestr(n, d)
         try:
-            os.close(tmp_fd)
-            os.unlink(tmp)
-        except Exception:
-            pass
-        raise
+            os.chmod(tmp, 0o644)
+        except OSError:
+            logger.debug("[styler] chmod nije moguc: %s", tmp)
+        shutil.move(tmp, str(path))
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                logger.warning("[styler] privremena datoteka ostaje: %s", tmp)
+
+
+def _provjeri_xhtml(files: dict[str, bytes]) -> list[str]:
+    """R13-8: popis XHTML datoteka koje XML parser ne moze procitati (s linijom)."""
+    from lxml import etree
+
+    poruke = []
+    for n, d in files.items():
+        if not n.lower().endswith((".xhtml", ".html", ".htm")):
+            continue
+        t = d.decode("utf-8", errors="replace")
+        t = re.sub(r"&(?!(?:amp|lt|gt|quot|apos);)[A-Za-z]\w*;", " ", t)
+        try:
+            etree.fromstring(t.encode("utf-8"), etree.XMLParser(resolve_entities=False, no_network=True))
+        except etree.XMLSyntaxError as exc:
+            poruke.append("%s: %s" % (n, str(exc)[:160]))
+    return poruke
 
 
 def _meta(files: dict) -> tuple[str, str]:
@@ -1414,9 +1443,12 @@ def _primijeni_broj_prethodnog(soup, broj, h1_tekst, order):
 
 
 # L63: naslov poglavlja iz bloka 0 .chk + naslov dnevnika
-_NASLOV_GLOSAR_HR = {"wedding day": "Dan vjenčanja"}
-_DNEVNIK_RX = re.compile(r"(?i)^(?:from|iz)\s+(?:the\s+)?(?:dnevnika|journal|diary)\b.*\bscorron$")
-_DNEVNIK_KANON = "IZ DNEVNIKA KATHERINE AP SCORRON"
+from config.knjige import DNEVNIK_KANON as _DNEVNIK_KANON
+from config.knjige import DNEVNIK_UZORAK as _DNEVNIK_UZORAK
+from config.knjige import NASLOV_GLOSAR_HR as _NASLOV_GLOSAR_HR
+from config.knjige import NASLOVI_SERIJE as _NASLOVI_SERIJE
+
+_DNEVNIK_RX = re.compile(_DNEVNIK_UZORAK)
 _SPLIT_RX = re.compile(r"(split_\d+\.x?html?)$", re.I)
 
 
@@ -1444,24 +1476,24 @@ def _chk_h1_po_splitu(skr):
     return out
 
 
-def _naslovi_iz_chk(skr):
+def _naslovi_iz_chk(skr, h1=None):
     """L63: {split_NNN.html: prevedeni naslov} (bez golih brojeva), uz glosar."""
     out = {}
     if not skr:
         return out
-    for k, nas in _chk_h1_po_splitu(skr).items():
+    for k, nas in (_chk_h1_po_splitu(skr) if h1 is None else h1).items():
         if len(nas) > 60 or _NASLOV_LOS_RX.search(nas) or _NASLOV_BROJ_RX.match(nas):
             continue
         out[k] = _NASLOV_GLOSAR_HR.get(nas.lower(), nas)
     return out
 
 
-def _brojevi_iz_chk(skr):
+def _brojevi_iz_chk(skr, h1=None):
     """L63: {split_NNN.html: broj poglavlja} iz dokumenata ciji je h1 samo broj."""
     out = {}
     if not skr:
         return out
-    for k, nas in _chk_h1_po_splitu(skr).items():
+    for k, nas in (_chk_h1_po_splitu(skr) if h1 is None else h1).items():
         if _NASLOV_BROJ_RX.match(nas):
             out[k] = nas.rstrip(".").upper()
     return out
@@ -1525,7 +1557,7 @@ def _skr_knjige(epub_path, imena, autor, naslov, log):
             if bolja is None:
                 return None, "_skr_ nije jedinstven: " + ", ".join(k.name for k in isti)
             skr = bolja
-        elif bolja is not None and bolja != skr and n_bolja >= 3 and _skr_pokrivenost(skr, imena) * 2 < n_bolja:
+        elif bolja is not None and bolja != skr and n_bolja >= min(3, max(1, sum(1 for n in imena if _SPLIT_RX.search(n)))) and _skr_pokrivenost(skr, imena) * 2 < n_bolja:
             log("   -> G29: " + bolja.name[:40] + " pokriva vise dokumenata; koristim nju", "warning")
             skr = bolja
         return skr, None
@@ -1596,6 +1628,8 @@ def _toc_hr_mapa(files):
     for n, hb in list(files.items()):
         low = n.lower()
         if not low.endswith((".html", ".xhtml", ".htm")) or "booklyfi_" in low:
+            continue
+        if hb.lower().count(b"href") < 3:
             continue
         try:
             sp = BeautifulSoup(hb, "html.parser")
@@ -1921,7 +1955,7 @@ def _dodaj_naslov(soup, broj, naslov=None, knjiga=""):
                 and not _t.endswith("…")
                 and not _t.endswith(".")
                 and _t.lower() not in ("navigation", "cover", "toc")
-                and _t not in ("A Little Hatred", "The Trouble With Peace", "The Wisdom of Crowds")
+                and _t not in _NASLOVI_SERIJE
                 and not _naslov_lose(_t, knjiga)
                 and not re.match(r"(?i)^(?:part|chapter|ch\.?|poglavlje|section)\s*\d+$", _t)
             ):
@@ -2309,6 +2343,21 @@ def _popravi_chk_tekst(t):
     return _CHK_PONOVLJENO.sub(r"\1", t)
 
 
+_STIL_BRAVA = threading.Lock()
+
+
+def _jedna_po_jedna(fn):
+    """R13-9: globalni _NASLOV_PREVOD ne smije se mijesati izmedju dvije knjige."""
+
+    @functools.wraps(fn)
+    def omot(*args, **kwargs):
+        with _STIL_BRAVA:
+            return fn(*args, **kwargs)
+
+    return omot
+
+
+@_jedna_po_jedna
 def run_epub_styler(
     epub_path, output_path=None, fleet=None, log_callback=None, options=None
 ):
@@ -2388,7 +2437,7 @@ def run_epub_styler(
 
     def _naslov_iz(hb, toc_naslov, book_title):
         # F0.37: Stroga validacija naslova (ne smije biti recenica)
-        INVALID_TITLES = {"A Little Hatred", "The Trouble With Peace", "The Wisdom of Crowds",
+        INVALID_TITLES = {*_NASLOVI_SERIJE,
                           "A Little Hatred: Book One of The Age of Madness",
                           "The Age of Madness Trilogy"}
         def _is_valid_title(t):
@@ -2579,7 +2628,13 @@ def run_epub_styler(
         if n.endswith(".opf"):
             try:
                 osoup = BeautifulSoup(d, "xml")
-                u = osoup.find("dc:identifier")
+                pk = osoup.find("package")
+                uid_id = pk.get("unique-identifier") if pk else None
+                svi_id = osoup.find_all("dc:identifier")
+                u = next(
+                    (x for x in svi_id if uid_id and x.get("id") == uid_id),
+                    svi_id[0] if svi_id else None,
+                )
                 if u:
                     book_uid = u.get_text(strip=True)
                 lg = osoup.find("dc:language")
@@ -2622,8 +2677,9 @@ def run_epub_styler(
             id_to_href[it.get("id", "")] = href
 
     _skr63, _skr_greska = _skr_knjige(epub_path, list(files.keys()), creator, book_title, _log)
-    _chk_naslovi = _naslovi_iz_chk(_skr63)
-    _chk_brojevi = _brojevi_iz_chk(_skr63)
+    _h1_63 = _chk_h1_po_splitu(_skr63) if _skr63 else {}
+    _chk_naslovi = _naslovi_iz_chk(_skr63, _h1_63)
+    _chk_brojevi = _brojevi_iz_chk(_skr63, _h1_63)
     _log("   -> L63: .chk dir=%s, naslova=%d, brojeva=%d" % (getattr(_skr63, "name", None), len(_chk_naslovi), len(_chk_brojevi)), "tech")
     poglavlja = []
     skip_hrefs = set()
@@ -2816,12 +2872,12 @@ def run_epub_styler(
                     _n = 0
                     if _k > 0:
                         _dedup_log(epub_path.stem, _html_name, _bid, _wk, _sl, "overlap~")
-                        print(f"  [overlap~] {_html_name}: uklonjeno {_k} odlomaka ({_wk} rijeci)")
+                        _log(f"  [overlap~] {_html_name}: uklonjeno {_k} odlomaka ({_wk} rijeci)", "tech")
                     else:
                         _sk, _n = _skrati_overlap(_delovi_dedup[-1], _sl)
                         if _n > 0:
                             _dedup_log(epub_path.stem, _html_name, _bid, _n, _sl, "overlap")
-                            print(f"  [overlap] {_html_name}: skraceno {_n} rijeci")
+                            _log(f"  [overlap] {_html_name}: skraceno {_n} rijeci", "tech")
                     if _sk.strip():
                         _delovi_dedup.append(_sk)
                 _delovi = _delovi_dedup
@@ -2833,7 +2889,7 @@ def run_epub_styler(
                     _zadnji_tekst = _BS_f018(_zadnji_html, "html.parser").get_text(strip=True)
                     if (
                         _zadnji_tekst
-                        and _zadnji_tekst[-1] not in '.!?"\u201c\u201d\u201e\u2014\u2026)\u203a\u00bb:;'
+                        and _zadnji_tekst[-1] not in '.!?"\u201c\u201d\u201e\u2014\u2026)\u203a\u00bb:;\u2019\u2018\u0027]*0123456789'
                         and len(_zadnji_tekst.split()) >= 50
                         and not _zavrsava_url_ili_domenom(_zadnji_tekst)
                     ):
@@ -2859,7 +2915,7 @@ def run_epub_styler(
             if _chk_po_fajlu and _spojeno == 0:
                 _chk_greske.append("nijedan .chk nije spojen")
     except Exception as _e:
-        print(f"  ⚠ _spoji_chk_u_html greška: {_e}")
+        _log(f"  ⚠ _spoji_chk_u_html greška: {_e}", "error")
         _chk_greske.append("spajanje palo: " + type(_e).__name__ + ": " + str(_e))
 
     if _chk_greske:
@@ -2878,6 +2934,7 @@ def run_epub_styler(
     except Exception:
         logger.exception("[G20] provjera jezika")
         _g20_ok, _g20_msg = True, ""
+        _log("   -> G20: provjera jezika nije uspjela, knjiga NIJE provjerena", "warning")
     if not _g20_ok:
         _g20 = "G20: knjiga je ostala engleska (" + _g20_msg + "), EPUB nije napravljen"
         _log("   -> " + _g20, "error")
@@ -3023,6 +3080,11 @@ def run_epub_styler(
             '<navPoint id="np-%d" playOrder="%d"><navLabel><text>%s</text></navLabel>'
             '<content src="%s"/></navPoint>'
             % (p["order"], _po, _esc(nas), _esc(p["href"]))
+        )
+    if not nps:
+        nps.append(
+            '<navPoint id="np-0" playOrder="1"><navLabel><text>Naslovna</text></navLabel>'
+            '<content src="%s"/></navPoint>' % _esc(Path(nas_path).name)
         )
     files[ncx_path] = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -3225,6 +3287,8 @@ def run_epub_styler(
         od.mkdir(parents=True, exist_ok=True)
         out = od / _ime(creator, book_title)
     _img_popravi(files)
+    for _poruka in _provjeri_xhtml(files):
+        _log("   -> XHTML neispravan: " + _poruka, "warning")
     _write(out, files)
 
     return {
@@ -3232,7 +3296,7 @@ def run_epub_styler(
         "epub_path": str(out),
         "chapters": len(poglavlja),
         "dropcaps_added": dropcaps,
-        "toc_created": True,
+        "toc_created": _po > 0,
         "error": None,
     }
 
