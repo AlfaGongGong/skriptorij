@@ -5,6 +5,15 @@ import re
 from core.poravnanje import poravnaj, recenice
 
 KES = {}  # (blok, hr_sidro) -> {"novo": str|None, "tip": str}; puni /api/review/kartice
+KES_MAKS = 5000
+
+
+def zapamti(kljuc, vrijednost):
+    """Upis u KES; kad je pun, izbacuje najstarije zapise."""
+    KES.pop(kljuc, None)
+    KES[kljuc] = vrijednost
+    while len(KES) > KES_MAKS:
+        KES.pop(next(iter(KES)), None)
 
 
 def _n(s):

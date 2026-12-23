@@ -148,6 +148,11 @@ def _unescape_json_fallback(s: str) -> str:
     s = s.replace("\\r", "\r")
     s = s.replace('\\"', '"')
     # 2026-10-24: ocisti '"..."' artifacts u HTML atributima
+    s = re.sub(
+        r"\\u(?![dD][89a-fA-F])([0-9a-fA-F]{4})",
+        lambda m: chr(int(m.group(1), 16)),
+        s,
+    )
     return _ocisti_escape_artifacts(s)
 
 
@@ -185,10 +190,11 @@ def _smart_extract(raw: str) -> str:
                     "tekst",
                     "text",
                 ]:
-                    if k in data and data[k]:
+                    if isinstance(data.get(k), str) and data[k].strip():
                         return _ocisti_escape_artifacts(
                             _strip_html_wrapper(str(data[k]).strip())
                         )
+                return ""  # valjan JSON bez teksta nije prijevod
         except Exception as _e:
             if candidate.lstrip().startswith("{"):
                 logger.warning("[C2_parse] JSON nije valjan: %s", str(_e)[:120])
@@ -430,8 +436,10 @@ def _detektuj_halucinaciju(original: str, prijevod: str, uloga: str = "LEKTOR") 
     try:
         orig_len = len(re.sub(r"<[^>]+>", "", original).strip())
         prev_len = len(re.sub(r"<[^>]+>", "", prijevod).strip())
-        if orig_len == 0 or prev_len < 15:
+        if orig_len == 0:
             return False
+        if prev_len < 15:
+            return orig_len >= 100
         ratio = prev_len / orig_len
         # LEKTOR: stroga provjera (prijevod→HR ne smije puno rasti/padati)
         if uloga == "LEKTOR" and (ratio < 0.92 or ratio > 1.12):

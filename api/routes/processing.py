@@ -852,7 +852,7 @@ def review_kartice():
                         en, hr = _s["en"], _s["hr"]
                         if _od.je_odbacen(en, hr) or _od.odlucen(clean, en, hr):
                             continue
-                        _sd.KES[(k, hr)] = {"novo": _s.get("novo"), "tip": tip}
+                        _sd.zapamti((k, hr), {"novo": _s.get("novo"), "tip": tip})
                 kartice.append({
                     "id": len(kartice) + 1, "knjiga": clean, "blok": k, "tip": tip,
                     "tip_naziv": _P26_TIP_NAZIV.get(tip, tip),
