@@ -140,8 +140,8 @@ def test_classify_prazan_truncated():
 
 
 def test_classify_premalo_reci_truncated():
-    assert classify_metrics({"reci_ukupno": 20}) == "TRUNCATED"
-    assert classify_metrics({"reci_ukupno": 49}) == "TRUNCATED"
+    assert classify_metrics({"reci_ukupno": 20}) == "KRATKO"
+    assert classify_metrics({"reci_ukupno": 49}) == "KRATKO"
 
 
 def test_classify_ok():

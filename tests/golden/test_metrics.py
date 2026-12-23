@@ -38,4 +38,4 @@ def test_metrics_classify_consistency():
     c1 = classify_metrics(m)
     c2 = classify_metrics(m)
     assert c1 == c2
-    assert c1 in ("OK", "REVIEW", "REJECT", "TRUNCATED")
+    assert c1 in ("OK", "REVIEW", "REJECT", "TRUNCATED", "KRATKO")

@@ -263,15 +263,19 @@ _METRIC_THRESHOLDS = {
 def classify_metrics(metrics: dict) -> str:
     """
     Klasifikuje blok iz metrika (bez AI):
-      TRUNCATED  — premalo reci (< 50), ne meri se
+      TRUNCATED  — nema teksta
+      KRATKO     — manje od 50 reci (naslov, kratak dijalog), ne meri se
       REJECT     — bilo koja metrika preko REVIEW_max
       REVIEW     — 1-2 metrike preko OK, nijedna preko REVIEW
       OK         — sve u granicama
     """
     if not metrics:
         return "TRUNCATED"
-    if metrics.get("reci_ukupno", 0) < 50:
+    reci = metrics.get("reci_ukupno", 0)
+    if reci <= 0:
         return "TRUNCATED"
+    if reci < 50:
+        return "KRATKO"
 
     reject = False
     review = 0
