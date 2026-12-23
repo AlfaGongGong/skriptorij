@@ -36,12 +36,18 @@ class EpubStylerManager:
             import os as _os
             p = r.get("epub_path") if isinstance(r, dict) else None
             if p and r.get("ok") and _os.path.isfile(str(p)):  # R15a-12: neuspjela stilizacija ne dira izvorni EPUB
-                from epub.ocisti import ocisti_epub
-                r["ocisceno"] = ocisti_epub(p)
-                from core.epub_popravci import popravi as _pop
-                r["popravci"] = _pop(p)
+                try:
+                    from epub.ocisti import ocisti_epub
+                    r["ocisceno"] = ocisti_epub(p)
+                except Exception as _e:
+                    self.log(f"Čišćenje EPUB-a nije uspjelo: {_e!r}", "warning")
+                try:
+                    from core.epub_popravci import popravi as _pop
+                    r["popravci"] = _pop(p)
+                except Exception as _e:
+                    self.log(f"Popravci EPUB-a nisu uspjeli: {_e!r}", "warning")
         except Exception as _e:
-            print("[ocisti] greška:", _e)
+            self.log(f"Čišćenje EPUB-a nije uspjelo: {_e!r}", "warning")
         return r
 
     def _stilizuj_bez_ciscenja(self, options: Optional[dict] = None) -> Dict[str, Any]:

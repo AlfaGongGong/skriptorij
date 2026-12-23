@@ -47,6 +47,9 @@ def _osiguraj_container_xml(work_dir) -> bool:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+_STARE_KLASE = ("dc1_", "galley", "drop_capital", "toc-", "chapter", "page-", "bt1_", "bt2_")
+
+
 def _get_output_dir() -> Path:
     """
     Vraća OUTPUT_DIR iz settings-a.
@@ -81,13 +84,21 @@ def buildlive_epub(self):
         live_dir = self.book_path.parent
 
     live_epub = live_dir / f"(LIVE)_{self.clean_book_name}.epub"
+    tmp = Path(str(live_epub) + ".tmp")
     try:
-        with zipfile.ZipFile(live_epub, "w", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            mimetype = self.work_dir / "mimetype"
+            if mimetype.is_file():
+                z.write(mimetype, "mimetype", compress_type=zipfile.ZIP_STORED)
             for f in self.work_dir.rglob("*"):
-                if f.is_file() and "checkpoints" not in f.parts:
+                if f.is_file() and "checkpoints" not in f.parts and f.name != "mimetype":
                     z.write(f, f.relative_to(self.work_dir))
+        os.replace(tmp, live_epub)
     except Exception as e:
         self.log(f"⚠️ Live EPUB greška: {e}", "warning")
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -407,6 +418,8 @@ def _finaliziraj_fix_epub(self):
             content_iter = list(_re.finditer(r'<content[^>]*src="([^"]+)"', ncx_text))
             zamjene = []
             for tm in text_iter:
+                if ncx_text[: tm.start()].rstrip().endswith("<docTitle>"):
+                    continue
                 stari = tm.group(1)
                 src = None
                 for cm in content_iter:
@@ -600,10 +613,7 @@ def _spoji_chk_u_html(engine):
                             klase = klase.split()
                         nove = [
                             k for k in klase
-                            if not any(x in k.lower() for x in (
-                                "dc1_", "galley", "drop_capital",
-                                "toc-", "chapter", "page-", "bt1_", "bt2_",
-                            ))
+                            if not any(x in k.lower() for x in _STARE_KLASE)
                         ]
                         if nove:
                             el["class"] = nove
@@ -677,10 +687,7 @@ def _spoji_chk_u_html(engine):
                             klase = klase.split()
                         nove = [
                             k for k in klase
-                            if not any(x in k.lower() for x in (
-                                "dc1_", "galley", "drop_capital",
-                                "toc-", "chapter", "page-", "bt1_", "bt2_",
-                            ))
+                            if not any(x in k.lower() for x in _STARE_KLASE)
                         ]
                         if nove:
                             el["class"] = nove
@@ -724,10 +731,7 @@ def _spoji_chk_u_html(engine):
                         klase = klase.split()
                     nove = [
                         k for k in klase
-                        if not any(x in k.lower() for x in (
-                            "dc1_", "galley", "drop_capital",
-                            "toc-", "chapter", "page-", "bt1_", "bt2_",
-                        ))
+                        if not any(x in k.lower() for x in _STARE_KLASE)
                     ]
                     if nove:
                         el["class"] = nove
@@ -814,21 +818,25 @@ def finalize(self):
         # FIX 2026-10-26: Streaming pakovanje sa minimalnom memorijom.
         # compresslevel=1 (3x manje memorije), mimetype prvi bez kompresije.
         # G38 zip: pakuje se u .tmp pa os.replace (pad usred pakovanja ne kvari stari EPUB)
-        with zipfile.ZipFile(
-            str(self.out_path) + ".tmp", "w", zipfile.ZIP_DEFLATED, compresslevel=1
-        ) as z:
-            mimetype = self.work_dir / "mimetype"
-            if mimetype.exists():
-                z.write(mimetype, "mimetype", compress_type=zipfile.ZIP_STORED)
-            for f in self.work_dir.rglob("*"):
-                if not f.is_file():
-                    continue
-                if "checkpoints" in f.parts:
-                    continue
-                if f.name == "mimetype":
-                    continue
-                z.write(f, f.relative_to(self.work_dir))
-        os.replace(str(self.out_path) + ".tmp", str(self.out_path))
+        try:
+            with zipfile.ZipFile(
+                str(self.out_path) + ".tmp", "w", zipfile.ZIP_DEFLATED, compresslevel=1
+            ) as z:
+                mimetype = self.work_dir / "mimetype"
+                if mimetype.exists():
+                    z.write(mimetype, "mimetype", compress_type=zipfile.ZIP_STORED)
+                for f in self.work_dir.rglob("*"):
+                    if not f.is_file():
+                        continue
+                    if "checkpoints" in f.parts:
+                        continue
+                    if f.name == "mimetype":
+                        continue
+                    z.write(f, f.relative_to(self.work_dir))
+            os.replace(str(self.out_path) + ".tmp", str(self.out_path))
+        finally:
+            with contextlib.suppress(OSError):
+                Path(str(self.out_path) + ".tmp").unlink(missing_ok=True)
         self.log(f"📦 EPUB spakovan: {self.out_path.name}", "tech")
         # S14 (R14-1, R14a-2): standardizacija metapodataka tek nad spakiranim EPUB-om
         # ─── BooklyFi Metadata Standardizacija ───
@@ -889,9 +897,7 @@ def finalize(self):
                 # Glossary ID
 
                 try:
-                    _glosar_path = (
-                        self.checkpoint_dir.parent / "data" / "kanon" / "knjige"
-                    )
+                    from config.settings import KANON_DIR as _glosar_path
 
                     _knjiga_id = getattr(self, "clean_book_name", "")
 
@@ -939,6 +945,8 @@ def finalize(self):
                     )
 
         except Exception as _me:
+            with contextlib.suppress(OSError):
+                Path(str(self.out_path) + ".meta.tmp").unlink(missing_ok=True)
             with contextlib.suppress(Exception):
                 self.log(f"⚠ Metadata greška: {_me}", "tech" if isinstance(_me, FileNotFoundError) else "warning")
 

@@ -22,7 +22,6 @@ from epub.parser import (
     _ocisti_epub_html,
     _strip_json_artifacts_from_html,
     _ukloni_inline_stilove,
-    _zamijeni_epub_css,
 )
 from utils.checkpoint_cleaner import _no_cisti_chk_fajlove
 
@@ -715,7 +714,6 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
     )
     if epub_svjeze_ekstraktovan:
         _ukloni_inline_stilove(engine.html_files, engine.log)
-        _zamijeni_epub_css(engine.html_files, engine.work_dir, engine.log)
 
         ocisceno_html = 0
         for hf in engine.html_files:

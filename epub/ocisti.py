@@ -127,7 +127,11 @@ def ocisti_epub(putanja, dry=False):
             if not src or src.lower().startswith(_VANJSKI):
                 continue
             if _cilj(n, src.split("?")[0].split("#")[0]).lower() not in donji:
+                roditelj = im.parent
                 im.decompose()
+                if (roditelj is not None and roditelj.name in ("p", "div") and not roditelj.get("id")
+                        and not roditelj.find(True) and not roditelj.get_text(strip=True)):
+                    roditelj.decompose()
                 rez["img"] += 1
                 ch = True
         if not nav:

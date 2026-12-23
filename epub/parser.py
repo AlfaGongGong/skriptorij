@@ -142,11 +142,6 @@ def _ukloni_inline_stilove(html_fajlovi: list, log_fn=None) -> int:
     return modificirano
 
 
-def _zamijeni_epub_css(html_fajlovi: list, work_dir, log_fn=None) -> int:
-    # pojednostavljeno
-    return 0
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # EpubParser — čita EPUB zip i vraća poglavlja za preview
 # ─────────────────────────────────────────────────────────────────────────────

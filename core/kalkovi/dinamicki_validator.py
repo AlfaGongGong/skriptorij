@@ -62,18 +62,18 @@ class DinamickiValidator:
         """Dodaje kolone ako ne postoje (migracija)."""
         with sqlite3.connect(self.db_path) as conn:
             # Dodaj kolone za validaciju ako ne postoje
-            kolonе = [
+            kolone = [
                 r[1] for r in conn.execute("PRAGMA table_info(kandidati)").fetchall()
             ]
-            if "knjige_set" not in kolonе:
+            if "knjige_set" not in kolone:
                 conn.execute(
                     "ALTER TABLE kandidati ADD COLUMN knjige_set TEXT DEFAULT '[]'"
                 )
-            if "rollback_count" not in kolonе:
+            if "rollback_count" not in kolone:
                 conn.execute(
                     "ALTER TABLE kandidati ADD COLUMN rollback_count INTEGER DEFAULT 0"
                 )
-            if "validator_napomena" not in kolonе:
+            if "validator_napomena" not in kolone:
                 conn.execute(
                     "ALTER TABLE kandidati ADD COLUMN validator_napomena TEXT DEFAULT ''"
                 )

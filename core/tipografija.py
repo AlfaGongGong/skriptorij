@@ -188,7 +188,7 @@ def _navodnici(z):
         if not dash and opos == lead and t[opos + 1:opos + 2].strip():
             izm = (opos, opos + 1, "— ")          # siroče-otvarač → crtica replike
             dash = True
-        elif dash or _zatvarajuci(t, opos):
+        elif (dash or _zatvarajuci(t, opos)) and not t[:opos][-1:].isdigit():
             izm = (opos, opos + 1, "")            # siroče → briše se
         if izm:
             z = _primijeni(z, [izm])
