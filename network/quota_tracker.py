@@ -216,7 +216,7 @@ class KeyQuota:
                     if _s503 > 0:
                         _qt.set_provider_cooldown(self.provider, _s503, "503 server")
                 except Exception:
-                    logger.exception("[C1_http] quota_tracker.py:141 Exception")
+                    logger.exception("[quota_tracker] iznimka")
                 logger.warning(
                     "[QuotaTracker] %s ...%s → 503 (server) — ključ se ne hladi (provider cooldown samo uz BOOKLYFI_503_PROVIDER_COOLDOWN)",
                     self.provider,

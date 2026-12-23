@@ -38,7 +38,7 @@ TEMP_MAP = {
 }
 
 MAX_TOKENS_MAP = {
-    # Standardne vrijednosti — Qwen 3.8 27B je pravi chat model, ne troši tokene
+    # Standardne vrijednosti — Qwen je pravi chat model, ne troši tokene
     # na interno razmišljanje, pa ne treba boost
     "PREVODILAC": 2800,
     "LEKTOR": 2800,
@@ -247,7 +247,7 @@ def _resolve_model_generation_params(
     if exact:
         temp *= float(exact.get("temp_mul", 1.0))
         # FIX 30.08.2026: bilo min(max_tokens, exact) — za modele cija je
-        # tunovana vrijednost VECA od role-bazne (npr. gemma-4-* LEKTOR=4096
+        # tunovana vrijednost VECA od role-bazne (npr. gemma-4-* LEKTOR
         # naspram baze 2800, kompenzacija za nekontrolisano interno
         # "razmisljanje" koje se ne moze iskljuciti preko thinkingConfig),
         # min() je tu namjerno vecu vrijednost tiho gasio nazad na bazu.
@@ -276,89 +276,6 @@ def _resolve_model_generation_params(
     return temp, max_tokens
 
 
-async def call_provider(
-    prompt: str,
-    uloga: str,
-    fleet,
-    max_tokens: int = 1500,
-    temperature: float = 0.5,
-) -> str | None:
-    """
-    Lagani, samostalni AI poziv — BEZ pune _call_ai_engine/SkriptorijAllInOne
-    mašinerije (nema cross-provider retry loop, nema cooldown-svjesnu
-    rotaciju kroz više pokušaja). Za jednokratne ANALIZA pozive izvan
-    glavnog pipeline-a (TOC naslovi u epub/styler.py).
-
-    Rekonstruisano 11.09.2026 — call_provider je pozivan na oba gornja
-    mjesta ali je definicija bila izgubljena (vjerovatno u nekom ranijem
-    refaktoru), što je uzrokovalo "cannot import name 'call_provider'"
-    grešku. Obrazac za odabir providera/ključa/modela kopiran je iz
-    _call_ai_engine niže u ovom fajlu; sam HTTP poziv ide kroz
-    network.http_client.api_call (isti mehanizam kao
-    core/validators/morfo_validator.py._pozovi_ai — quota_tracker i
-    rate_limiter i dalje prolaze kroz api_call, samo bez fallbacka
-    preko više providera).
-
-    Ako zatreba puna otpornost (fallback kroz sve providere, cooldown
-    svjesnost), koristiti self._call_ai_engine() na pravoj
-    SkriptorijAllInOne instanci umjesto ove funkcije.
-    """
-    import logging
-
-    _logger = logging.getLogger(__name__)
-
-    from config.ai_config import MODEL_MAP, PROVIDER_PRIORITY
-    from network.http_client import api_call
-
-    if uloga == "ANALIZA":
-        from core.prompts import ANALIZA_SYS
-
-        sys_c = ANALIZA_SYS
-    else:
-        sys_c = None
-        _logger.warning(
-            "[call_provider] Nepoznata uloga=%r — šaljem bez system prompta", uloga
-        )
-
-    if not fleet or not getattr(fleet, "fleet", None):
-        _logger.warning("[call_provider] fleet prazan/nedostupan — preskačem AI poziv")
-        return None
-
-    svi_upper = {p.upper() for p in fleet.fleet.keys()}
-    preferred = PROVIDER_PRIORITY.get(uloga, [])
-    # FIX: filtriraj na providere koji imaju ključeve (izbjegni log spam)
-    has_keys = {p.upper() for p, keys in fleet.fleet.items() if keys}
-    ordered = [p for p in preferred if p in svi_upper and p.upper() in has_keys]
-    for p in svi_upper:
-        if p.upper() in has_keys and p not in ordered:
-            ordered.append(p)
-
-    for prov_upper in ordered:
-        api_key = fleet.get_best_key(prov_upper)
-        if not api_key:
-            continue
-        model = fleet.get_active_model(prov_upper, MODEL_MAP.get(prov_upper))
-        if not model:
-            continue
-        try:
-            result = await asyncio.to_thread(
-                api_call,
-                provider=prov_upper,
-                model=model,
-                api_key=api_key,
-                system=sys_c,
-                user=prompt,
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
-        except Exception as e:
-            _logger.warning("[call_provider] %s pao: %s", prov_upper, e)
-            continue
-        if result:
-            return result
-
-    _logger.warning("[call_provider] Svi provideri iscrpljeni za uloga=%s", uloga)
-    return None
 
 
 async def _call_ai_engine_impl(

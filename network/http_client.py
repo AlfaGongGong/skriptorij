@@ -1881,7 +1881,7 @@ def api_call(
 
     # ── DETALJAN LOG ──
     _t0 = _time.time()
-    _kid = "..." + api_key[-6:] if api_key else "?"
+    _kid = "..." + api_key[-4:] if api_key else "?"
     _in_tokens = len((system or "") + (user or "")) // 4
     _proxy_tag = "none"
     # Ako je proxy dict, izvuci oznaku
@@ -2153,7 +2153,7 @@ def _call_cloudflare_native(
                 "[CLOUDFLARE] ...%s -> HTTP %d: %s",
                 key[-4:],
                 r.status_code,
-                r.text[:200],
+                redaktiraj(r.text[:200]),
             )
             return None, None
 
