@@ -43,7 +43,7 @@ def prihvatljiv(en_html, hr_novo, hr_staro=None, rel_glosar=None):
         if "NEPREVEDENO" in novo:
             razlozi.append("NEPREVEDENO marker")
 
-        from processing.pipeline import _je_prekinut_tekst
+        from core.text_utils import _je_prekinut_tekst
 
         if _je_prekinut_tekst(en_html, novo):
             razlozi.append("prekinut/odsjecen tekst")

@@ -40,6 +40,7 @@ from core.text_utils import (
     _post_process_tipografija,
     _smart_extract,
     _je_odsjecen_html,
+    _je_prekinut_tekst,
     detektuj_tip_bloka,
 )
 from processing.rescue import _spasi_od_sirovog
@@ -479,33 +480,6 @@ def _je_sumnjiv_gubitak_teksta(
     if uloga == "PREVODILAC":
         return ratio < _MIN_TRANSLATION_RATIO
     return ratio < _MIN_LEKTOR_RATIO
-
-
-def _je_prekinut_tekst(original: str, finalno: str) -> bool:
-    """
-    FIX 1.7: Provjerava da li se tekst prekida usred rečenice.
-    Ako original završava pravom interpunkcijom, a finalno ne,
-    i finalno završava slovom ili crticom — tekst je prekinut.
-    """
-    # 2026-11-01: odsjecen HTML (usred taga) je takodje prekinut tekst.
-    # Strip-ovanje tagova ispod ne vidi "</p><" na kraju, pa hvataj ranije.
-    try:
-        if _je_odsjecen_html(finalno):
-            return True
-    except NameError:
-        pass
-    orig_clean = re.sub(r"<[^>]+>", "", original).strip()
-    final_clean = re.sub(r"<[^>]+>", "", finalno).strip()
-
-    if not orig_clean or not final_clean:
-        return False
-
-    # Ako original završava pravom interpunkcijom (tačka, uzvik, pitanje, navodnik)
-    if orig_clean[-1] in '.!?"”…':
-        # A ako finalno završava sa slovom ili crticom (nema interpunkcije)
-        if final_clean[-1].isalpha() or final_clean[-1] in "-—–":
-            return True
-    return False
 
 
 # ── Korak 5: Helper za kalkove + validator ──────────────────────────────────

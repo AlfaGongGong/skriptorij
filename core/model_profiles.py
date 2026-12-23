@@ -6,10 +6,11 @@ i anti-patterne karakteristične za taj model.
 """
 
 import logging
-logger = logging.getLogger(__name__)
 from dataclasses import dataclass, field
 
 from config.ai_config import AI_MODEL_STRINGS, MODEL_MAP
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -41,9 +42,6 @@ class ModelProfile:
     temperatura_po_ulozi: dict[str, float] = field(default_factory=dict)
     max_tokens_po_ulozi: dict[str, int] = field(default_factory=dict)
 
-    # Dodatna polja novih profila
-    visok_rizik: bool = False  # True = model često halucinira, obavezan validator
-    empirijski_score: float = 0.0  # prosječni quality score iz QA analize (0–10)
 
     notes: str = ""  # slobodne napomene
 
@@ -136,8 +134,6 @@ PROFILI: dict[str, ModelProfile] = {
             r"(?i)^(evo prijevoda|evo teksta|naravno|svakako|razumijem)",
             r"(?i)(napomena:|komentar:|translator.*note)",
         ],
-        visok_rizik=False,
-        empirijski_score=8.4,
         notes="Gemini 3 Flash — nezavisni RPM/RPD od 2.5 Flash. RPM=5, RPD=20.",
     ),
     "gemini_31_flash_lite": ModelProfile(
@@ -150,8 +146,6 @@ PROFILI: dict[str, ModelProfile] = {
             r"(?i)^(evo prijevoda|evo teksta|naravno|svakako)",
             r"(?i)(napomena:|komentar:)",
         ],
-        visok_rizik=False,
-        empirijski_score=8.1,
         notes="Gemini 3.1 Flash Lite — RPM=15, RPD=500. Najveći besplatni RPD od svih Flash modela.",
     ),
     "gemini_25_flash_lite": ModelProfile(
@@ -164,8 +158,6 @@ PROFILI: dict[str, ModelProfile] = {
             r"(?i)^(evo prijevoda|evo teksta|naravno|svakako)",
             r"(?i)(napomena:|komentar:)",
         ],
-        visok_rizik=False,
-        empirijski_score=8.0,
         notes="Gemini 2.5 Flash Lite — RPM=10, RPD=20. Nezavisan limit od 2.5 Flash.",
     ),
     "gemma4_26b": ModelProfile(
@@ -179,8 +171,6 @@ PROFILI: dict[str, ModelProfile] = {
             r"(?i)(napomena:|komentar:)",
             r"(?i)(hteo|video|sreo|mogao bih da)",
         ],
-        visok_rizik=False,
-        empirijski_score=7.8,
         notes="Gemma 4 26B — RPM=15, RPD=1500. Dobar za lektor prolaz.",
     ),
     "gemma4_31b": ModelProfile(
@@ -194,8 +184,6 @@ PROFILI: dict[str, ModelProfile] = {
             r"(?i)(napomena:|komentar:)",
             r"(?i)(hteo|video|sreo|mogao bih da)",
         ],
-        visok_rizik=False,
-        empirijski_score=8.0,
         notes="Gemma 4 31B — RPM=15, RPD=1500. Najjači Gemma model.",
     ),
     "gemma3_27b": ModelProfile(

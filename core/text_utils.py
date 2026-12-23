@@ -278,6 +278,30 @@ def _je_odsjecen_html(tekst: str) -> bool:
     return False
 
 
+def _je_prekinut_tekst(original: str, finalno: str) -> bool:
+    """
+    FIX 1.7: Provjerava da li se tekst prekida usred rečenice.
+    Ako original završava pravom interpunkcijom, a finalno ne,
+    i finalno završava slovom ili crticom — tekst je prekinut.
+    """
+    # 2026-11-01: odsjecen HTML (usred taga) je takodje prekinut tekst.
+    # Strip-ovanje tagova ispod ne vidi "</p><" na kraju, pa hvataj ranije.
+    if _je_odsjecen_html(finalno):
+        return True
+    orig_clean = re.sub(r"<[^>]+>", "", original).strip()
+    final_clean = re.sub(r"<[^>]+>", "", finalno).strip()
+
+    if not orig_clean or not final_clean:
+        return False
+
+    # Ako original završava pravom interpunkcijom (tačka, uzvik, pitanje, navodnik)
+    if orig_clean[-1] in '.!?"”…':
+        # A ako finalno završava sa slovom ili crticom (nema interpunkcije)
+        if final_clean[-1].isalpha() or final_clean[-1] in "-—–":
+            return True
+    return False
+
+
 # ── Detekcija AI anotacija (annotation-style odgovora) ───────────────────────
 # Kada AI (Lektor/Korektor) umjesto čistog teksta vrati listu izmjena u
 # markdown formatu (npr. "1. **Interpunkcija:** → **novo**"), taj odgovor

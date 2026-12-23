@@ -20,9 +20,25 @@ def kljuc(en, hr):
     return hashlib.sha1((n(en) + "\x1f" + n(hr)).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
+_KES = (None, [])
+
+
 def _citaj():
-    if not PUTANJA.exists():
+    """Zapisi iz datoteke; ponovno se cita samo kad se datoteka promijeni."""
+    global _KES
+    try:
+        s = PUTANJA.stat()
+    except FileNotFoundError:
         return []
+    potpis = (str(PUTANJA), s.st_mtime_ns, s.st_size)
+    stari, zapisi = _KES
+    if stari != potpis:
+        zapisi = _parsiraj()
+        _KES = (potpis, zapisi)
+    return [dict(z) for z in zapisi]
+
+
+def _parsiraj():
     out = []
     for i, linija in enumerate(PUTANJA.read_text("utf-8").splitlines(), 1):
         linija = linija.strip()
@@ -60,13 +76,13 @@ def _stanje():
 
 
 def je_odbacen(en, hr):
-    """True ako je ovaj par ikad oznacen 'ostavi' (kartica se vise ne prikazuje)."""
+    """True ako je par u bilo kojoj knjizi oznacen 'ostavi' (kartica se ne prikazuje ni u jednoj)."""
     k = kljuc(en, hr)
     return any(z["kljuc"] == k and z["odluka"] == "ostavi" for z in _stanje().values())
 
 
 def za_automatsko_prevodjenje(en, hr, prag=2):
-    """True ako je isti par bar 'prag' puta oznacen 'prevedi_ponovo' (u razlicitim knjigama/blokovima)."""
+    """True ako je isti par bar 'prag' puta oznacen 'prevedi_ponovo' (u razlicitim knjigama; unutar knjige vrijedi zadnja odluka)."""
     k = kljuc(en, hr)
     n = sum(1 for z in _stanje().values() if z["kljuc"] == k and z["odluka"] == "prevedi_ponovo")
     return n >= prag
@@ -76,6 +92,8 @@ def statistika():
     """{tip: {ostavi, prevedi_ponovo, preskoci, preciznost}}; preciznost = prevedi/(prevedi+ostavi)."""
     s = {}
     for z in _stanje().values():
+        if z.get("odluka") not in ODLUKE:
+            continue
         d = s.setdefault(z.get("tip", "?"), {"ostavi": 0, "prevedi_ponovo": 0, "preskoci": 0})
         d[z["odluka"]] += 1
     for d in s.values():
