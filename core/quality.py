@@ -34,12 +34,6 @@ _QUALITY_EXCELLENT_THRESHOLD = 8.5
 _HR_REVIEW_THRESHOLD = 6.5
 
 # Težine za EN kontaminaciju
-_EN_CONTAMINATION_WEIGHTS = {
-    "critical": 0.0,  # >20% engleskog → odmah 1–2
-    "high": 2.5,  # 10–20%
-    "medium": 4.5,  # 5–10%
-    "low": 6.5,  # 2–5%
-}
 
 # ─── Pomoćne funkcije ─────────────────────────────────────────────────────────
 
@@ -620,45 +614,6 @@ async def _scoruj_kvalitetu(
     return _final
 
 
-async def _scoruj_batch(
-    blokovi: list[tuple[str, str, int]],  # (tekst, file_name, chunk_idx)
-    engine_fn,
-    self_obj=None,
-    tip_ocjenjivanja: str = "opci",
-) -> dict[str, float]:
-    """
-    Scoruje više blokova odjednom.
-    Vraća {stem: ocjena} dict. Nikad ne vraća None za pojedine blokove.
-    """
-    import asyncio
-
-    results = {}
-    tasks = []
-    keys = []
-    for tekst, file_name, chunk_idx in blokovi:
-        stem = f"{file_name}_blok_{chunk_idx:04d}"
-        tasks.append(
-            _scoruj_kvalitetu(
-                tekst,
-                engine_fn,
-                chunk_idx,
-                file_name,
-                self_obj=self_obj,
-                tip_ocjenjivanja=tip_ocjenjivanja,
-            )
-        )
-        keys.append(stem)
-
-    scores = await asyncio.gather(*tasks, return_exceptions=True)
-    for key, score in zip(keys, scores, strict=True):
-        if isinstance(score, Exception) or score is None:
-            # Konzistentan fallback — heuristika za neuspjele
-            results[key] = 6.0
-        else:
-            results[key] = float(score)
-    return results
-
-
 # ─── Javna sinhorna ocjena (za workers_v2 i ostale sinhroni korisnici) ────────
 
 
@@ -774,10 +729,6 @@ class TranslatorTracker:
 
 
 _tracker = TranslatorTracker()
-
-
-def get_tracker() -> TranslatorTracker:
-    return _tracker
 
 
 def zabilježi_prevoditelja(file_name: str, chunk_idx: int, engine_label: str) -> None:

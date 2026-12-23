@@ -22,7 +22,6 @@ from config.system_logger import syslog
 
 logger = logging.getLogger(__name__)
 
-_PROVIDER_LOCKS: dict = {}
 _LAST_CALLS: dict = {}
 _LAST_CALLS_KEY: dict = {}
 _LAST_CALLS_KEY_LOCK = threading.Lock()
@@ -59,10 +58,6 @@ except ImportError:
         return _PROVIDER_MIN_GAP_FALLBACK.get(prov.upper(), 5.0)
 
 
-_RPM_THROTTLE_MULTIPLIER = 1.8
-_JITTER_MIN = 1.0
-_JITTER_MAX = 3.0
-
 # Provajderi čiji rate limit je globalan na nivou accounta (ne per-key).
 # Kod njih N ključeva ne znači N × RPM kapaciteta — svi ključevi dijele isti bazen.
 # Za ove provajdere primjenjujemo dvostruki throttle:
@@ -87,18 +82,6 @@ def _provider_global_rpm_gap(prov: str) -> float:
     except Exception:
         logger.exception("[C1_http] rate_limiter.py:88 Exception")
     return 2.5
-
-
-async def _ensure_provider_lock(prov: str) -> asyncio.Lock:
-    current_loop_id = id(asyncio.get_running_loop())
-    entry = _PROVIDER_LOCKS.get(prov)
-    if entry is not None:
-        stored_loop_id, lock = entry
-        if current_loop_id == stored_loop_id:
-            return lock
-    lock = asyncio.Lock()
-    _PROVIDER_LOCKS[prov] = (current_loop_id, lock)
-    return lock
 
 
 def register_provider_backoff(provider: str | None, retry_after: float | None) -> None:

@@ -563,11 +563,6 @@ def enrich_models_with_metrics(provider: str, models: list[str]) -> list[dict]:
     return out
 
 
-def set_model_latency(model: str, latency_s: float) -> None:
-    """Upisi izmerenu latenciju modela u cache (Faza 2)."""
-    _MODEL_METRICS_CACHE.setdefault(model, {})["latency_s"] = float(latency_s)
-
-
 def get_cached_model_list(provider: str) -> list[str]:
     prov = provider.upper()
     with _cache_lock:

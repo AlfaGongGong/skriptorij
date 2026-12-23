@@ -14,12 +14,6 @@ from network.http_client import ContentFilterError, _call_single_provider
 logger = logging.getLogger(__name__)
 
 # FIX 2026-09-26: provideri koji NE RADE — isključeni iz rotacije
-EXCLUDE_FROM_ROTATION: frozenset = frozenset(
-    {
-        # FIX 2026-09-26: samo GEMMA (thinking model)
-        "GEMMA",
-    }
-)
 
 # ── Temperatura i token mape po ulozi ────────────────────────────────────────
 
@@ -274,8 +268,6 @@ def _resolve_model_generation_params(
     temp = max(0.0, min(temp, 1.0))
     max_tokens = max(128, max_tokens)
     return temp, max_tokens
-
-
 
 
 async def _call_ai_engine_impl(

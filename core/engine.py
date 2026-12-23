@@ -60,7 +60,6 @@ def _f10_kanon_ids(book_path, clean=None):
 
 class SkriptorijAllInOne:
     GLOSAR_UPDATE_INTERVAL = 5
-    BATCH_SIZE = 1
 
     def __init__(self, book_path, model_name, shared_stats, shared_controls):
         self.book_path = Path(book_path)
@@ -211,7 +210,6 @@ class SkriptorijAllInOne:
         self.html_files = []
 
         self._quality_scores = {}
-        self.pipeline_mode = "STANDARD"
 
         # ── knjiga_mode: "PREVOD" | "LEKTURA" | None ─────────────────────────
         # Postavljeno od _detect_knjiga_mode() u run.py PRIJE main_loop.
@@ -1036,28 +1034,6 @@ class SkriptorijAllInOne:
 
         return obrisano
 
-    def obrisi_cache_fajla(self, file_name: str) -> int:
-        """Briše sve .chk fajlove koji pripadaju jednom HTML fajlu (poglavlju)."""
-        pattern = f"{file_name}_blok_*.chk"
-        chk_fajlovi = list(self.checkpoint_dir.glob(pattern))
-        for chk in chk_fajlovi:
-            with contextlib.suppress(Exception):
-                chk.unlink()
-        self.log(
-            f"🗑️ Cache fajla '{file_name}': {len(chk_fajlovi)} blokova obrisano.",
-            "system",
-        )
-        return len(chk_fajlovi)
-
-    def postavi_force_reprocess(self, aktivan: bool = True):
-        """Postavi flag da pipeline ignorira cache za sve sljedeće blokove."""
-        self._force_reprocess = aktivan
-        if aktivan:
-            self.log(
-                "⚡ force_reprocess=True — cache se ignorira za sve blokove.", "system"
-            )
-        else:
-            self.log("💾 force_reprocess=False — cache se koristi normalno.", "system")
 
     # ── RETRO / REVIZIJA delegacija ───────────────────────────────────────────
 

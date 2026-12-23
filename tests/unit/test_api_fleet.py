@@ -78,17 +78,6 @@ def test_calls_failed_increments_on_500(tmp_path):
     assert ks.calls_failed == 1
 
 
-def test_record_network_failure(tmp_path):
-    """record_network_failure mora inkrementovati calls_failed."""
-    fm = _make_fleet(tmp_path)
-    ks = fm.fleet["GROQ"][0]
-    before = ks.calls_failed
-
-    fm.record_network_failure("GROQ", ks.key)
-
-    assert ks.calls_failed == before + 1
-
-
 def test_success_rate_new_key_is_one(tmp_path):
     """Novi ključ (sve 0) mora imati success_rate == 1.0."""
     fm = _make_fleet(tmp_path)

@@ -24,87 +24,7 @@ import re as _re_tu
 _HTML_TAG_RE = re.compile(r"<[a-zA-Z][^>]*>")
 
 
-def _booklyfi_fix_spojnice(tekst: str) -> str:
-    """
-    Ispravlja slijepljene riječi nastale pri chunking/joining operacijama.
-    1. "daBancroftovi" → "da Bancroftovi"  (malo+Veliko bez razmaka)
-    2. "B io je"       → "Bio je"           (slovo+razmak+slova = razlomljena riječ)
-    3. Višestruki razmaci → jedan razmak
-    """
-    if not tekst:
-        return tekst
-    # Fix 1: malo slovo direktno uz veliko (bez razmaka) — ubaci razmak
-    # Izuzetak: HTML tagovi, akronimi, vlastita imena s apostrofom
-    tekst = _re_tu.sub(r"(?<=[a-zčćšžđ])(?=[A-ZČĆŠŽĐ])", " ", tekst)
-    # Fix 2: Izolirano slovo + razmak + nastavak (razlomljena riječ pri copy/paste)
-    # "B io" → "Bio", "P oglavlje" → "Poglavlje"
-    tekst = _re_tu.sub(
-        r"\b([A-ZČĆŠŽĐ])\s+([a-zčćšžđ]{2,})", lambda m: m.group(1) + m.group(2), tekst
-    )
-    # Fix 3: višestruki razmaci (osim newline)
-    tekst = _re_tu.sub(r"[^\S\n]{2,}", " ", tekst)
-    return tekst
-
-
 # FIX: Strane riječi koje EN detektor NE smije brojati kao engleski ostatak
-_STRANI_JEZIK_WHITELIST = frozenset(
-    {
-        # Njemački (čest u književnim prijevodima)
-        "der",
-        "die",
-        "das",
-        "den",
-        "dem",
-        "des",
-        "ein",
-        "eine",
-        "einen",
-        "und",
-        "oder",
-        "nicht",
-        "mit",
-        "von",
-        "bei",
-        "nach",
-        "aus",
-        "auf",
-        "ist",
-        "war",
-        "hat",
-        "haben",
-        "sein",
-        "sind",
-        "wird",
-        "wurde",
-        "ich",
-        "du",
-        "er",
-        "wir",
-        "ihr",
-        "mich",
-        "mein",
-        "lassen",
-        "schlemmen",
-        "nacht",
-        "mann",
-        "herr",
-        "gut",
-        "verdammte",
-        # Latinski
-        "et",
-        "ad",
-        "per",
-        "sub",
-        "pro",
-        "de",
-        "ex",
-        # Talijanski/Španski
-        "el",
-        "los",
-        "del",
-        "una",
-    }
-)
 
 _HR_DIACRITICALS = frozenset("šćčžđŠĆČŽĐ")
 
@@ -529,12 +449,6 @@ def _adaptive_temp(uloga: str, tip_bloka: str, bazna_temp: float) -> float:
         if tip_bloka == "poetski":
             return min(bazna_temp + 0.15, 0.38)
     return bazna_temp
-
-
-def _navodnici_u_tekstu(html: str) -> str:
-    """2026-11-04: alias — tipografiju radi samo core/tipografija.py."""
-    from core.tipografija import normaliziraj
-    return normaliziraj(html)
 
 
 def _post_process_tipografija(tekst: str) -> str:

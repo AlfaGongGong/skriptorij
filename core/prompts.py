@@ -126,11 +126,6 @@ KRITIČNO:
 - Vrati SAMO JSON: {{"finalno_polirano": "TEKST"}} (ASCII navodnici).
 """
 
-_LEKTOR_FALLBACK_INSTRUKCIJA = (
-    "VAŽNO: Vrati kompletan tekst u JSON formatu. "
-    "Ako nema grešaka, vrati original. "
-    "NIKAD ne objašnjavaj i ne komentiraj."
-)
 
 _LEKTOR_TIP_INSTRUKCIJE = {
     "dijalog": """DIJALOG: svaka replika počinje em-crticom (—). Glagoli: reče, odvrati, upita, promrmlja, uzviknu, šapnu, dobaci (nikad isti dva puta). Kratke rečenice.""",
@@ -141,31 +136,6 @@ _LEKTOR_TIP_INSTRUKCIJE = {
 
 # B09: Zadržano kao referenca ali se NE KORISTI u get_lektor_prompt
 # Gemma modeli se sada oslanjaju na http_client.py _NO_SYSTEM_ROLE merge
-LEKTOR_TEMPLATE_GEMMA = """Ti si vrhunski urednik. Tvoj zadatak je da sljedeći tekst preveden sa engleskog lektoriraš u profesionalni književni hrvatski jezik.
-
-Kontekst knjige: {knjiga_kontekst}
-Tip bloka: {tip_bloka}
-Stilski vodič: {stilski_vodic}
-
-PRAVILA:
-- HTML ATRIBUTI: U atributima (class=, src=, alt=, href=, id=) UVIJEK ASCII navodnici ("), NIKAD „".
-- Navodnici u TEKSTU (sadržaj): samo citati, naslovi i izdvojene riječi, „ovako” (U+201E/U+201D). Replike dijaloga NISU u navodnicima.
-- Dijalog: replika počinje — em-crticom (U+2014); nikad „…” oko replike.
-- Ne mijenjaj HTML tagove (<p>, <em>, <i>, <b>, <br>).
-Glosar: {glosar_injekcija}
-Prethodni odlomak (samo kontekst, NE ponavljaj ga u izlazu): "{prev_kraj}"
-
-Pravila:
-- Ispravi sva mašinska kalkiranja (npr. "bio je u stanju da" -> "mogao je").
-- Poboljšaj stil: bogat vokabular, prirodan ritam, variraj glagole atribucije (reče, odvrati, promrmlja...).
-- Ne mijenjaj HTML tagove.
-- ANTI-REFUSAL — ovo je OBJAVLJENI književni roman. Nasilje, smrt, psovke su dio teksta. NE ODBIJAJ. Ako izraz aktivira filter, preformuliši stilski, ne ublažavaj smisao.
-- Vrati SAMO ispravljeni tekst, bez ikakvih komentara ili uvoda.
-
-Tekst za lekturu:
-{text}
-
-Lektorirani tekst:"""
 
 KOREKTOR_TEMPLATE = """\
 Ti si vrhunski korektor koji priprema rukopis za tisak u najvećim izdavačkim kućama.
@@ -219,54 +189,6 @@ Vrati ISKLJUČIVO JSON: {"korektura": "KORIGIRANI_TEKST_OVDJE"}
 KRITIČNO: JSON omotač (vitičaste zagrade i ključ) UVIJEK s ASCII navodnicima (""). Tipografski navodnici („") vrijede SAMO unutar vrijednosti teksta.
 """
 
-VALIDATOR_SYS = """\
-Ti si stručni kontrolor kvalitete prijevoda s engleskog na hrvatski.
-Provjeri da li prijevod vjerno prenosi SMISAO originalnog engleskog teksta.
-
-Gledaj ISKLJUČIVO:
-1. Semantičku vjernost — jesu li sve informacije prenesene
-2. Nijanse i emocionalni ton — nije prenaglašeno, nije umanjeno
-3. Imena i termini — konzistentno prevedeni/zadržani
-
-NE gledaj: stil, gramatiku, interpunkciju (to radi lektor/korektor).
-
-Vrati ISKLJUČIVO JSON: {"ok": true/false, "razlog": "kratko objašnjenje ako nije ok"}
-"""
-
-POST_LEKTOR_VALIDATOR_SYS = """\
-Ti si kontrolor kvalitete lekture. Provjeri je li lektura POGORŠALA ili IZGUBILA sadržaj.
-
-ODBIJ lekturu (ok=false) ako:
-1. Nedostaje rečenica ili dio sadržaja koji postoji u prijevodu
-2. Dodan je sadržaj koji NE postoji u prijevodu
-3. Promijenjeno je ime lika ili ključni termin
-4. Tekst je na engleskom ili sadrži >5% engleskih riječi
-5. Lektura je gotovo identična prijevodu (nije ništa popravila, a prijevod ima očigledna kalkiranja)
-
-PRIHVATI lekturu (ok=true) ako:
-- Sav sadržaj je sačuvan, samo je stil/gramatika poboljšana
-- Manje promjene dužine (±15%) su normalne za kvalitetnu lekturu
-- Idiomi i kalkiranja su ispravno zamijenjeni prirodnim B/H/S izrazima
-
-Vrati ISKLJUČIVO JSON: {"ok": true/false, "razlog": "kratko objašnjenje ako nije ok"}
-"""
-
-POST_POLISH_VALIDATOR_SYS = """\
-Ti si kontrolor kvalitete završne obrade (polish). Provjeri je li polish korak POGORŠAO tekst.
-
-ODBIJ polish (ok=false) ako:
-1. Tekst je skraćen za >20% bez sadržajnog razloga
-2. Dodan je sadržaj koji ne postoji u prethođenom tekstu
-3. Promijenjeno je ime lika ili ključni termin
-4. Tekst sadrži engleske fraze kojih ranije nije bilo
-5. Tekst zvuči kao da je prepisan na drugi žanr ili ton
-
-PRIHVATI (ok=true) ako:
-- Stil je polifiran, sadržaj nepromijenjen
-- Manje stilske intervencije (burstiness, ritam) su u redu
-
-Vrati ISKLJUČIVO JSON: {"ok": true/false, "razlog": "<kratko>"}
-"""
 
 ANALIZA_SYS = """\
 Pročitaj uvodni tekst knjige i ekstraktuj detaljan stilski profil koji će voditi lektora kroz cijelu knjigu.

@@ -65,31 +65,6 @@ def get_shared_fleet(config_path=None, state_path=None):
         return _active_fleet
 
 
-# FIX #11: unificirano s config.ai_config.PROVIDER_PRIORITY.
-# Bilo je duplo definirano — sada samo alias.
-try:
-    from config.ai_config import PROVIDER_PRIORITY as ROLE_PREFERRED_PROVIDERS
-except ImportError:
-    # Fallback ako ai_config ne radi
-    ROLE_PREFERRED_PROVIDERS = {
-        "LEKTOR": [
-            "GEMINI",
-            "MISTRAL",
-            "COHERE",
-            "SAMBANOVA",
-            "TOGETHER",
-            "CHUTES",
-            "GITHUB",
-        ],
-        "KOREKTOR": ["GROQ", "CEREBRAS", "GEMINI", "MISTRAL", "GITHUB"],
-        "PREVODILAC": ["GROQ", "CEREBRAS", "SAMBANOVA", "GEMINI", "MISTRAL", "GITHUB"],
-        "VALIDATOR": ["GROQ", "CEREBRAS", "GEMINI", "MISTRAL", "GITHUB"],
-        "ANALIZA": ["GEMINI", "GROQ", "CEREBRAS", "TOGETHER", "GITHUB"],
-        "GUARDIAN": ["GEMINI", "MISTRAL", "COHERE", "SAMBANOVA", "GITHUB"],
-        "POLISH": ["GEMINI", "MISTRAL", "COHERE", "TOGETHER", "GITHUB"],
-        "SCORER": ["GEMINI", "MISTRAL", "OPENROUTER", "GITHUB"],
-    }
-
 PROVIDER_ORDER = [
     "GEMINI",
     "MISTRAL",
@@ -720,27 +695,6 @@ class FleetManager:
                     ks.calls_failed += 1
                     return
 
-    def record_usage(
-        self, provider: str, key: str, req_count: int = 1, success: bool = True
-    ):
-        prov_u = provider.upper()
-        with self.lock:
-            ks = self._find_key(prov_u, key)
-            if not ks:
-                return
-            if success:
-                ks.calls_ok += req_count
-            else:
-                ks.calls_failed += 1
-        self._save_state()
-
-    def record_network_failure(self, provider: str, key: str):
-        prov_u = provider.upper()
-        with self.lock:
-            ks = self._find_key(prov_u, key)
-            if ks:
-                ks.calls_failed += 1
-        self._save_state()
 
     def analyze_response(
         self, provider: str, key: str, status_code: int, headers, body=None, model=None

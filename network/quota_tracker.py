@@ -338,28 +338,6 @@ class KeyQuota:
         with self._lock:
             return max(0.0, self._cooldown_until - time.time())
 
-    @property
-    def current_rpm(self) -> int:
-        with self._lock:
-            now = time.time()
-            self._rpm_window = [t for t in self._rpm_window if now - t < 60.0]
-            return len(self._rpm_window)
-
-    @property
-    def current_rpd(self) -> int:
-        with self._lock:
-            now = time.time()
-            self._rpd_window = [t for t in self._rpd_window if now - t < 86400.0]
-            return len(self._rpd_window)
-
-    @property
-    def current_tpd(self) -> int:
-        with self._lock:
-            now = time.time()
-            self._tpd_window = [
-                (t, tok) for t, tok in self._tpd_window if now - t < 86400.0
-            ]
-            return sum(tok for _, tok in self._tpd_window)
 
     def to_status_dict(self) -> dict:
         with self._lock:
@@ -436,21 +414,6 @@ class ProviderQuota:
                     available.append((k, kq))
         return available
 
-    def get_status_summary(self) -> dict:
-        with self._lock:
-            keys_status = [kq.to_status_dict() for kq in self._keys.values()]
-        available = sum(1 for s in keys_status if s["cooldown_s"] == 0)
-        with self._lock:
-            prov_cd = max(0.0, self._provider_cooldown_until - time.time())
-            prov_reason = self._provider_cooldown_reason
-        return {
-            "provider": self.provider,
-            "provider_cooldown_s": round(prov_cd, 1),
-            "provider_cooldown_reason": prov_reason,
-            "total_keys": len(keys_status),
-            "available_keys": available,
-            "keys": keys_status,
-        }
 
     def set_provider_cooldown(self, seconds: float, reason: str = ""):
         """BUG #4 fix: postavlja provider-level cooldown (bio no-op)."""
@@ -859,34 +822,6 @@ class QuotaTracker:
             cds = {m: (u, r) for m, (u, r) in kq._model_cd.items() if u > now}
         return rpd, cds
 
-    def get_provider_status(self, provider: str) -> dict | None:
-        pq = self._get_provider(provider.upper())
-        return pq.get_status_summary() if pq else None
-
-    def _load_windows_for_key(self, kq):
-        """2026-10-24 B3: uciti RPM/RPD/TPD windows iz quota_cooldowns.json (ako postoje)."""
-        try:
-            if not self._PERSIST_PATH.exists():
-                return
-            with open(self._PERSIST_PATH, encoding="utf-8") as f:
-                data = json.load(f)
-            prov = kq.provider
-            if prov not in data:
-                return
-            if kq.key not in data[prov]:
-                return
-            entry = data[prov][kq.key]
-            now = time.time()
-            if "rpm_window" in entry:
-                kq._rpm_window = [t for t in entry["rpm_window"] if now - t < 60.0]
-            if "rpd_window" in entry:
-                kq._rpd_window = [t for t in entry["rpd_window"] if now - t < 86400.0]
-            if "tpd_window" in entry:
-                kq._tpd_window = [
-                    (t, tok) for t, tok in entry["tpd_window"] if now - t < 86400.0
-                ]
-        except Exception as e:
-            logger.debug("[QuotaTracker] Ucitavanje windows-a palo: %s", e)
 
     def dnevna_kvota_iscrpljena(self, min_s: float = 3600.0, provs=None) -> tuple:
         """L30/L34: (True, sekundi do najranijeg reseta) ako je SVAKI ključ promatranih providera

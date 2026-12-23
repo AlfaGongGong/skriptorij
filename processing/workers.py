@@ -13,36 +13,6 @@ from core.text_utils import _HTML_TAG_RE, _detektuj_en_ostatke
 from processing.parallel import AdaptiveParallelism
 
 
-def _je_toc_fajl(html_content: str) -> bool:
-    """Detektuje originalni Sadrzaj (TOC) — preskoci obradu."""
-    try:
-        from bs4 import BeautifulSoup as _BS
-
-        soup = _BS(html_content, "html.parser")
-
-        if soup.find("section", id="toc"):
-            return True
-        if soup.find("nav", attrs={"epub:type": "toc"}):
-            return True
-
-        h1 = soup.find("h1")
-        if h1:
-            t = h1.get_text(strip=True).lower()
-            if t in ("sadržaj", "sadrzaj", "contents", "toc", "table of contents"):
-                return True
-
-        links = soup.find_all("a", href=True)
-        if len(links) >= 10:
-            full_text = soup.get_text(strip=True)
-            link_text = " ".join(a.get_text(strip=True) for a in links)
-            non_link = full_text.replace(link_text, "").strip()
-            if len(non_link) < 500:
-                return True
-    except Exception:
-        logger.exception("[C1_http] workers.py:40 Exception")
-    return False
-
-
 # ============================================================================
 # FIX #4 — Robusno JSON parsiranje AI odgovora
 # ============================================================================
@@ -412,46 +382,8 @@ def _ocisti_html_atribute(html: str) -> str:
         return html
 
 
-import json as _json_pw
 import re as _re_pw
 
-from config.settings import KANON_DIR as _KANON_DIR
-
-_GLOGAR_PATH = str(_KANON_DIR)
-_GLOSAR_CACHE = {}
-
-
-def _ucitaj_glosar(knjiga_id):
-    if knjiga_id in _GLOSAR_CACHE:
-        return _GLOSAR_CACHE[knjiga_id]
-    from pathlib import Path as _P
-
-    putanja = _P(_GLOGAR_PATH) / (knjiga_id + ".json")
-    if not putanja.exists():
-        _GLOSAR_CACHE[knjiga_id] = {}
-        return {}
-    try:
-        data = _json_pw.loads(putanja.read_text(encoding="utf-8"))
-        glosar = data.get("termini", {})
-        _GLOSAR_CACHE[knjiga_id] = glosar
-        return glosar
-    except Exception:
-        _GLOSAR_CACHE[knjiga_id] = {}
-        return {}
-
-
-def _glosar_u_prompt(glosar):
-    if not glosar:
-        return ""
-    linije = ["## GLOSAR (OBAVEZNO koristi ove oblike):"]
-    for en, info in sorted(glosar.items()):
-        if info.get("potvrdjeno") or info.get("kategorija") in ("lik", "mjesto"):
-            hr = info.get("hr", en)
-            if hr and hr != en:
-                linije.append("- " + en + " -> " + hr)
-            else:
-                linije.append("- " + en)
-    return "\n".join(linije) if len(linije) > 1 else ""
 
 
 # ─── AI QA SCORER ────────────────────────────────────────────────────────
