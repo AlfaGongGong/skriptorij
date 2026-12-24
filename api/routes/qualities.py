@@ -445,6 +445,7 @@ def patch_quality_score(stem):
         return jsonify({"error": str(e)}), 500
 
 
+import os
 import threading as _th_stil
 import time as _t_stil
 
@@ -459,16 +460,20 @@ def _stil_pocni(kljuc, auto):
     with _STIL_LOCK:
         if kljuc in _STIL_U_TIJEKU:
             return "stilizacija za ovu knjigu je vec u tijeku"
-        if auto and _t_stil.time() - _STIL_ZAVRSENO.get(kljuc, 0) < 600:
+        zavrseno = _STIL_ZAVRSENO.get(kljuc, 0)
+        # C20 (R18b-8): ponovo prevedena knjiga (novija od zadnje stilizacije) se ne preskace
+        novija = os.path.exists(kljuc) and os.path.getmtime(kljuc) > zavrseno
+        if auto and _t_stil.time() - zavrseno < 600 and not novija:
             return "automatska stilizacija je nedavno vec odradjena"
         _STIL_U_TIJEKU[kljuc] = _t_stil.time()
     return None
 
 
-def _stil_kraj(kljuc):
+def _stil_kraj(kljuc, uspjeh=True):
     with _STIL_LOCK:
         _STIL_U_TIJEKU.pop(kljuc, None)
-        _STIL_ZAVRSENO[kljuc] = _t_stil.time()
+        if uspjeh:  # C20 (R18b-8): pad ne smije blokirati novi automatski pokusaj
+            _STIL_ZAVRSENO[kljuc] = _t_stil.time()
 
 
 @bp.route("/api/style_epub", methods=["POST"])
@@ -540,11 +545,12 @@ def style_epub_endpoint():
         return jsonify({"ok": True, "preskoceno": True, "poruka": _preskoci}), 200
 
     try:
+        result = None
         try:
             manager = EpubStylerManager(epub_path=epub_path, output_path=output_path, log_callback=_log)
             result = manager.stilizuj(options=options)
         finally:
-            _stil_kraj(_kljuc_stil)
+            _stil_kraj(_kljuc_stil, bool(result and result.get("ok")))
         
         result["audit"] = audit_msgs[-30:]
         status_code = 200 if result.get("ok") else 500

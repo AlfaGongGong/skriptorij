@@ -838,6 +838,9 @@ async def _cekaj_reset_kvote(self, file_name) -> bool:
 
 async def process_single_file_worker(self, file_path):
     file_name = file_path.name
+    # C20 (R3-18): .chk se vodi po imenu datoteke, pa dva ista imena dijele blokove
+    if sum(p.name == file_name for p in getattr(self, "html_files", None) or []) > 1:
+        self.log(f"❌ [{file_name}] Dva poglavlja imaju isto ime datoteke: provjeri ovu knjigu", "error")
     try:
         raw_html = file_path.read_text("utf-8", errors="ignore")
     except Exception:
@@ -957,6 +960,12 @@ async def process_single_file_worker(self, file_path):
                     f"({orig_len} -> {new_len})",
                     "warning",
                 )
+                # C20 (R3-10): stvarni gubitak (bez oznaka) spusta ocjenu pa blok ide na doradu
+                _goli = lambda s: len(re.sub(r"<[^>]+>", "", s).strip())
+                if _goli(res) < _goli(chunks[i]) * 0.6:
+                    _ocj = self.shared_stats.setdefault("quality_scores", {})
+                    _stara = _ocj.get(f"{file_name}_blok_{i}")
+                    _ocj[f"{file_name}_blok_{i}"] = min(_stara, 5.0) if isinstance(_stara, (int, float)) else 5.0
             # Ako original ima HTML tagove ali AI vratio plain text,
             # restauriraj paragrafsku strukturu da se ne izgubi formatiranje.
             if _HTML_TAG_RE.search(chunks[i]) and not _HTML_TAG_RE.search(res):
@@ -1099,14 +1108,6 @@ async def process_single_file_worker(self, file_path):
                     logger.debug("[C3_fallback] workers.py Exception")
             final_parts.append(res)
 
-        # Ažuriraj UI povremeno
-        if (i + 1) % 10 == 0:
-            await _live_epub_u_niti(self)
-        now = time.monotonic()
-        if now - self._last_live_epub_time >= 300:
-            await _live_epub_u_niti(self)
-            self._last_live_epub_time = now
-
         self.shared_stats["current_chunk_idx"] = i + 1
         if self.global_total_chunks > 0:
             self.shared_stats["pct"] = int(
@@ -1151,6 +1152,8 @@ async def process_single_file_worker(self, file_path):
             _re_ws2.sub(r"<!--\s*chunk_sha[^>]*-->\s*\n?", "", "".join(final_parts)),
             encoding="utf-8",
         )
+    # C20 (R3-11): jedno osvjezavanje zivog EPUB-a po poglavlju, nakon upisa
+    await _live_epub_u_niti(self)
 
 
 import logging
