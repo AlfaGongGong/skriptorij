@@ -1,6 +1,14 @@
-# HANDOFF — stanje na dan 2026-12-22 14:00 (HEAD 275b629)
+# HANDOFF — stanje na dan 2026-12-24 13:46 (HEAD b19e452)
 
 ## Gdje sam stao
+2026-12-24 16:23 (HEAD bb1d91e): D02 i P31 DONE. R15b-17, R18d-21 (dijakritika u porukama nije dirana), R19-1..R19-6. Sucelje nije provjereno na telefonu (nepotvrdjeno). SLJEDECE: P32.
+2026-12-24 16:23 (HEAD 4097820): D02 i P31 FAILED. R15b-17, R18d-21 (dijakritika u porukama nije dirana), R19-1..R19-6. Sucelje nije provjereno na telefonu (nepotvrdjeno). SLJEDECE: D02/P31 ponovo.
+2026-12-24 16:17 (HEAD 4097820): D01 DONE. R18c-15 (djelomicno: neaktivni profili ostaju), R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13 (logovi stariji od 30 dana brisu se pri startu), R18c-17, R18e-12. Test tests/unit/test_d01.py. SLJEDECE: D02.
+2026-12-24 15:12 (HEAD 6d7cbe2): Sucelje ocisceno (tab i plutajuce dugme Revizija, AI model, Automatski mod). Izgled na telefonu nepotvrdjen. SLJEDECE: D01.
+2026-12-24 14:44 (HEAD b19e452): plan dopunjen (P31-P37, D03); izbor modela odbačen. SLJEDECE: D01.
+2026-12-24 13:46 (HEAD b19e452): C20 DONE (R3-10, R3-11, R3-18 samo upozorenje, R18b-8). R3-12, R4-15, R10b-21 vec rijeseni; R0-16 ostavljeno. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: D01.
+2026-12-24 13:07 (HEAD 31bf2d8): C18 i C19 DONE. Zatecene nespremljene izmjene (R18a-9, R18a-11, KES po knjizi, R1-10, R1-15, R2-9) prosle sve testove i commitirane. R0-8, R2-7, R3-15 vec rijeseni u kodu. OTVORENO: R1-12, R1-13 (nepotvrdjeno), ideje R12-16, R13-13, R13a-16, R13c-14, R14a-17, R14b-7, R15a-20. Ledger uskladjen s gitom. SLJEDECE: C20.
+2026-12-24 12:28 (HEAD 26f0e79): C18 DIO 2/2 NIJE primijenjen: api/routes/processing.py ima nespremljene izmjene nepoznatog porijekla. Ispisane u DIJAGNOZA.txt, kod nije diran. SLJEDECE: pregledati diff pa C18 2/2.
 2026-12-22 14:39 (HEAD d59fad6): T02 DONE. Dodan tests/unit/test_t02.py (retro pomocne funkcije i popis za reviziju, cistac blokova, reset tude knjige, normalizator dijaloga). Svi testovi prolaze. Opisi R3-19 i R0-17 nisu bili dostupni: izvedeno iz koda (nepotvrdjeno).
 2026-12-22 14:00 (HEAD 275b629): T01. tests/conftest.py iskljucuje mrezu i uvozi main.py prije testova; golden stiler preskace kapiju jezika; testovi koji su trazili tekst u kodu (M18, F08) sada provjeravaju ponasanje; M07 koristi laznu zajednicku flotu. Palih testova: 0. M01-M04 preskoceni po nalogu korisnika (repo ociscen). SLJEDECE: T02.
 2026-12-22 13:28 (HEAD 58479b4): B02 DONE. R13c-8: stare ncx/nav stavke manifesta uklanjaju se prije dodavanja novih, spine toc je uvijek ncx; R18a-2: uklonjen _init_review_state pri uvozu; R18a-8: prazan EN tekst se ne pamti, istoimena poglavlja se spajaju, mape originala i Download su u config/settings.py (BOOKLYFI_ORIGINALI_DIR, BOOKLYFI_DOWNLOAD_DIR); R18a-10: prijedlog za sve vrste gresaka ide kroz cir2lat i provjeru jezika (kratak engleski fragment razlicit od originala moze proci). Test: tests/unit/test_b02.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: M01.
@@ -57,7 +65,7 @@ P18 gotov (HEAD 94385f9): R3-6 popravljen u processing/workers.py; R8-1, R8-3, R
 P17 dopuna (HEAD 01a05a4): po opisima iz PKG/ARHIVA/TASKS_najnoviji.md zatvoreni R10a-16 (zabrana po cijeloj riječi) i R10a-21; R10a-17/-18/-22 pokriveni ranije; R10a-23 djelomično (rok, kvota, log), ostaje: poziv kroz provider_router. Opisi svih R-nalaza su u PKG/ARHIVA/TASKS_najnoviji.md (ne u PKG/TASKS_najnoviji.md). P17 gotov (HEAD 1694061; DIO 1/2 = 2e8f65d). P01-P17 zatvoreni. Opisi nalaza NISU u PKG/TASKS_najnoviji.md (samo sažetak, 394 linije); R-id-evi se spominju u PKG/ARHIVA/TASKS_najnoviji.md, PKG/EVIDENCIJA.md i PKG/ARHIVA/05_ARHIVA.md: tamo tražiti opise. P17 je izveden iz koda, nepotvrđeno pokriva li R10a-16, -17, -18, -21, -22, -23 (provjeriti po opisima iz ARHIVE). DIO 1/2: few_shot_global.py (prazan popis zabranjenih više ne odbija sve primjere, primjeri nose oznaku knjige, tuđi samo bez imena, max 1500 po knjizi, cache čitanja, kontaminacija) + pipeline.py prosljeđuje clean_book_name. DIO 2/2: glosar_ekstrakcija.py (ukupni rok 300 s po batchu, preskok providera s iscrpljenom kvotom, normalizacija kategorije/hr/spoji_sa, ključevi vezani na batch). posalji_ai_batch zove samo run.py iz vlastite niti, pa sinkroni api_call tamo ne blokira petlju. NEDIRNUTO: _primijeni_kalkove_i_validator u pipeline.py zove MorfoValidator.validiraj (sinkroni api_call + time.sleep) izravno iz async process_chunk_with_ai (kandidat za S05/S06); book_context._generiraj_summary je sinkron ali se zove samo s generiraj_summary=False.
 
 ## Sljedeći korak
-T03.
+D02.
 
 ## Otvoreno
 - Iz S10: R9-15 (popravak verifikatora ne prolazi classla/cirilica/OOV kapije; vidi R10a-3 i core/popravak_kapija.prihvatljiv).
@@ -123,7 +131,7 @@ FAZA 2 - razvrstavanje svih nalaza po važnosti
 - [x] K02 (HEAD b2dc35e) Raspored popravaka | iz DIJAGNOZA.txt napravi konkretne runove (popis R-id po runu) i zamijeni Fazu 3 ovog ledgera; nema koda; skripta na kraju upiše ledger u handoff i napravi DIJAGNOZA.txt za prvi popravak | 1 chat
 
 FAZA 3 - popravci (plan K02, 2026-12-16 10:03; 79 koraka, svi otvoreni R-id su u tocno jednom koraku)
-PREOSTALO: koraci 24 od 80 (zavrseno 56) | fiksevi 218 od 606 (zavrseno 388) | sljedeci: T03
+PREOSTALO: koraci 7 od 88 (zavrseno 81) | fiksevi 25 od 628 (zavrseno 603) | sljedeci: P32
 PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio rjesenja; Claude prije skripte u jednom prolazu cita kod s GitHuba; nalaz koji je vec rijesen ili ga u kodu vise nema (R0-R11 su iz starijeg audita) preskace se uz zapis 'preskocen: vec rijeseno'; redoslijed P (visoke), S i B (srednje), M (mrtvi kod), T (testovi), C (niske), D (kozmetika); koraci s napomenom cekaju odluku korisnika (P02, P19, P22, M04).
 - [x] B00 (HEAD 9b718ab) Vec rijeseno u ranijim runovima, potvrdjeno testovima | R0-7, R1-11, R1-14, R1-4, R1-7, R1-8, R10a-1, R10a-10, R10a-11, R10a-12, R10a-2, R10a-24, R10a-26, R10a-27, R10a-29, R10a-3, R10a-30, R10a-31, R10a-32, R10a-5, R10a-6, R10a-7, R10a-8, R10a-9, R10b-17, R10b-18, R10b-19, R10c-7, R10c-8, R11a-22, R11b-10, R11b-11, R11b-12, R11b-13, R11b-14, R11b-15, R11b-16, R11b-6, R11b-7, R11b-8, R2-11, R2-5, R2-6, R2-8, R3-16, R3-25, R3-9, R4-1, R4-10, R4-12, R4-2, R4-3, R4-5, R4-6, R4-7, R4-8, R4-9, R5-10, R5-12, R5-13, R5-14, R5-15, R5-16, R5-18, R5-19, R5-3, R5-4, R5-6, R5-7, R5-8, R5-9, R6-18, R7-10, R7-11, R7-15, R7-17, R7-2, R7-26, R7-3, R8-21, R9-10, R9-13, R9-14, R9-16, R9-17, R9-18, R9-19, R9-2, R9-20, R9-3, R9-4, R9-5, R9-6, R9-7, R9-8, R9-9 | git log
 - [x] P01 (HEAD 1889e4f) Ključevi se više ne gase zbog 503 i blokiranog odgovora (HITNO, uzrok sporosti i 'Gemini zauzet') | R18e-1, R6-1, R18e-3, R6-4, R18e-6 | api_fleet.py, network/key_renewal.py
@@ -182,37 +190,45 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [-] M04 (preskoceno po nalogu) Dupli alati, normalizator i smeće u tools/ | R20-10, R20-11, R20-3, R13-11, R14b-5, R14-12, R20-6, R14-13, R20-8, R20-7 | tools/*, epub/normalizer.py | korisnik odlučuje za epub/normalizer.py
 - [x] T01 (HEAD 275b629) Testovi koji padaju: zamijeni testove koji traže tekst u kodu | R20-1 | tests/*
 - [x] T02 (HEAD d59fad6) Testovi za retro, čistač blokova i normalizator dijaloga | R15b-18, R3-19, R0-17, R20-2 | tests/*
-- [ ] T03 Testovi za mrežu, flotu i router | R5-21, R4-21, R18e-11 | tests/*
-- [ ] T04 Testovi za ocjenjivanje, chunking i kalkove | R8-20 | tests/*
-- [ ] C01 Niske greške (1. dio) | R0-12, R0-13, R6-11, R6-12, R6-17, R6-20, R17-21, R17-22, R17-24, R18a-3, R18b-11 | analysis/book_context.py, api/routes/monitor.py, api_fleet.py, app.py
-- [ ] C02 Niske greške (2. dio) | R7-7, R7-8, R7-9, R10c-2, R18c-8, R18c-9, R18c-16 | config/ai_config.py, config/settings.py, core/arbitar.py, core/autor_analiza.py, core/chunking.py
-- [ ] C03 Niske greške (3. dio) | R7-13, R7-14, R7-20, R10a-15, R10a-19, R10a-20, R10c-9 | core/classla_provjera.py, core/engine.py, core/epub_popravci.py, core/few_shot_global.py, core/gate_provjere.py
-- [ ] C04 Niske greške (4. dio) | R10a-25, R11a-13, R11a-15, R11a-17, R11a-18 | core/glosar_ekstrakcija.py, core/kalkovi/dijalog.py, core/kalkovi/ekavizmi.py, core/kalkovi/engine.py, core/kalkovi/glagoli.py
-- [ ] C05 Niske greške (5. dio) | R9-11, R10b-13, R11a-8, R11a-9, R11a-14 | core/kalkovi/kalkovi_da.py, core/kalkovi/pleonazmi.py, core/lektura_provjera.py, core/metadata.py, core/metrics.py
-- [ ] C06 Niske greške (6. dio) | R10a-4, R10b-5, R10b-6, R10b-7, R10b-8, R10c-10, R10c-11 | core/mode_detekcija.py, core/model_profiles.py, core/odluke.py, core/oov_kapija.py, core/popravak_kapija.py
-- [ ] C07 Niske greške (7. dio) | R8-10, R8-11, R8-12, R8-13, R8-14, R8-19, R10c-4 | core/poravnanje.py, core/preklop.py, core/prompts.py, core/quality.py, core/replacements.py
-- [ ] C08 Niske greške (8. dio) | R7-21, R7-22, R7-23, R8-9, R10a-28, R10c-5, R10c-6 | core/replacements_learn.py, core/sidro.py, core/stil.py, core/strukturna_kapija.py, core/text_utils.py
-- [ ] C09 Niske greške (9. dio) | R0-9, R9-23, R9-24, R9-25, R9-26, R9-27, R9-28, R10b-10, R10b-11, R10c-12, R11b-18 | core/tipografija.py, core/verifier.py, core/zavrsi.py, core/zbirka.py, dinamicki_validator.py
-- [ ] C10 Niske greške (10. dio) | R0-6, R0-11, R14-7, R14-8, R14-11, R14-14, R14-15, R14a-3, R14a-6, R14a-13, R14a-14, R14a-15, R14a-16, R15a-13, R15a-17 | epub/manager.py, epub/name_replacer.py, epub/ocisti.py, epub/packager.py, epub/parser.py
-- [ ] C11 Niske greške (11. dio) | R0-4, R12-9, R12-10, R12-13, R12-15, R13-8, R13-9, R13a-7, R13a-9, R13a-10, R13a-11, R13b-13, R15b-5, R15b-6, R15b-7, R15b-8 | epub/pdf_ulaz.py, epub/styler.py
-- [ ] C12 Niske greške (12. dio) | R6-13, R6-14, R6-15, R11c-10, R13b-14, R13c-3, R13c-4, R13c-5, R13c-7, R13c-9, R13c-10, R13c-12, R13c-13, R17-15, R17-16, R17-17 | epub/styler.py, kalkovi_retro_scan.py, main.py, model_discovery.py
-- [ ] C13 Niske greške (13. dio) | R0-10, R4-11, R4-14, R5-11, R5-17, R6-19 | model_discovery.py, name_replacer.py, network/http_client.py, network/provider_router.py, network/quota_tracker.py
-- [ ] C14 Niske greške (14. dio) | R0-14, R0-15, R0-18, R1-9, R1-16, R1-17, R2-4, R2-12, R3-20, R3-21, R3-22, R3-23, R3-24 | network/quota_tracker.py, network/rate_limiter.py, datoteke po tekstu nalaza
-- [ ] C15 Niske greške (15. dio) | R4-13, R4-16, R4-17, R4-19, R4-20, R4-22, R5-20, R5-22, R5-23, R5-24, R6-21, R6-22, R6-23 | datoteke po tekstu nalaza
-- [ ] C16 Niske greške (16. dio) | R6-24, R6-25, R6-26, R6-27, R7-16, R7-19, R7-25, R8-15, R8-16, R8-17, R8-18, R8-22, R8-23 | datoteke po tekstu nalaza
-- [ ] C17 Niske greške (17. dio) | R9-29, R9-30, R10a-13, R10a-33, R10a-34, R10b-12, R11a-19, R11a-20, R11a-21, R11a-23, R11a-24, R11b-17, R11c-7 | datoteke po tekstu nalaza
-- [ ] C18 Niske greške (18. dio) | R3-13, R3-14, R3-15, R3-17, R10a-14, R10a-35, R10b-24, R12-16, R13-13, R13a-16, R13c-14, R14a-17, R14b-7, R15a-20, R18a-9, R18a-11 | datoteke po tekstu nalaza, pipeline.py, processing.py, processing/parallel.py
-- [ ] C19 Niske greške (19. dio) | R0-8, R1-10, R1-12, R1-13, R1-15, R2-7, R2-9 | processing/pipeline.py, processing/verifier_hook.py, processing/verifier_tocka.py, processing/workers.py
-- [ ] C20 Niske greške (20. dio) | R0-16, R3-10, R3-11, R3-12, R3-18, R4-15, R10b-21, R18b-8 | processing/workers.py, qualities.py, stil_ai.py, test_provider_router_prioritet.py, workers.py
-- [ ] D01 Kozmetika (1. dio) | R18c-15, R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13, R18c-17, R18e-12 | api_fleet.py, app.py, config/settings.py, config/system_logger.py, epub/pdf_ulaz.py, epub/styler.py
-- [ ] D02 Kozmetika (2. dio) | R15b-17, R18d-21 | processing/retro.py, run.py
+- [x] T03 (HEAD faa676f) Testovi za mrežu, flotu i router | R5-21, R4-21, R18e-11 | tests/*
+- [x] T04 (HEAD 396cf2b) Testovi za ocjenjivanje, chunking i kalkove | R8-20 | tests/*
+- [x] C01 (HEAD 5bb7e74) Niske greške (1. dio) | R0-12, R0-13, R6-11, R6-12, R6-17, R6-20, R17-21, R17-22, R17-24, R18a-3, R18b-11 | analysis/book_context.py, api/routes/monitor.py, api_fleet.py, app.py
+- [x] C02 (HEAD 3550774) Niske greške (2. dio) | R7-7, R7-8, R7-9, R10c-2, R18c-8, R18c-9, R18c-16 | config/ai_config.py, config/settings.py, core/arbitar.py, core/autor_analiza.py, core/chunking.py
+- [x] C03 (HEAD f3ec46c) Niske greške (3. dio) | R7-13, R7-14, R7-20, R10a-15, R10a-19, R10a-20, R10c-9 | core/classla_provjera.py, core/engine.py, core/epub_popravci.py, core/few_shot_global.py, core/gate_provjere.py
+- [x] C04 (HEAD ec174a8) Niske greške (4. dio) | R10a-25, R11a-13, R11a-15, R11a-17, R11a-18 | core/glosar_ekstrakcija.py, core/kalkovi/dijalog.py, core/kalkovi/ekavizmi.py, core/kalkovi/engine.py, core/kalkovi/glagoli.py
+- [x] C05 (HEAD 8de6715) Niske greške (5. dio) | R9-11, R10b-13, R11a-8, R11a-9, R11a-14 | core/kalkovi/kalkovi_da.py, core/kalkovi/pleonazmi.py, core/lektura_provjera.py, core/metadata.py, core/metrics.py
+- [x] C06 (HEAD c1ac902) Niske greške (6. dio) | R10a-4, R10b-5, R10b-6, R10b-7, R10b-8, R10c-10, R10c-11 | core/mode_detekcija.py, core/model_profiles.py, core/odluke.py, core/oov_kapija.py, core/popravak_kapija.py
+- [x] C07 (HEAD ce099e9) Niske greške (7. dio) | R8-10, R8-11, R8-12, R8-13, R8-14, R8-19, R10c-4 | core/poravnanje.py, core/preklop.py, core/prompts.py, core/quality.py, core/replacements.py
+- [x] C08 (HEAD 9d0a883) Niske greške (8. dio) | R7-21, R7-22, R7-23, R8-9, R10a-28, R10c-5, R10c-6 | core/replacements_learn.py, core/sidro.py, core/stil.py, core/strukturna_kapija.py, core/text_utils.py
+- [x] C09 (HEAD 17b5fbe) Niske greške (9. dio) | R0-9, R9-23, R9-24, R9-25, R9-26, R9-27, R9-28, R10b-10, R10b-11, R10c-12, R11b-18 | core/tipografija.py, core/verifier.py, core/zavrsi.py, core/zbirka.py, dinamicki_validator.py
+- [x] C10 (HEAD 17b5fbe) Niske greške (10. dio) | R0-6, R0-11, R14-7, R14-8, R14-11, R14-14, R14-15, R14a-3, R14a-6, R14a-13, R14a-14, R14a-15, R14a-16, R15a-13, R15a-17 | epub/manager.py, epub/name_replacer.py, epub/ocisti.py, epub/packager.py, epub/parser.py
+- [x] C11 (HEAD e30fa69) Niske greške (11. dio) | R0-4, R12-9, R12-10, R12-13, R12-15, R13-8, R13-9, R13a-7, R13a-9, R13a-10, R13a-11, R13b-13, R15b-5, R15b-6, R15b-7, R15b-8 | epub/pdf_ulaz.py, epub/styler.py
+- [x] C12 (HEAD e30fa69) Niske greške (12. dio) | R6-13, R6-14, R6-15, R11c-10, R13b-14, R13c-3, R13c-4, R13c-5, R13c-7, R13c-9, R13c-10, R13c-12, R13c-13, R17-15, R17-16, R17-17 | epub/styler.py, kalkovi_retro_scan.py, main.py, model_discovery.py
+- [x] C13 (HEAD ca8d190) Niske greške (13. dio) | R0-10, R4-11, R4-14, R5-11, R5-17, R6-19 | model_discovery.py, name_replacer.py, network/http_client.py, network/provider_router.py, network/quota_tracker.py
+- [x] C14 (HEAD 56c1be0) Niske greške (14. dio) | R0-14, R0-15, R0-18, R1-9, R1-16, R1-17, R2-4, R2-12, R3-20, R3-21, R3-22, R3-23, R3-24 | network/quota_tracker.py, network/rate_limiter.py, datoteke po tekstu nalaza
+- [x] C15 (HEAD 56c1be0) Niske greške (15. dio) | R4-13, R4-16, R4-17, R4-19, R4-20, R4-22, R5-20, R5-22, R5-23, R5-24, R6-21, R6-22, R6-23 | datoteke po tekstu nalaza
+- [x] C16 (HEAD 56c1be0) Niske greške (16. dio) | R6-24, R6-25, R6-26, R6-27, R7-16, R7-19, R7-25, R8-15, R8-16, R8-17, R8-18, R8-22, R8-23 | datoteke po tekstu nalaza
+- [x] C17 (HEAD 7f9c0f7) Niske greške (17. dio) | R9-29, R9-30, R10a-13, R10a-33, R10a-34, R10b-12, R11a-19, R11a-20, R11a-21, R11a-23, R11a-24, R11b-17, R11c-7 | datoteke po tekstu nalaza
+- [x] C18 (HEAD 31bf2d8) Niske greške (18. dio) | R3-13, R3-14, R3-15, R3-17, R10a-14, R10a-35, R10b-24, R18a-9, R18a-11 | datoteke po tekstu nalaza, pipeline.py, processing.py, processing/parallel.py
+- [x] C19 (HEAD 31bf2d8) Niske greške (19. dio) | R0-8, R1-10, R1-15, R2-7, R2-9 | processing/pipeline.py, processing/verifier_hook.py, processing/verifier_tocka.py, processing/workers.py
+- [x] C20 (HEAD b19e452) Niske greške (20. dio) | R0-16, R3-10, R3-11, R3-12, R3-18, R4-15, R10b-21, R18b-8 | processing/workers.py, qualities.py, stil_ai.py, test_provider_router_prioritet.py, workers.py
+- [x] D01 (HEAD 4097820) Kozmetika (1. dio) | R18c-15, R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13, R18c-17, R18e-12 | api_fleet.py, app.py, config/settings.py, config/system_logger.py, epub/pdf_ulaz.py, epub/styler.py
+- [x] D02 (HEAD bb1d91e) Kozmetika (2. dio) | R15b-17, R18d-21 | processing/retro.py, run.py
+- [x] P31 (HEAD bb1d91e) Dugmad koja brišu ili krivo označavaju | R19-1, R19-2, R19-3, R19-4, R19-5, R19-6 | static/js/main.js, static/js/heatmap.js, templates/index.html
+- [ ] P32 Pogrešne informacije i prikaz na ekranu | R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19 | static/js/main.js, static/js/heatmap.js, templates/index.html, app.py, run.py
+- [ ] P33 Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
+- [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
+- [ ] P34 Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
+- [ ] P35 Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
+- [ ] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
+- [ ] P37 Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
 
 FAZA 4 - sučelje (niži prioritet; kreće kad su VISOK i SREDNJE gotovi)
-- [ ] A19a Pregled sučelja, prvi dio | static/js/main.js 1-1500
-- [ ] A19b Pregled sučelja, drugi dio | static/js/main.js 1500-3000
-- [ ] A19c Pregled sučelja, treći dio | static/js/main.js 3000-kraj
-- [ ] A19d Pregled stranica i malih skripti | templates/ + heatmap.js + sw.js + api-client.js (~1470); CSS samo alatom (neiskorišteni selektori)
-- [ ] K03 Razvrstavanje novih nalaza R19 | isto kao K01 + K02 za R19*, doda runove u Fazu 3
+- [x] A19a (HEAD b19e452) Pregled sučelja, prvi dio | static/js/main.js 1-1500
+- [x] A19b (HEAD b19e452) Pregled sučelja, drugi dio | static/js/main.js 1500-3000
+- [x] A19c (HEAD b19e452) Pregled sučelja, treći dio | static/js/main.js 3000-kraj
+- [x] A19d (HEAD b19e452) Pregled stranica i malih skripti | templates/ + heatmap.js + sw.js + api-client.js (~1470); CSS samo alatom (neiskorišteni selektori)
+- [x] K03 (HEAD b19e452) Razvrstavanje novih nalaza R19 | isto kao K01 + K02 za R19*, doda runove u Fazu 3
 
 ## Raniji ledger (gotovo)
 - [x] CISTOCA (HEAD 14f62ac) Brisanje svega nepotrebnog za pipeline
@@ -226,7 +242,31 @@ FAZA 4 - sučelje (niži prioritet; kreće kad su VISOK i SREDNJE gotovi)
 
 ## Odlozeno (ne izvrsava se bez naloga)
 - [-] NEPREVEDENO_PREVOD (otkazano)
-- [-] MODEL_PREVODA, RETRO_BRZINA, TIPOGRAFIJA_CRTICE, GEMMA1, L1, L2
+- [-] RETRO_BRZINA, TIPOGRAFIJA_CRTICE, GEMMA1, L1, L2
+
+## NALAZI R19 (V=visoko S=srednje N=nisko; iz koda, na telefonu nepotvrđeno)
+- R19-1 V Reset briše checkpointe bez potvrde.
+- R19-2 V Klik na ćeliju heatmape otvara uređivač i uključuje oznaku za relekturu.
+- R19-3 V Osvježavanje svakih 15 s briše okvire, oznake ostaju i šalju se.
+- R19-4 S Gumb '+ Kritični' nema radnju.
+- R19-5 N Nakon relekture čiste se .qs-block-pill umjesto .qh-cell.
+- R19-6 V Sučelje odbija PDF, server ga prima.
+- R19-7 S _heuristicScan ne postoji, uređivač uvijek javlja 'Nema grešaka'.
+- R19-8 S Svaki zapis s 'završ' prikazuje se kao 'Posao završen'.
+- R19-9 S Povijest dobiva duple zapise.
+- R19-10 N extractPreview može prikazati redak loga kao prijevod.
+- R19-11 S Kvačica auto-stil nema učinka, stilizacija se zove dvaput.
+- R19-12 S Sučelje koristi prag 6.5, sustav 8.0.
+- R19-13 N Procjena prije starta je izmišljena (blokovi*5, *2.5 s).
+- R19-14 S Greške pauze, stopa i brisanja bloka se ne prikazuju.
+- R19-15 S Tekst knjige ide u innerHTML bez escapea.
+- R19-16 N Ne učitavaju se static/js/services, utils, api-client.js, ui/notifications.js.
+- R19-17 N Mrtve funkcije u main.js (showReport, download modal, applyHighlights, sacuvajReviziju...).
+- R19-18 N style.css ima oko 34 nekorištena selektora (toast-* ne brisati).
+- R19-19 V Uređivač: vidljivi sloj mijenja razmake u nbsp pa se lomi drugačije od textarea.
+- R19-20 N style.css: ista pravila više puta s !important.
+- R19-21 N Uvod: DigitalRain i natpis 'Turbo Charged' se nikad ne prikažu.
+- R19-22 V GitHub Dependabot: 42 ranjivosti (4 high, 8 moderate, 30 low).
 
 ## STALNO 2: PRAVILA
 - ODBROJAVANJE: svaka skripta nakon oznacavanja koraka pokrece `python3 tools/odbrojavanje.py`, a Claude korisniku javlja zavrseno/preostalo za korake i za fikseve.
