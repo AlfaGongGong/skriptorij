@@ -182,12 +182,6 @@ async def retroaktivna_relektura_v10(
     if stems_whitelist is not None:
         whiteset = set(stems_whitelist)
         # Očisti .prevod i .lektura iz imena pre poređenja
-        def _clean_stem(chk_path):
-            s = chk_path.stem
-            if s.endswith(".prevod"): s = s[:-7]
-            if s.endswith(".lektura"): s = s[:-8]
-            return s
-
         ciljani = [chk for chk in svi_chk if _clean_stem(chk) in whiteset]
         nedostaju = whiteset - {_clean_stem(chk) for chk in ciljani}
         if nedostaju:
@@ -464,11 +458,6 @@ async def retroaktivna_relektura_v10(
             continue
 
         # F0.31: skini .prevod/.lektura iz imena pre upisa ocene
-        def _clean_stem(p):
-            s = p.stem
-            if s.endswith(".prevod"): s = s[:-7]
-            if s.endswith(".lektura"): s = s[:-8]
-            return s
         _clean_name = _clean_stem(chk)
         
         self._quality_scores[_clean_name] = ocjena
@@ -516,7 +505,7 @@ async def retroaktivna_relektura_v10(
                 if finalno_k and len(finalno_k.strip()) > 10:
                     finalno = finalno_k
             except Exception:
-                logger.exception("[C1_http] retro.py:353 Exception")
+                logger.exception("[C1_http] retro: greška (vidi traceback)")
 
         if _ROD_DETEKTOR_OK and _rod_detektor_singleton is not None:
             try:
@@ -530,7 +519,7 @@ async def retroaktivna_relektura_v10(
                 if n_rod and finalno_r and len(finalno_r.strip()) > 10:
                     finalno = finalno_r
             except Exception:
-                logger.exception("[C1_http] retro.py:367 Exception")
+                logger.exception("[C1_http] retro: greška (vidi traceback)")
 
         # P07: zadnja provjera prije upisa (retry, tipografija i kalkovi)
         if not _novi_tekst_je_siguran(old_text_raw, finalno):
@@ -593,7 +582,7 @@ async def retroaktivna_relektura_v10(
             self.apply_dropcap_and_toc(soup, hf)
             atomic_write_text(hf, str(soup), encoding="utf-8")
         except Exception:
-            logger.exception("[C1_kriticno] retro.py:419 Exception")
+            logger.exception("[C1_kriticno] retro: greška (vidi traceback)")
 
     self.generate_ncx()
     self.finalize()
@@ -772,7 +761,7 @@ def retroaktivna_rod_korekcija(
                 for k, v in raw.items():
                     scores[k] = float(v["score"]) if isinstance(v, dict) else float(v)
             except Exception:
-                logger.warning("[C2_parse] retro.py:587 Exception")
+                logger.warning("[C2_parse] retro: blok nije moguće pročitati")
         ciljani = [c for c in svi_chk if scores.get(c.stem, 10.0) < bad_threshold]
         self.log(
             f"[retro_rod] Selektivni mod: {len(ciljani)}/{len(svi_chk)} blokova "
@@ -821,7 +810,7 @@ def retroaktivna_rod_korekcija(
                     tmp.replace(chk)
                     n_kalkovi += n
             except Exception:
-                logger.exception("[C1_kriticno] retro.py:636 Exception")
+                logger.exception("[C1_kriticno] retro: greška (vidi traceback)")
         if n_kalkovi:
             self.log(
                 f"[retro_rod] Kalkovi engine: {n_kalkovi} dodatnih zamjena", "tech"
@@ -847,7 +836,7 @@ async def send_to_fix(self, score_threshold: float = _QUALITY_RESCUE_THRESHOLD):
                 elif isinstance(v, dict) and "score" in v:
                     scores[k] = float(v["score"])
         except Exception:
-            logger.warning("[C2_parse] retro.py:662 Exception")
+            logger.warning("[C2_parse] retro: blok nije moguće pročitati")
 
     # B14 FIX: samo finalni fajlovi
     losi = [
@@ -877,3 +866,13 @@ async def send_to_fix(self, score_threshold: float = _QUALITY_RESCUE_THRESHOLD):
     )
 
     return len(losi)
+
+
+def _clean_stem(chk_path):
+    """Ime bloka bez nastavka .prevod ili .lektura."""
+    s = chk_path.stem
+    if s.endswith(".prevod"):
+        s = s[:-7]
+    if s.endswith(".lektura"):
+        s = s[:-8]
+    return s

@@ -494,8 +494,8 @@ function triggerUpload() {
     });
     async function doUpload(file) {
         const ext = file.name.split(".").pop().toLowerCase();
-        if (!["epub", "mobi"].includes(ext)) {
-            showToast("Podržani formati: EPUB, MOBI", "error");
+        if (!["epub", "mobi", "pdf"].includes(ext)) {
+            showToast("Podržani formati: EPUB, MOBI, PDF", "error");
             return;
         }
         status.textContent = `⏳ Učitavam: ${file.name}…`;
@@ -643,6 +643,7 @@ async function startProcessing() {
 
 async function sendControl(action) {
     if (action === "reset") {
+        if (!await showConfirm("Reset", "Obrisati checkpointe ove knjige? Dosadašnji rad se gubi.", { icon: "🗑️", yesLabel: "Obriši", danger: true })) return;
         const book = STATE.book || "";
         const btn = document.getElementById("btn-reset");
         if (btn) {
@@ -2779,8 +2780,8 @@ async function sendMarkedForRefix() {
             );
             _markedForReview.clear();
             document
-                .querySelectorAll(".qs-block-pill[data-stem]")
-                .forEach(el => (el.style.outline = ""));
+                .querySelectorAll(".qh-cell[data-stem]")
+                .forEach(el => { el.style.outline = ""; el.style.transform = ""; });
             document.getElementById("qs-box-poor")?.classList.remove("qs-selected");
             document
                 .getElementById("qs-box-critical")

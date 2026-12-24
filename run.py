@@ -1,6 +1,3 @@
-from utils.file_utils import atomic_write_text
-import logging
-logger = logging.getLogger(__name__)
 #!/usr/bin/env python3
 # run.py — Booklyfi V10.2  PATCH v4
 # Auto-detekcija moda: PREVOD | LEKTURA | AUTO-RETRO
@@ -11,6 +8,7 @@ logger = logging.getLogger(__name__)
 import asyncio
 import contextlib
 import json
+import logging
 import shutil
 import zipfile
 from pathlib import Path
@@ -24,6 +22,9 @@ from epub.parser import (
     _ukloni_inline_stilove,
 )
 from utils.checkpoint_cleaner import _no_cisti_chk_fajlove
+from utils.file_utils import atomic_write_text
+
+logger = logging.getLogger(__name__)
 
 try:
     import mobi
@@ -67,7 +68,7 @@ def _save_book_analysis(engine, mode: str) -> None:
         existing["knjiga_mode"] = mode
         atomic_write_text(ba_path, json.dumps(existing, ensure_ascii=False, indent=2), "utf-8")
     except Exception:
-        logger.exception("[C1_kriticno] run.py:69 Exception")
+        logger.exception("[C1_kriticno] run.py: greška")
 
 
 def _ocjena_broj(v, zadano=0.0):
@@ -180,7 +181,7 @@ def _odredi_strategiju(engine, html_files, scores: dict) -> str:
                 ba = _json.loads(ba_path.read_text("utf-8"))
                 saved_mode = ba.get("knjiga_mode") or ba.get("mode")
         except Exception:
-            logger.exception("[C1_kriticno] run.py:123 Exception")
+            logger.exception("[C1_kriticno] run.py: greška pri obradi datoteke")
 
         # _L22_: EN izvor (checkpoints/izvor_en) ima prednost nad spremljenim modom
         try:
@@ -724,7 +725,7 @@ def start_skriptorij_from_master(bookpathstr, modelname, sharedstats, shared_con
                     atomic_write_text(hf, cleaned, encoding="utf-8")
                     ocisceno_html += 1
             except Exception:
-                logger.exception("[C1_kriticno] run.py:438 Exception")
+                logger.exception("[C1_kriticno] run.py: greška pri obradi knjige")
         if ocisceno_html:
             engine.log(f"🧹 HTML pre-processing: {ocisceno_html} fajlova.", "tech")
     else:

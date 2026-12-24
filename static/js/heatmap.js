@@ -94,13 +94,16 @@ function renderiraj_heatmap(container, byFile, allScores) {
 
     // Klik na ćeliju
     container.querySelectorAll('.qh-cell').forEach(function(cell) {
+        // Dodir označava blok; dvostruki dodir ili dugi pritisak otvara reviziju.
+        const revizija = function(e) {
+            e.preventDefault();
+            if (typeof window.otvoriReviziju === 'function') window.otvoriReviziju(cell.dataset.stem);
+        };
+        cell.addEventListener('dblclick', revizija);
+        cell.addEventListener('contextmenu', revizija);
+
         cell.addEventListener('click', function() {
             const stem = cell.dataset.stem;
-
-            // Otvori Reviziju za taj blok
-            if (typeof window.otvoriReviziju === 'function') {
-                window.otvoriReviziju(stem);
-            }
 
             // Toggle mark za relekturu
             if (typeof _markedForReview !== 'undefined') {
@@ -116,6 +119,12 @@ function renderiraj_heatmap(container, byFile, allScores) {
                 if (typeof _updateRefixBar === 'function') _updateRefixBar();
             }
         });
+
+        // Oznake ostaju vidljive i nakon osvježavanja.
+        if (typeof _markedForReview !== 'undefined' && _markedForReview.has(cell.dataset.stem)) {
+            cell.style.outline = '2px solid var(--amber)';
+            cell.style.transform = 'scale(1.2)';
+        }
 
         cell.addEventListener('mouseenter', function() {
             let tip = document.getElementById('qh-tooltip');
