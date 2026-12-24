@@ -35,6 +35,7 @@ _PNG_CACHE: dict[str, str] = {}
 logger = logging.getLogger(__name__)
 
 
+from epub.ocisti import _vrati_svg_imena
 from config.settings import ORNAMENTS_DIR as _CFG_ORN, STYLED_DIR as _CFG_STYLED
 
 STYLED_OUTPUT_DIR = str(_CFG_STYLED)
@@ -899,6 +900,7 @@ def _img_popravi(files: dict[str, bytes]) -> int:
                 im.wrap(w)
                 izm = True
         if izm:
+            _vrati_svg_imena(soup)  # R12-11: html.parser spusta viewBox i sl.
             files[name] = str(soup).encode("utf-8")
             n += 1
     return n
@@ -963,7 +965,7 @@ def _meta(files: dict) -> tuple[str, str]:
                     t.get_text(strip=True) if t else "Nepoznat_naslov",
                 )
             except Exception:
-                logger.exception("[C1_http] styler.py:320 Exception")
+                logger.exception("[styler] autor/naslov iz OPF-a nisu procitani")
     return "Nepoznat_autor", "Nepoznat_naslov"
 
 
@@ -1131,7 +1133,7 @@ def _izvuci_toc_mapu(files, opf_dir):
             if mapa:
                 return mapa
         except Exception:
-            logger.exception("[C1_kriticno] styler.py:426 Exception")
+            logger.exception("[styler] TOC iz nav dokumenta nije procitan")
 
     ncx = next((n for n in files if n.lower().endswith(".ncx")), None)
     if ncx:
@@ -1148,7 +1150,7 @@ def _izvuci_toc_mapu(files, opf_dir):
             if mapa:
                 return mapa
         except Exception:
-            logger.exception("[C1_kriticno] styler.py:449 Exception")
+            logger.exception("[styler] TOC iz NCX-a nije procitan")
     return mapa
 
 
@@ -1446,6 +1448,7 @@ def _primijeni_broj_prethodnog(soup, broj, h1_tekst, order):
 from config.knjige import DNEVNIK_KANON as _DNEVNIK_KANON
 from config.knjige import DNEVNIK_UZORAK as _DNEVNIK_UZORAK
 from config.knjige import NASLOV_GLOSAR_HR as _NASLOV_GLOSAR_HR
+from config.knjige import NASLOVI_NEISPRAVNI as _NASLOVI_NEISPRAVNI
 from config.knjige import NASLOVI_SERIJE as _NASLOVI_SERIJE
 
 _DNEVNIK_RX = re.compile(_DNEVNIK_UZORAK)
@@ -2437,9 +2440,7 @@ def run_epub_styler(
 
     def _naslov_iz(hb, toc_naslov, book_title):
         # F0.37: Stroga validacija naslova (ne smije biti recenica)
-        INVALID_TITLES = {*_NASLOVI_SERIJE,
-                          "A Little Hatred: Book One of The Age of Madness",
-                          "The Age of Madness Trilogy"}
+        INVALID_TITLES = {*_NASLOVI_SERIJE, *_NASLOVI_NEISPRAVNI}
         def _is_valid_title(t):
             if not t: return False
             t = t.strip()
@@ -2471,7 +2472,7 @@ def run_epub_styler(
             # F0.33: Ne uzimaj prvi pasus kao naslov.
             pass
         except Exception:
-            logger.exception("[C1_http] styler.py:1448 Exception")
+            logger.exception("[styler] naslov poglavlja nije procitan")
         return None
 
     def _classify(hb, href, toc_naslov, book_title, cover_hrefs):
@@ -2643,7 +2644,7 @@ def run_epub_styler(
                     if not dc_lang.lower().startswith(("hr", "bs")):
                         dc_lang = "hr"
             except Exception:
-                logger.exception("[C1_http] styler.py:1581 Exception")
+                logger.exception("[styler] jezik iz OPF-a nije procitan")
             break
 
     _toc_hr = _toc_hr_mapa(files)  # L49: prevedeni TOC (broj + naslov po dokumentu)
@@ -2665,7 +2666,7 @@ def run_epub_styler(
                 _log("   -> Obrisan NAV TOC: " + n, "tech")
                 continue
         except Exception:
-            logger.debug("[C3_fallback] styler.py:1601 Exception")
+            logger.debug("[styler] provjera starog TOC-a nije uspjela")
         if _je_toc_ime(low):
             del files[n]
             _log("   -> Obrisan stari TOC: " + n, "tech")

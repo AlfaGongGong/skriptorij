@@ -42,8 +42,6 @@ GEMMA_MODEL_POOL = [
 # P02-GEMMA: Gemma ne prevodi i ne lektorira; ostaje za provjere, ocjene i glosar.
 JEZICNE_ULOGE = ("PREVODILAC", "LEKTOR", "KOREKTOR", "POLISH")
 
-# (staro) GEMMA je nositelj (#1) za sve Google uloge — 1500 RPD/ključ.
-# GEMINI je fallback (#2).
 PROVIDER_PRIORITY = {
     # Jezik (prevod, lektura, korektor, polish) — GEMINI nosi, GROQ rasterecuje.
     # NVIDIA/MISTRAL rezerva, GEMMA zadnja.
@@ -93,7 +91,7 @@ AI_MODEL_STRINGS = all_profiles()
 # 2026-10-24: izvedeno iz providers.json
 MODEL_MAP = all_fallbacks()
 
-MORFO_VALIDATOR_MODEL = "gemini-3.1-flash-lite"
+MORFO_VALIDATOR_MODEL = _os_akt.environ.get("BOOKLYFI_MORFO_MODEL", "gemini-3.1-flash-lite")
 
 # 2026-10-24 cleanup: GEMINI_BASE_URL (Cloudflare worker) uklonjen — mrtav od 2026-10
 GEMINI_DIRECT_BASE_URL = "https://generativelanguage.googleapis.com"
@@ -163,17 +161,17 @@ PROVIDER_PROFILES: dict[str, ProviderProfile] = {
     #   gemini-2.5-flash-lite — 15 RPM / 1500 RPD — deprecated okt 2026 (fallback)
     #   gemini-2.0-flash      — DEPRECATED, shutdown 1. JUNA 2026 — NE KORISTITI!
     #
-    # rpm_hard=10 jer je primarni 3.5-flash limitiran na 10 RPM
+    # rpm_hard=15: limit flash-lite modela iz GOOGLE_MODEL_POOL
     # Sa 8 ključeva × 500 RPD = 4000 RPD/dan na stable modelima
     # Google šalje "quota" i "resource exhausted" za SVE 429 — i RPM i dnevne
     "GEMINI": ProviderProfile(
         name="GEMINI",
         rpm_hard=15,
-        rpm_safe=12,  # 80% od 10 RPM po ključu (3.5-flash primarni)
+        rpm_safe=12,  # 80% od 15 RPM po ključu
         rpd_hard=500,
         rpd_safe=425,  # 85% od 500 RPD po ključu (stable modeli)
         tpm_hard=1_000_000,
-        min_gap_s=5.0,  # 60s / 8 rpm_safe = 7.5s razmak između poziva jednog ključa
+        min_gap_s=5.0,  # 60s / 12 rpm_safe = 5s razmak po ključu
         cooldown_429_s=15.0,  # 15s cooldown po ključu nakon RPM 429
         supports_system_role=True,
         preferred_roles=[
@@ -188,7 +186,7 @@ PROVIDER_PROFILES: dict[str, ProviderProfile] = {
         ],
         avoid_roles=[],  # radi sve
         quality_tier=1,
-        notes="Primarni: 3.5-flash (stable). 12 kljuceva x 500 RPD = 6000 RPD/dan. "
+        notes="Primarni: 3.5-flash-lite. 12 kljuceva x 500 RPD = 6000 RPD/dan. "
         "#1 za jezik i analizu, #2 za SCORER/GLOSAR_UPDATE.",
     ),
     # ── GROQ ────────────────────────────────────────────────────────────────

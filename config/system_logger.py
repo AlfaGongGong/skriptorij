@@ -6,7 +6,7 @@
 # Format:  [HH:MM:SS] LEVEL modul: poruka
 #
 # Koristi Python logging sa RotatingFileHandler + DailyRotation.
-# Svaki novi dan → novi fajl. Stari se ne brišu automatski.
+# Svaki novi dan → novi fajl. Stariji od BOOKLYFI_LOG_DANA (30) brišu se pri startu.
 #
 # Upotreba (iz bilo kojeg modula):
 #   from config.system_logger import syslog
@@ -21,7 +21,9 @@
 # ============================================================================
 
 import logging
+import os
 import threading
+import time
 from datetime import datetime
 from logging.handlers import BaseRotatingHandler
 from pathlib import Path
@@ -90,14 +92,26 @@ class DailyFileHandler(BaseRotatingHandler):
         self.baseFilename = str(self.log_dir / f"sistem_{self._current_date}.log")
         self.stream = self._open()
 
-    def emit(self, record: logging.LogRecord):
-        """Emit s automatskom rotacijom."""
+
+def _obrisi_stare(log_dir: Path, dana: int | None = None) -> int:
+    """R18c-13: brise sistem_*.log starije od zadanog broja dana (0 = nista)."""
+    if dana is None:
         try:
-            if self.shouldRollover(record):
-                self.doRollover()
-            super().emit(record)
-        except Exception:
-            self.handleError(record)
+            dana = int(os.environ.get("BOOKLYFI_LOG_DANA", "30"))
+        except ValueError:
+            dana = 30
+    if dana <= 0:
+        return 0
+    granica = time.time() - dana * 86400
+    n = 0
+    for p in log_dir.glob("sistem_*.log"):
+        try:
+            if p.stat().st_mtime < granica:
+                p.unlink()
+                n += 1
+        except OSError:
+            continue
+    return n
 
 
 # ============================================================================
@@ -126,27 +140,18 @@ def _initialize_system_logger() -> logging.Logger:
             False  # ne propagira na root — izbjegava duplikate u logu
         )
 
-        # File handler — jedan fajl po danu
-        file_handler = DailyFileHandler(_LOG_DIR)
-        file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT))
-        sys_logger.addHandler(file_handler)
-
-        # ── Root logger file handler ──────────────────────────────────────────
-        # Sve poruke iz SVIH modula (logging.getLogger(__name__)) idu i u fajl.
+        # Jedan handler za "system" i root: jedna otvorena datoteka po procesu.
+        _obrisi_stare(_LOG_DIR)
         root_logger = logging.getLogger()
-
-        # Provjeri da nema duplikata (reload zaštita)
-        existing_file_handlers = [
-            h for h in root_logger.handlers if isinstance(h, DailyFileHandler)
-        ]
-        if not existing_file_handlers:
-            root_file_handler = DailyFileHandler(_LOG_DIR)
-            root_file_handler.setLevel(logging.DEBUG)
-            root_file_handler.setFormatter(
-                logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT)
-            )
-            root_logger.addHandler(root_file_handler)
+        file_handler = next(
+            (h for h in root_logger.handlers if isinstance(h, DailyFileHandler)), None
+        )
+        if file_handler is None:
+            file_handler = DailyFileHandler(_LOG_DIR)
+            file_handler.setLevel(logging.DEBUG)
+            file_handler.setFormatter(logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT))
+            root_logger.addHandler(file_handler)
+        sys_logger.addHandler(file_handler)
 
         _initialized = True
 

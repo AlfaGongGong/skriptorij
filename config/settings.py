@@ -161,9 +161,5 @@ SHARED_CONTROLS: dict = {
 }
 
 
-# FIX: Cloudflare Workers AI account ID (nije tajna, kao username)
-_os = os  # kompatibilnost: stari uvozi koriste _os
-
-CLOUDFLARE_ACCOUNT_ID = _os.environ.get(
-    "CLOUDFLARE_ACCOUNT_ID", "60937b61622ebe7bf0d85c1a9dcfc85a"
-)
+# FIX: Cloudflare Workers AI account ID (samo iz okoline / .env)
+CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")

@@ -35,6 +35,16 @@ _KAPA_RE = re.compile(
 )
 
 
+# R15b-4: kratice i rimski brojevi ostaju velikim slovima (imena iz CAPS teksta se ne mogu vratiti)
+_KRATICE_RE = re.compile(
+    r"\b(fbi|cia|nsa|kgb|usa|uk|eu|dna|tv|nasa|hms|uss|ii|iii|iv|vii|viii|ix|xii)\b"
+)
+
+
+def _vrati_kratice(s: str) -> str:
+    return _KRATICE_RE.sub(lambda m: m.group(1).upper(), s)
+
+
 def _uvlaka(red: str) -> int:
     return len(red) - len(red.lstrip())
 
@@ -61,7 +71,7 @@ def _naslov(s: str) -> str:
     if len(t) >= 4 and all(len(x) <= 2 for x in t):
         s = "".join(t)
     s = re.sub(r"(?<=[A-ZČĆŠŽĐ])0(?=[A-ZČĆŠŽĐ]|$)", "O", s)
-    s = s.lower()
+    s = _vrati_kratice(s.lower())
     return s[:1].upper() + s[1:]
 
 
@@ -81,7 +91,7 @@ def _kapa(t: str) -> str:
     m = _KAPA_RE.match(t)
     if not m:
         return t
-    run = m.group(2).lower()
+    run = _vrati_kratice(m.group(2).lower())
     return m.group(1) + run[:1].upper() + run[1:] + t[m.end():]
 
 

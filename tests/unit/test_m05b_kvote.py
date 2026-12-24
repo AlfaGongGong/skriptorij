@@ -1,8 +1,5 @@
 import json
 import time
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def _novi(tmp_path):
@@ -58,7 +55,14 @@ def test_stari_oblik_se_i_dalje_cita(tmp_path):
     assert t.is_key_available("GROQ", "STARI-KLJUC-999999")[0] is False
 
 
-def test_stanje_flote_koristi_hash():
-    src = (ROOT / "api_fleet.py").read_text("utf-8")
-    assert "{_kh_stanje(ks.key): ks.to_dict()" in src
-    assert "prov_saved.get(_kh_stanje(k_str)) or prov_saved.get(k_str)" in src
+def test_stanje_flote_koristi_hash(tmp_path):
+    import api_fleet
+
+    fm = api_fleet.FleetManager.__new__(api_fleet.FleetManager)
+    fm.fleet = {"GROQ": [api_fleet.KeyState("TAJNI-KLJUC-777777", "GROQ", None)]}
+    fm.state_path = str(tmp_path / "s.json")
+    fm._dirty = True
+    fm._flush_state()
+    tekst = (tmp_path / "s.json").read_text("utf-8")
+    assert "TAJNI-KLJUC-777777" not in tekst
+    assert api_fleet._kh("TAJNI-KLJUC-777777") in tekst

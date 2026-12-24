@@ -37,9 +37,25 @@ def _rebuild_epub(eng, shared_stats: dict, shared_controls: dict) -> None:
     """
     from epub.packager import finalize
 
-    with contextlib.suppress(Exception):
+    try:
         eng.buildlive_epub()
+    except Exception:
+        logger.warning("[rebuild] zivi EPUB nije slozen", exc_info=True)
     finalize(eng)
+
+
+_ENGINE_EPUB_RX = re.compile(r"Engine inicijaliziran:\s*([^\s<]+\.epub)")
+
+
+def _ime_iz_loga(log: str) -> str:
+    m = _ENGINE_EPUB_RX.search(log or "")
+    return m.group(1) if m else ""
+
+
+def _je_pomocna_datoteka(naziv: str) -> bool:
+    """R16-14: nav/toc samo kao cijela rijec u imenu (Stockholm nije sadrzaj)."""
+    ime = naziv.rsplit("/", 1)[-1].lower()
+    return "booklyfi_00" in ime or bool({"nav", "toc"} & set(re.split(r"[^a-z]+", ime)))
 
 
 # ── Fleet (B01-D2, R16-16: nista se ne pokrece pri uvozu modula) ──────────────
@@ -157,7 +173,7 @@ def _keys_cfg_save(cfg_path, cfg):
             if isinstance(json.loads(p.read_text("utf-8")), dict):
                 _sh.copy2(p, p.with_suffix(p.suffix + ".bak"))
         except Exception:
-            pass  # trenutni fajl neispravan: ne diraj postojeci .bak
+            logger.warning("[kljucevi] config nije citljiv, .bak ostaje", exc_info=True)
     atomic_write_json(p, cfg)
 
 
@@ -494,41 +510,19 @@ def create_app() -> Flask:
     @app.route("/api/status")
     def api_status():
         try:
-            # FIX: postavi book_name iz current_file
+            # book_name iz current_file, a za .html iz zapisa engine-a
             try:
                 _book = SHARED_STATS.get("current_file", "")
                 if _book and not _book.endswith(".html"):
                     SHARED_STATS["book_name"] = _book
-                elif not _book:
-                    # Probaj iz live_audit
-                    import re as _re
-
-                    _la = SHARED_STATS.get("live_audit", "")
-                    _m = _re.search(r"Engine inicijaliziran:\s*([^\s<]+\.epub)", _la)
-                    if _m:
-                        _name = _m.group(1)
-                        _name = _re.sub(
-                            r"_[a-f0-9]{20,}", "", _name, flags=_re.IGNORECASE
-                        )
-                        _name = _re.sub(r"--.*$", "", _name).replace("_", " ").strip()
-                        if _name:
-                            SHARED_STATS["book_name"] = _name
-                elif _book.endswith(".html"):
-                    # Izvuci iz live_audit
-                    import re as _re
-
-                    _la = SHARED_STATS.get("live_audit", "")
-                    _m = _re.search(r"Engine inicijaliziran:\s*([^\s<]+\.epub)", _la)
-                    if _m:
-                        _name = _m.group(1)
-                        _name = _re.sub(
-                            r"_[a-f0-9]{20,}", "", _name, flags=_re.IGNORECASE
-                        )
-                        _name = _re.sub(r"--.*$", "", _name).replace("_", " ").strip()
-                        if _name:
-                            SHARED_STATS["book_name"] = _name
+                else:
+                    _name = _ime_iz_loga(SHARED_STATS.get("live_audit", ""))
+                    _name = re.sub(r"_[a-f0-9]{20,}", "", _name, flags=re.IGNORECASE)
+                    _name = re.sub(r"--.*$", "", _name).replace("_", " ").strip()
+                    if _name:
+                        SHARED_STATS["book_name"] = _name
             except Exception:
-                logger.exception("[C1_http] app.py:347 Exception")
+                logger.exception("[status] ime knjige nije procitano")
 
             fleet = _get_fleet()
             summary = fleet.get_fleet_summary()
@@ -549,12 +543,7 @@ def create_app() -> Flask:
             # Ako je current_file HTML, izvuci ime knjige iz live_audit
             if not book_name and current_file:
                 if current_file.endswith((".html", ".xhtml")):
-                    import re as _re
-
-                    _la = SHARED_STATS.get("live_audit", "")
-                    _m = _re.search(r"Engine inicijaliziran:\s*([^\s<]+\.epub)", _la)
-                    if _m:
-                        book_name = _m.group(1)
+                    book_name = _ime_iz_loga(SHARED_STATS.get("live_audit", ""))
                 else:
                     book_name = current_file
 
@@ -796,7 +785,7 @@ def create_app() -> Flask:
                 for n in z.namelist():
                     if not n.endswith((".html", ".xhtml")):
                         continue
-                    if "booklyfi_00" in n or "/nav" in n or "toc" in n.lower():
+                    if _je_pomocna_datoteka(n):
                         continue
                     html_files.append(n)
                 files = len(html_files)
@@ -833,7 +822,6 @@ def create_app() -> Flask:
             data = request.get_json(force=True) or {}
             book = data.get("book", "").strip()
             model = data.get("model", "V10_TURBO").strip()
-            # mode parametar se ignorira — engine sam detektuje
 
             if not book:
                 return jsonify({"error": "Nedostaje 'book' parametar"}), 400

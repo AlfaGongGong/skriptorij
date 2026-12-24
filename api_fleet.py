@@ -12,7 +12,7 @@
 # FIX 19.05.2026:
 #   • GOOGLE_MODEL_POOL ažuriran — mrtvi modeli uklonjeni, živi dodani
 #   • analyze_response: parsira retryDelay iz Google JSON body-a
-#   • Ako nema retryDelay ali je RESOURCE_EXHAUSTED — cooldown do ponoći UTC
+#   • Ako nema retryDelay ali je RESOURCE_EXHAUSTED — cooldown do ponoći po Pacifiku
 # ============================================================================
 
 import atexit
@@ -26,7 +26,7 @@ from pathlib import Path
 
 from config.system_logger import syslog
 from config.ai_config import AKTIVNI_PROVIDERI
-from network.quota_tracker import quota_tracker
+from network.quota_tracker import _kh, quota_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -361,7 +361,7 @@ class FleetManager:
         try:
             self.flush_now()
         except Exception:
-            pass
+            logger.debug("[FleetManager] stanje nije spremljeno pri izlazu", exc_info=True)
 
     def _load_config(self):
         try:
@@ -454,11 +454,10 @@ class FleetManager:
                     elif isinstance(v, str) and v.strip():
                         key_list.append(v.strip())
 
-            _kh_stanje = __import__("network.quota_tracker", fromlist=["_kh"])._kh  # M05B_KVOTE (R4-12/R6-18)
             prov_saved = saved.get(prov_u, {})
             for k_str in key_list:
                 self.fleet[prov_u].append(
-                    KeyState(k_str, prov_u, prov_saved.get(_kh_stanje(k_str)) or prov_saved.get(k_str))
+                    KeyState(k_str, prov_u, prov_saved.get(_kh(k_str)) or prov_saved.get(k_str))
                 )
             logger.info(
                 "[FleetManager] %s: %d ključ(a) učitan(o)", prov_u, len(key_list)
@@ -494,9 +493,8 @@ class FleetManager:
     def _flush_state(self):
         if not self._dirty:
             return
-        _kh_stanje = __import__("network.quota_tracker", fromlist=["_kh"])._kh  # M05B_KVOTE (R4-12/R6-18)
         state = {
-            p: {_kh_stanje(ks.key): ks.to_dict() for ks in keys} for p, keys in self.fleet.items()
+            p: {_kh(ks.key): ks.to_dict() for ks in keys} for p, keys in self.fleet.items()
         }
         try:
             from utils.file_utils import atomic_write_json as _awj
@@ -808,7 +806,7 @@ class FleetManager:
                         or "po danu" in err_msg
                     )
                     if _is_explicit_rpd:
-                        # Google je rekao RPD — cooldown do ponoci UTC
+                        # Google je rekao RPD — cooldown do ponoci po Pacifiku
                         retry_after = _sekunde_do_ponoci_pacifika()
                         logger.warning(
                             "[FleetManager] %s ...%s RPD iscrpljen (eksplicitno) "
