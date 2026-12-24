@@ -301,3 +301,5 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 **Commits:** d59fad6
 **Šta je urađeno:** Dodan tests/unit/test_t02.py (retro pomocne funkcije i popis za reviziju, cistac blokova, reset tude knjige, normalizator dijaloga). Svi testovi prolaze. Opisi R3-19 i R0-17 nisu bili dostupni: izvedeno iz koda (nepotvrdjeno).
 **Sljedeći korak:** T03
+
+2026-12-24 19:29 (HEAD 517595b): P33 DONE (R19-15). Tekst knjige, dnevnik, mapa ocjena i QA popis vise se ne izvrsavaju kao HTML. Izgled na telefonu nepotvrdjen. SLJEDECE: D03.

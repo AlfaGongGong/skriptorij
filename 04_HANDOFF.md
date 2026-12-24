@@ -1,6 +1,7 @@
 # HANDOFF — stanje na dan 2026-12-24 13:46 (HEAD b19e452)
 
 ## Gdje sam stao
+2026-12-24 19:29 (HEAD 517595b): P33 DONE (R19-15). Tekst knjige, dnevnik, mapa ocjena i QA popis vise se ne izvrsavaju kao HTML. Izgled na telefonu nepotvrdjen. SLJEDECE: D03.
 2026-12-24 16:23 (HEAD bb1d91e): D02 i P31 DONE. R15b-17, R18d-21 (dijakritika u porukama nije dirana), R19-1..R19-6. Sucelje nije provjereno na telefonu (nepotvrdjeno). SLJEDECE: P32.
 2026-12-24 16:23 (HEAD 4097820): D02 i P31 FAILED. R15b-17, R18d-21 (dijakritika u porukama nije dirana), R19-1..R19-6. Sucelje nije provjereno na telefonu (nepotvrdjeno). SLJEDECE: D02/P31 ponovo.
 2026-12-24 16:17 (HEAD 4097820): D01 DONE. R18c-15 (djelomicno: neaktivni profili ostaju), R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13 (logovi stariji od 30 dana brisu se pri startu), R18c-17, R18e-12. Test tests/unit/test_d01.py. SLJEDECE: D02.
@@ -216,7 +217,7 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [x] D02 (HEAD bb1d91e) Kozmetika (2. dio) | R15b-17, R18d-21 | processing/retro.py, run.py
 - [x] P31 (HEAD bb1d91e) Dugmad koja brišu ili krivo označavaju | R19-1, R19-2, R19-3, R19-4, R19-5, R19-6 | static/js/main.js, static/js/heatmap.js, templates/index.html
 - [ ] P32 Pogrešne informacije i prikaz na ekranu | R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19 | static/js/main.js, static/js/heatmap.js, templates/index.html, app.py, run.py
-- [ ] P33 Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
+- [x] P33 (HEAD 517595b) Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
 - [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
 - [ ] P34 Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
 - [ ] P35 Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
