@@ -85,6 +85,7 @@ function saveHistory(h) {
 
 function addHistoryEntry(book, model, avg) {
     const h = getHistory();
+    if (h[0] && h[0].book === book && Date.now() - h[0].id < 6 * 3600 * 1000) h.shift();
     h.unshift({
         book,
         model,
@@ -192,7 +193,7 @@ function renderHistory() {
                 emoji: "🌟",
                 text: "Odlično (" + avg.toFixed(1) + "/10)"
             };
-        if (avg >= 6.5)
+        if (avg >= 8.0)
             return {
                 cls: "good",
                 emoji: "✅",
@@ -688,7 +689,11 @@ async function sendControl(action) {
 
     // Ostale kontrole
     try {
-        await fetch(`/control/${action}`, { method: "POST" });
+        const _odg = await fetch(`/control/${action}`, { method: "POST" });
+        if (!_odg.ok) {
+            showToast("Naredba nije uspjela (" + _odg.status + ")", "error");
+            return;
+        }
         if (action === "pause") STATE.paused = true;
         if (action === "resume") STATE.paused = false;
         if (action === "stop") {
@@ -985,8 +990,8 @@ async function showReport(s) {
                 const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
                 setB("report-avg", avg.toFixed(2) + "/10");
                 setB("report-excellent", vals.filter(v => v >= 8.5).length);
-                setB("report-good", vals.filter(v => v >= 6.5 && v < 8.5).length);
-                setB("report-poor", vals.filter(v => v >= 4.0 && v < 6.5).length);
+                setB("report-good", vals.filter(v => v >= 8.0 && v < 8.5).length);
+                setB("report-poor", vals.filter(v => v >= 4.0 && v < 8.0).length);
                 setB("report-critical", vals.filter(v => v < 4.0).length);
             }
             const ms = d.metrics_summary || {};
@@ -1070,17 +1075,6 @@ function updateStatus(s) {
     if (!_autoStilTriggered && _lastPct < 100 && _pctLocal >= 100) {
         _autoStilTriggered = true;
         /* U01: izvjestaj-prozor s Download gumbom se vise ne otvara sam; kraj prikazuje traka u tabu Rad */
-        const cb = document.getElementById("auto-stil");
-        if (cb && cb.checked) {
-            const book = s.book || s.output_file || s.file || STATE.book || "";
-            if (book) {
-                console.log("[AUTO-STIL] Obrada gotova, pokrećem stilizaciju:", book);
-                if (typeof _log === "function") _log("✨ Auto-stilizacija u toku...", "system");
-                setTimeout(() => {
-                    if (typeof auto_stiliziraj === "function") auto_stiliziraj(book);
-                }, 1500);
-            }
-        }
     }
     if (_pctLocal < 100) _autoStilTriggered = false;
     _lastPct = _pctLocal;
@@ -1165,14 +1159,14 @@ function updateStatus(s) {
         if (avgEl) {
             let label;
             if (avg >= 8.5) label = "🌟 Odlično";
-            else if (avg >= 6.5) label = "✅ Dobro";
+            else if (avg >= 8.0) label = "✅ Dobro";
             else if (avg >= 4) label = "⚠ Treba retro";
             else label = "🔴 Slabo";
             avgEl.textContent = label;
             avgEl.style.color =
                 avg >= 8.5
                     ? "var(--emerald)"
-                    : avg >= 6.5
+                    : avg >= 8.0
                       ? "var(--accent-2)"
                       : avg >= 4
                         ? "var(--amber)"
@@ -1627,12 +1621,13 @@ function _translateAuditEvent(e) {
     if (t.includes("scorer") || t.includes("score")) return { icon: "⭐", title: "Ocena", text: "Ocenjujem kvalitet..." };
     if (t.includes("retro")) return { icon: "🔁", title: "Retro", text: "Ponavljam obradu..." };
     
-    if (t.includes("završ")) return { icon: "✅", title: "Gotovo", text: "Posao završen!", type: "success" };
     if (t.includes("greška") || t.includes("kritično") || t.includes("error") || t.includes("pao") || t.includes("pali")) 
         return { icon: "❌", title: "Problem", text: e.tekst, type: "error" };
     if (t.includes("upoz") || t.includes("halucinacij") || t.includes("prekratak")) 
         return { icon: "⚠️", title: "Pažnja", text: e.tekst, type: "warn" };
         
+    if (t.includes("završ")) return { icon: "✅", title: "Korak završen", text: e.tekst, type: "success" };
+
     if (t.includes("prevod") || t.includes("prevodim") || t.includes("prevodilac")) 
         return { icon: "🌍", title: "Prevod", text: "Prevodim tekst..." };
         
@@ -1748,22 +1743,6 @@ function extractPreview(html) {
         const pD = flat.match(/\[PRIJEVOD\]\s*(.{5,220}?)(?=\[|$)/i);
         if (pC) mEn = pC[1].trim().slice(0, 200);
         if (pD) mHr = pD[1].trim().slice(0, 200);
-    }
-
-    // Patern C — strelica →  (samo prijevod bez originala)
-    if (!mHr) {
-        const pE = flat.match(
-            /\u2192\s*([A-Z\u0160\u0110\u010c\u0106\u017d\"\'][^\u2192]{10,200})/
-        );
-        if (pE) mHr = pE[1].trim().slice(0, 200);
-    }
-
-    // Patern D — zadnji log entry koji ima vise od 20 slova BHS abecede
-    if (!mHr) {
-        const pF = flat.match(
-            /([A-Z\u0160\u0110\u010c\u0106\u017da-z\u0161\u0111\u010d\u0107\u017e ,.!?]{20,200})\s*$/
-        );
-        if (pF) mHr = pF[1].trim().slice(0, 200);
     }
 
     if (mEn) enEl.textContent = mEn;
@@ -2242,6 +2221,8 @@ async function obrisiTrenutniChunk() {
             // Reset editora
             const ta = document.getElementById("review-text");
             if (ta) ta.value = "";
+        } else {
+            showToast("Brisanje nije uspjelo: " + (d.error || r.status), "error");
         }
     } catch (e) {
         showToast("Mrežna greška: " + e.message, "error");
@@ -2303,6 +2284,8 @@ async function obrisiReviziju(stem) {
             }
             const el = document.querySelector(`[data-chunk-stem="${stem}"]`);
             if (el) el.remove();
+        } else {
+            showToast("Brisanje nije uspjelo: " + (d.error || r.status), "error");
         }
     } catch (e) {
         showToast("Mrežna greška: " + e.message, "error");
@@ -2408,13 +2391,13 @@ async function updateLiveQuality() {
         const color =
             avg >= 8.5
                 ? "var(--emerald)"
-                : avg >= 6.5
+                : avg >= 8.0
                   ? "var(--accent-2)"
                   : avg >= 4.0
                     ? "var(--amber)"
                     : "var(--rose)";
 
-        const poor = vals.filter(v => v >= 4.0 && v < 6.5).length;
+        const poor = vals.filter(v => v >= 4.0 && v < 8.0).length;
         const critical = vals.filter(v => v < 4.0).length;
         const bad = poor + critical;
         const subText = bad > 0 ? `${bad} treba retro` : `${vals.length} blk ✓`;
@@ -2458,7 +2441,7 @@ function _getQualityGrade(avg) {
             emoji: "🌟",
             text: "Odlično — prijevod je spreman za štampu"
         };
-    if (avg >= 6.5)
+    if (avg >= 8.0)
         return {
             cls: "good",
             emoji: "✅",
@@ -2496,8 +2479,8 @@ async function loadQualityScores() {
         STATE.qualityLoaded = true;
         const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
         const excellent = vals.filter(v => v >= 8.5).length;
-        const good = vals.filter(v => v >= 6.5 && v < 8.5).length;
-        const poor = vals.filter(v => v >= 4.0 && v < 6.5).length;
+        const good = vals.filter(v => v >= 8.0 && v < 8.5).length;
+        const poor = vals.filter(v => v >= 4.0 && v < 8.0).length;
         const critical = vals.filter(v => v < 4.0).length;
         const printReadyPct = Math.round((excellent / vals.length) * 100);
 
@@ -2540,7 +2523,7 @@ async function loadQualityScores() {
             const color =
                 avg >= 8.5
                     ? "var(--emerald)"
-                    : avg >= 6.5
+                    : avg >= 8.0
                       ? "var(--accent-2)"
                       : avg >= 4
                         ? "var(--amber)"
@@ -2567,7 +2550,7 @@ async function loadQualityScores() {
                         const cls =
                             b.score >= 8.5
                                 ? "excellent"
-                                : b.score >= 6.5
+                                : b.score >= 8.0
                                   ? "good"
                                   : b.score >= 4
                                     ? "poor"
@@ -2691,8 +2674,8 @@ async function selectBadBlocks(tip) {
 
         if (tip === "all")            treba = true;
         else if (tip === "excellent") treba = score >= 8.5;
-        else if (tip === "good")      treba = score >= 6.5 && score < 8.5;
-        else if (tip === "poor")      treba = score >= 4.0 && score < 6.5;
+        else if (tip === "good")      treba = score >= 8.0 && score < 8.5;
+        else if (tip === "poor")      treba = score >= 4.0 && score < 8.0;
         else if (tip === "critical")  treba = score < 4.0;
         else if (tip === "human_review") treba = humanReviewStems && humanReviewStems.has(stem);
 
@@ -2869,7 +2852,7 @@ function _recalcFileAvg(fileItem) {
         const color =
             avg >= 8.5
                 ? "var(--emerald)"
-                : avg >= 6.5
+                : avg >= 8.0
                   ? "var(--accent-2)"
                   : avg >= 4.0
                     ? "var(--amber)"
@@ -3425,6 +3408,10 @@ document.addEventListener("DOMContentLoaded", async function () {
     // ── Stats bar ─────────────────────────────────────────────────
     function _renderStatsBar(highlights, text) {
         if (!_statsBar) return;
+        if (typeof _heuristicScan !== "function") {
+            _statsBar.style.display = "none";
+            return;
+        }
         if (!highlights.length) {
             _statsBar.innerHTML = `<span class="hl-stats-clean">✓ Nema grešaka</span>`;
             _statsBar.style.display = "flex";
@@ -3460,9 +3447,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         return s
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/\n/g, "<br>")
-            .replace(/ /g, "&nbsp;");
+            .replace(/>/g, "&gt;");
     }
     function _escAttr(s) {
         return s.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -3998,30 +3983,6 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 
 
-async function auto_stiliziraj(bookName) {
-    const $cb = document.getElementById("auto-stil");
-    if (!$cb || !$cb.checked) return;
-    console.log("[AUTO-STIL] Pokrećem stilizaciju za:", bookName);
-    if (typeof _log === "function") _log("✨ Auto-stilizacija u toku...", "system");
-    try {
-        const r = await fetch("/api/style_epub", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({file: bookName, auto: true}),
-        });
-        const d = await r.json();
-        if (d.ok && d.preskoceno) {
-            console.log("[AUTO-STIL] preskočeno:", d.poruka);
-        } else if (d.ok) {
-            if (typeof _log === "function") _log("✨ Auto-stilizacija završena", "success");
-        } else {
-            if (typeof _log === "function") _log("⚠️ Auto-stilizacija: " + d.error, "warn");
-        }
-    } catch(e) {
-        console.error("[AUTO-STIL]", e);
-    }
-}
-window.auto_stiliziraj = auto_stiliziraj;
 
 // ── FIX UI: Boxovi za selekciju ──
 document.addEventListener("DOMContentLoaded", () => {

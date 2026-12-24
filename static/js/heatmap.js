@@ -27,8 +27,8 @@ function renderiraj_heatmap(container, byFile, allScores) {
     let html = '<div class="qh-legend">';
     html += '<span style="color:var(--tx-2);font-weight:700;">LEGENDA:</span>';
     html += '<span class="qh-legend-item"><span class="qh-legend-dot excellent"></span> ≥ 8.5</span>';
-    html += '<span class="qh-legend-item"><span class="qh-legend-dot good"></span> 6.5–8.5</span>';
-    html += '<span class="qh-legend-item"><span class="qh-legend-dot poor"></span> 4.0–6.5</span>';
+    html += '<span class="qh-legend-item"><span class="qh-legend-dot good"></span> 8.0–8.5</span>';
+    html += '<span class="qh-legend-item"><span class="qh-legend-dot poor"></span> 4.0–8.0</span>';
     html += '<span class="qh-legend-item"><span class="qh-legend-dot critical"></span> &lt; 4.0</span>';
     html += '<span style="margin-left:auto;color:var(--tx-3);">Klik na blok → detalj</span>';
     html += '</div>';
@@ -51,7 +51,7 @@ function renderiraj_heatmap(container, byFile, allScores) {
         for (const b of blocks) {
             let cls = 'unknown';
             if (b.score >= 8.5) cls = 'excellent';
-            else if (b.score >= 6.5) cls = 'good';
+            else if (b.score >= 8.0) cls = 'good';
             else if (b.score >= 4.0) cls = 'poor';
             else cls = 'critical';
 
@@ -75,7 +75,7 @@ function renderiraj_heatmap(container, byFile, allScores) {
         }
         let avgCls = 'good';
         if (avg >= 8.5) avgCls = 'excellent';
-        else if (avg >= 6.5) avgCls = 'good';
+        else if (avg >= 8.0) avgCls = 'good';
         else if (avg >= 4.0) avgCls = 'poor';
         else avgCls = 'critical';
 
