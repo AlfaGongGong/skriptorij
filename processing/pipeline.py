@@ -2479,8 +2479,8 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
 
     aud = (
         f"📦 Blok {chunk_idx} [{tip_bloka}] | {prov1}→{prov2} | "
-        f"EN: {BeautifulSoup(chunk, 'html.parser').get_text()[:50]}… → "
-        f"HR: {BeautifulSoup(finalno, 'html.parser').get_text()[:50]}…"
+        f"EN: {__import__('html').escape(BeautifulSoup(chunk, 'html.parser').get_text()[:50], quote=False)}… → "
+        f"HR: {__import__('html').escape(BeautifulSoup(finalno, 'html.parser').get_text()[:50], quote=False)}…"
     )
     self.log("", "accordion", en_text=aud)
     return finalno, f"{prov1}→{prov2}→{prov3}"

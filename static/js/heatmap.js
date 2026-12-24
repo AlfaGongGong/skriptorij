@@ -61,10 +61,10 @@ function renderiraj_heatmap(container, byFile, allScores) {
             const title = fn + ' blok ' + blokNum + ': ' + scoreStr + '/10';
 
             cellsHtml += '<div class="qh-cell ' + cls + '"'
-                + ' data-stem="' + b.stem + '"'
+                + ' data-stem="' + escapeHtml(b.stem) + '"'
                 + ' data-score="' + b.score + '"'
                 + ' data-blok="' + blokNum + '"'
-                + ' title="' + title + '"></div>';
+                + ' title="' + escapeHtml(title) + '"></div>';
         }
 
         let avg = info.avg || 0;
@@ -82,7 +82,7 @@ function renderiraj_heatmap(container, byFile, allScores) {
         const kratkoIme = fn.length > 20 ? fn.slice(0, 10) + '…' + fn.slice(-8) : fn;
 
         html += '<div class="qh-file">';
-        html += '<div class="qh-file-name" title="' + fn + '">' + kratkoIme + '</div>';
+        html += '<div class="qh-file-name" title="' + escapeHtml(fn) + '">' + escapeHtml(kratkoIme) + '</div>';
         html += '<div class="qh-heatmap">' + cellsHtml + '</div>';
         html += '<div class="qh-file-stats">' + blocks.length + ' blk</div>';
         html += '<div class="qh-file-avg ' + avgCls + '">' + avg.toFixed(1) + '</div>';

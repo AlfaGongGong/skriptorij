@@ -106,6 +106,31 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
+// P33: tekst knjige i dnevnika ne smije se izvrsiti kao HTML
+function _sigurniHtml(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/&lt;span class=(['"])([\w \-]+)\1&gt;/gi, "<span class='$2'>")
+        .replace(/&lt;(\/?)(b|i|em|strong|code|br|span)\s*\/?&gt;/gi, "<$1$2>");
+}
+
+function _cistiKnjigu(value) {
+    const doc = new DOMParser().parseFromString(String(value == null ? "" : value), "text/html");
+    const dopusteno = /^(P|BR|HR|EM|I|STRONG|B|U|SUP|SUB|SPAN|DIV|BLOCKQUOTE|H[1-6]|UL|OL|LI|CODE|SMALL|DETAILS|SUMMARY)$/;
+    const izbaci = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE|SVG|MATH)$/;
+    Array.from(doc.body.querySelectorAll("*")).reverse().forEach(el => {
+        const ime = el.tagName.toUpperCase();
+        if (izbaci.test(ime)) el.remove();
+        else if (!dopusteno.test(ime)) el.replaceWith(...el.childNodes);
+        else Array.from(el.attributes).forEach(a => {
+            if (a.name !== "class") el.removeAttribute(a.name);
+        });
+    });
+    return doc.body.innerHTML;
+}
+
 function historyEntryId(entry, idx) {
     return String(entry.id ?? `${entry.date || "history"}-${idx}`);
 }
@@ -1515,11 +1540,11 @@ function updateAuditLogFromJSON(events) {
     for (const e of events) {
         const cls = _nivoToClass(e.nivo);
         const label = _nivoToLabel(e.nivo);
-        const sub = e.sub ? `<div class=log-sub>${e.sub}</div>` : "";
+        const sub = e.sub ? `<div class=log-sub>${e.nivo === "accordion" ? _cistiKnjigu(e.sub) : _sigurniHtml(e.sub)}</div>` : "";
         html += `<div class='log-entry ${cls}'>` +
                 `<span class='log-ts'>${e.ts || ""}</span>` +
                 `<span class='log-label'>${label}</span>` +
-                `<span class='log-msg'>${e.tekst || ""}</span>` +
+                `<span class='log-msg'>${_sigurniHtml(e.tekst)}</span>` +
                 sub +
                 `</div>`;
     }
@@ -1691,8 +1716,8 @@ function updateHumanTimeline(events) {
             <div class="${cls}">
                 <div class="timeline-icon">${ev.icon}</div>
                 <div class="timeline-content">
-                    <div class="timeline-header">${ev.title}${spinner}</div>
-                    <div class="timeline-text">${ev.text}</div>
+                    <div class="timeline-header">${escapeHtml(ev.title)}${spinner}</div>
+                    <div class="timeline-text">${_sigurniHtml(ev.text)}</div>
                 </div>
             </div>
         `;
@@ -2899,7 +2924,7 @@ async function loadEpubPreview() {
                 lista
                     .map(
                         p =>
-                            `<p style="margin:0 0 0.9em 0;line-height:1.7">${p.trim().replace(/\n/g, "<br>")}</p>`
+                            `<p style="margin:0 0 0.9em 0;line-height:1.7">${_cistiKnjigu(p.trim().replace(/\n/g, "<br>"))}</p>`
                     )
                     .join("");
             if (_sviOdl.length > _MAX52) {
@@ -2937,7 +2962,7 @@ function showEpubChapter(idx) {
     const content = document.getElementById("epub-content");
     const label = document.getElementById("epub-chapter-label");
 
-    let chapterHtml = ch.html || "<p>" + (ch.text || "—") + "</p>";
+    let chapterHtml = ch.html ? _cistiKnjigu(ch.html) : "<p>" + escapeHtml(ch.text || "—") + "</p>";
 
     if (ch.partial) {
         chapterHtml =

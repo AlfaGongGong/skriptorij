@@ -699,7 +699,9 @@
                     return;
                 }
                 empty.textContent = '';
-                for (const f of d.flags) {
+                for (const red of d.flags) {
+                    const f = {};
+                    for (const k in red) f[k] = red[k] === null ? null : escapeHtml(red[k]);
                     const div = document.createElement('div');
                     div.className = 'qa-flag-item';
                     div.innerHTML = '<div class="qa-flag-head">' +
@@ -741,8 +743,8 @@
     })();
     </script>
 
-    <script src="/static/js/main.js?v=20261224c"></script>
-    <script src="/static/js/heatmap.js?v=20261224c"></script>
+    <script src="/static/js/main.js?v=20261224d"></script>
+    <script src="/static/js/heatmap.js?v=20261224d"></script>
     <script src="/static/js/ui/fleet.js?v=1791803042"></script>
     <script src="/static/js/ui/views.js?v=20261224a"></script>
     <script src="/static/js/ui/dashboard.js?v=20261116e"></script>
