@@ -1,8 +1,8 @@
 from pathlib import Path
 
 
-def test_fab_u_index_html():
+def test_bez_plutajuceg_gumba_revizije():
     s = (Path(__file__).resolve().parent.parent / "templates" / "index.html").read_text("utf-8")
-    assert s.count('id="p26-revizija-fab"') == 1
-    assert s.count('href="/revizija"') >= 2  # gumb u Rev. tabu + plutajuci
-    assert s.count("</body>") == 1 and s.index("p26-revizija-fab") < s.index("</body>")
+    assert "p26-revizija-fab" not in s
+    assert s.count('href="/revizija"') == 1
+    assert s.index('id="tab-quality"') < s.index('href="/revizija"') < s.index('id="tab-history"')

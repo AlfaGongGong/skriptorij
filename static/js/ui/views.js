@@ -63,7 +63,7 @@
         prevActive = t;
         var g = groupOf(t);
         if (!g) return;
-        lastTab[g] = t;
+        if (t !== "tab-review") lastTab[g] = t;
         if (g !== currentView()) setView(g);
         updateTitle();
     }

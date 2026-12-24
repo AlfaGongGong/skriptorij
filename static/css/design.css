@@ -224,11 +224,6 @@ body[data-view="kvaliteta"] .tab-nav {
     display: none;
 }
 
-/* Plutajući gumb Revizija ne smije prekriti navigaciju */
-#p26-revizija-fab {
-    bottom: calc(var(--nav-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
-}
-
 @media print {
     .bottom-nav {
         display: none;
@@ -739,14 +734,10 @@ input[type="radio"] {
     .toast { animation: none; }
 }
 
-/* Dok je modal otvoren: toast ide na vrh, a plutajuci gumb Revizija se sakriva */
+/* Dok je modal otvoren: toast ide na vrh */
 body:has(.modal-overlay.open) #toast-container {
     bottom: auto;
     top: calc(var(--sp-3) + env(safe-area-inset-top, 0px));
-}
-
-body:has(.modal-overlay.open) #p26-revizija-fab {
-    display: none;
 }
 
 /* R6: poliranje (fokus, ciljevi dodira, smanjeno kretanje, forsirane boje) */
@@ -774,4 +765,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:fo
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid Highlight; }
   button, .btn, [role="button"] { border: 1px solid ButtonText; }
+}
+
+/* Tab uredjivaca nije u traci: otvara se klikom na blok */
+.tab-nav .tab-btn[data-tab="tab-review"] {
+    display: none !important;
 }

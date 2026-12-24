@@ -23,7 +23,7 @@ def test_nove_klase_postoje_u_css():
               "btn-tone-violet", "progress-track-sm", "link-revizija"):
         assert k in h, "nije u html: " + k
         assert "." + k in c, "nije u css: " + k
-    assert "#p26-revizija-fab" in c
+    assert "#p26-revizija-fab" not in c
 
 
 def test_js_elementi_zadrzali_inline():
@@ -34,4 +34,4 @@ def test_js_elementi_zadrzali_inline():
 
 def test_fab_i_revizija_link():
     h = _citaj("templates/index.html")
-    assert 'id="p26-revizija-fab"' in h and 'href="/revizija"' in h
+    assert 'id="p26-revizija-fab"' not in h and 'href="/revizija"' in h

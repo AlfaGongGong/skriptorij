@@ -524,42 +524,10 @@ input:focus {
 }
 
 /* Tier pills */
-.tier-pills {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 10px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-}
 
-.tier-pills::-webkit-scrollbar { display: none; }
 
-.tier-pill {
-    padding: 6px 12px;
-    background: var(--bg-2);
-    border: 1px solid var(--bd);
-    border-radius: 100px;
-    color: var(--tx-3);
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all var(--t-fast);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
 
-.tier-pill:hover {
-    color: var(--tx-1);
-    border-color: var(--accent-2);
-}
 
-.tier-pill.active {
-    background: var(--accent-1);
-    color: #fff;
-    border-color: var(--accent-1);
-}
 
 /* Selected book */
 .selected-book {
@@ -592,41 +560,11 @@ input:focus {
 }
 
 /* Auto mode box */
-.auto-mode-box {
-    background: var(--bg-2);
-    border: 1px solid var(--bd);
-    border-radius: var(--r-md);
-    padding: 12px;
-    margin-bottom: 12px;
-}
 
-.auto-mode-display {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    transition: opacity var(--t-med);
-}
 
-.auto-mode-icon {
-    font-size: 1.4rem;
-    flex-shrink: 0;
-}
 
-.auto-mode-text {
-    min-width: 0;
-}
 
-.auto-mode-label {
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: var(--tx-1);
-}
 
-.auto-mode-desc {
-    font-size: 0.72rem;
-    color: var(--tx-3);
-    margin-top: 2px;
-}
 
 .link-btn {
     background: none;
@@ -4100,7 +4038,6 @@ a,
 .btn,
 .btn-icon,
 .tab-btn,
-.tier-pill,
 .audit-filter-chip,
 .key-card-btn,
 input,
@@ -4112,7 +4049,6 @@ button,
 .btn,
 .btn-icon,
 .tab-btn,
-.tier-pill,
 .audit-filter-chip,
 .key-card-btn {
     touch-action: manipulation;
@@ -4128,12 +4064,6 @@ button,
 }
 
 /* Kompaktni ali tap-friendly */
-.tier-pill {
-    min-height: 40px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 14px;
-}
 .audit-filter-chip {
     min-height: 32px;
     display: inline-flex;
@@ -4143,10 +4073,6 @@ button,
 
 /* Mobile: dodatni boost */
 @media (max-width: 640px) {
-    .tier-pill {
-        min-height: 44px;
-        padding: 0 16px;
-    }
     .audit-filter-chip {
         min-height: 36px;
         padding: 6px 12px;
@@ -4188,7 +4114,6 @@ button,
 .link-revizija { display: block; margin: 8px 0; padding: 12px; text-align: center; border-radius: 10px; background: #2e7d32; color: #fff; text-decoration: none; }
 .review-toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
 .review-score { margin-left: auto; font-weight: 600; }
-#p26-revizija-fab { position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 9999; padding: 12px 16px; border-radius: 999px; background: #2e7d32; color: #fff; text-decoration: none; font: 600 15px/1 system-ui, sans-serif; box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
 
 
 /* P2.15 alati: Stil / Revizija u grupi na pocetnoj */

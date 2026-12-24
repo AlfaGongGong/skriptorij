@@ -10,8 +10,8 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" /></noscript>
     <link rel="manifest" href="/static/manifest.json" />
     <meta name="theme-color" content="#070b14" />
-    <link rel="stylesheet" href="/static/css/style.css?v=20261208a" />
-    <link rel="stylesheet" href="/static/css/design.css?v=20261117r6" />
+    <link rel="stylesheet" href="/static/css/style.css?v=20261224a" />
+    <link rel="stylesheet" href="/static/css/design.css?v=20261224a" />
 </head>
 <body data-view="rad">
     <a href="#app" class="skip-link">Preskoči na sadržaj</a>
@@ -163,7 +163,7 @@
                         <div class="guide-icon">✅</div>
                         <div class="guide-text">
                             <div class="guide-title">Knjiga je učitana!</div>
-                            <div class="guide-sub">Klikni "Dalje" da odabereš model i pokreneš prijevod.</div>
+                            <div class="guide-sub">Klikni "Dalje" da pokreneš prijevod.</div>
                         </div>
                         
                     </div>
@@ -177,35 +177,12 @@
             <!-- KORAK 2 -->
             <div id="wizard-page-2" class="hidden">
                 <div class="card">
-                    <div class="card-title">⚙ Odaberi model i pokreni</div>
+                    <div class="card-title">⚙ Pokreni obradu</div>
 
                     <div id="selected-book-info" class="selected-book">
                         <span class="sb-icon">📘</span>
                         <span id="selected-book-name" class="sb-name">—</span>
                         <button class="btn btn-sm sb-change" id="btn-wizard-back">Promijeni</button>
-                    </div>
-
-                    <div class="form-group">
-                        <label>AI model</label>
-                        <div class="tier-pills" id="tier-pills">
-                            <span class="tier-pill active" data-tier="all">Sve</span>
-                            <span class="tier-pill" data-tier="fast">⚡ Brzi</span>
-                            <span class="tier-pill" data-tier="quality">🏆 Kvalitet</span>
-                            <span class="tier-pill" data-tier="free">🆓 Besplatni</span>
-                        </div>
-                        <select id="model-select" aria-label="Model">
-                            <option value="V10_TURBO">V10_TURBO (preporučeno)</option>
-                        </select>
-                    </div>
-
-                    <div class="auto-mode-box">
-                        <div class="auto-mode-display" id="auto-mode-display">
-                            <span class="auto-mode-icon" id="auto-mode-icon">🤖</span>
-                            <div class="auto-mode-text">
-                                <span class="auto-mode-label" id="auto-mode-label">Automatski mod</span>
-                                <p class="auto-mode-desc" id="auto-mode-desc">Sistem određuje: prevod, lektura ili retro obrada</p>
-                            </div>
-                        </div>
                     </div>
 
                     <label class="checkbox-row">
@@ -322,6 +299,7 @@
 
             <!-- ═══ TAB: QUALITY ═══ -->
             <div role="tabpanel" class="tab-panel active" id="tab-quality">
+                <a href="/revizija" target="_blank" class="link-revizija">🃏 Kartice teških grešaka (Revizija)</a>
                 <div id="quality-loading" class="tab-empty">
                     Nema podataka. Pokreni obradu da se generišu quality scores.
                 </div>
@@ -473,7 +451,6 @@
 
             <!-- ═══ TAB: REVIEW (novi) ═══ -->
             <div role="tabpanel" class="tab-panel" id="tab-review">
-                <a href="/revizija" target="_blank" class="link-revizija">🃏 Kartice teških grešaka (Revizija)</a>
                 <div id="review-empty-banner" class="tab-empty">
                     Odaberi blok iz Kvaliteta ili Historije da ga revidiraš.
                 </div>
@@ -764,10 +741,10 @@
     })();
     </script>
 
-    <script src="/static/js/main.js?v=20261222a"></script>
+    <script src="/static/js/main.js?v=20261224a"></script>
     <script src="/static/js/heatmap.js?v=1791803042"></script>
     <script src="/static/js/ui/fleet.js?v=1791803042"></script>
-    <script src="/static/js/ui/views.js?v=20261208a"></script>
+    <script src="/static/js/ui/views.js?v=20261224a"></script>
     <script src="/static/js/ui/dashboard.js?v=20261116e"></script>
 <nav id="bottom-nav" class="bottom-nav" aria-label="Pogledi">
     <button type="button" class="bn-btn active" data-view="rad" aria-current="page"><span class="bn-ico" aria-hidden="true">▶</span><span class="bn-lbl">Rad</span></button>
@@ -775,6 +752,5 @@
     <button type="button" class="bn-btn" data-view="knjiga"><span class="bn-ico" aria-hidden="true">📖</span><span class="bn-lbl">Knjiga</span></button>
     <button type="button" class="bn-btn" data-view="alati"><span class="bn-ico" aria-hidden="true">🛠</span><span class="bn-lbl">Alati</span></button>
 </nav>
-<a id="p26-revizija-fab" href="/revizija" target="_blank" rel="noopener">🃏 Revizija</a>
 </body>
 </html>

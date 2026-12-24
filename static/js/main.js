@@ -273,10 +273,6 @@ function renderHistory() {
 
 function loadFromHistory(book, model) {
     STATE.book = book;
-    STATE.model = model;
-    const msel = document.getElementById("model-select");
-    if (msel && Array.from(msel.options).some(o => o.value === model))
-        msel.value = model;
     showSetup();
     setWizardStep(2);
     updateSelectedBookDisplay(book);
@@ -459,40 +455,6 @@ function onBookChange(val) {
     if (val) localStorage.setItem("bf_last_book", val);
 }
 
-// Tier filter
-const TIER_MAP = {
-    fast: ["CEREBRAS", "GROQ", "SAMBANOVA"],
-    quality: ["GEMINI", "MISTRAL", "COHERE"],
-    free: [
-        "V12_TURBO",
-        "OPENROUTER",
-        "TOGETHER",
-        "FIREWORKS",
-        "CHUTES",
-        "HUGGINGFACE",
-        "KLUSTER",
-        "GEMMA"
-    ]
-};
-
-function filterTier(tier) {
-    const btn = document.querySelector(`.tier-pill[data-tier="${tier}"]`);
-    if (!btn) return;
-    document
-        .querySelectorAll(".tier-pill")
-        .forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    const sel = document.getElementById("model-select");
-    if (!sel) return;
-    const allowed = TIER_MAP[tier];
-    Array.from(sel.options).forEach(opt => {
-        if (!opt.value) return;
-        opt.hidden = allowed
-            ? !allowed.some(t => opt.value.toUpperCase().includes(t))
-            : false;
-    });
-}
-
 // ═══════════════ UPLOAD ═════════════════════════════════
 function triggerUpload() {
     document.getElementById("file-input")?.click();
@@ -562,25 +524,6 @@ function triggerUpload() {
         }
     }
 })();
-
-async function loadModels() {
-    const sel = document.getElementById("model-select");
-    if (!sel) return;
-    try {
-        const r = await fetch("/api/dev_models");
-        const models = await r.json();
-        sel.innerHTML = "";
-        (models || []).forEach(m => sel.appendChild(new Option(m, m)));
-        if (sel.options.length > 0) {
-            sel.value =
-                Array.from(sel.options).find(o => o.value.includes("TURBO"))
-                    ?.value || sel.options[0].value;
-            STATE.model = sel.value;
-        }
-    } catch (_) {
-        sel.innerHTML = '<option value="V10_TURBO">V10_TURBO</option>';
-    }
-}
 
 // ═══════════════ POKRETANJE ═════════════════════════════
 function _fmtSec(s) {
@@ -687,16 +630,12 @@ async function _doStart(book, model, mode) {
 
 async function startProcessing() {
     const book = STATE.book;
-    const model = document.getElementById("model-select")?.value || STATE.model;
+    const model = STATE.model;
     const mode = "FUSION";
 
     if (!book) {
         showToast("Odaberi ili učitaj knjigu!", "warning");
         setWizardStep(1);
-        return;
-    }
-    if (!model) {
-        showToast("Odaberi model!", "warning");
         return;
     }
     await _preflightAndStart(book, model, mode);
@@ -1319,25 +1258,6 @@ function updateStatus(s) {
         }
     }
 
-    const km = s.knjiga_mode;
-    if (km) {
-        const icons = {
-            PREVOD: "🌐",
-            LEKTURA: "✍️",
-            "AUTO-RETRO": "🔁",
-            FUSION: "⚡"
-        };
-        const descs = {
-            PREVOD: "Prevod: EN → BS/HR",
-            LEKTURA: "Samo lektura",
-            "AUTO-RETRO": "Auto re-lektura loših blokova",
-            FUSION: "Prevod + lektura u jednom prolazu"
-        };
-        setVal("auto-mode-icon", icons[km] || "🤖");
-        setVal("auto-mode-label", km);
-        setVal("auto-mode-desc", descs[km] || "Sistem određuje mod");
-    }
-
     const isFinished =
         pct >= 100 ||
         st === "ZAUSTAVLJENO" ||
@@ -1873,7 +1793,6 @@ function saveAppState() {
     try {
         const s = {
             book: STATE.book || "",
-            model: document.getElementById("model-select")?.value || "",
             mode:
                 document.querySelector('input[name="mode"]:checked')?.value ||
                 "FUSION",
@@ -1916,18 +1835,6 @@ function restoreAppState() {
             setWizardStep(2);
         }
 
-        const check = setInterval(function () {
-            const ms = document.getElementById("model-select");
-            if (ms && ms.options.length > 0) {
-                if (
-                    s.model &&
-                    Array.from(ms.options).some(o => o.value === s.model)
-                )
-                    ms.value = s.model;
-                clearInterval(check);
-            }
-        }, 200);
-        setTimeout(() => clearInterval(check), 10000);
     } catch (_) {}
 }
 
@@ -2843,10 +2750,7 @@ async function sendMarkedForRefix() {
         return;
     }
     const book = STATE.book;
-    const model =
-        STATE.model ||
-        document.getElementById("model-select")?.value ||
-        "V10_TURBO";
+    const model = STATE.model;
     const stems = Array.from(_markedForReview);
     if (!book) {
         showToast("Nema aktivne knjige.", "warning");
@@ -3118,7 +3022,6 @@ async function confirmDownloadLive() {
 
 // ═══════════════ INIT ═══════════════════════════
 document.addEventListener("DOMContentLoaded", async function () {
-    await loadModels();
     renderHistory();
     restoreAppState();
 
@@ -3144,7 +3047,6 @@ document.addEventListener("DOMContentLoaded", async function () {
             if (sess && sess.book) {
                 if (st !== "IDLE" && st !== "ZAUSTAVLJENO") {
                     STATE.book = sess.book;
-                    STATE.model = sess.model || STATE.model;
                     showDashboard();
                     showedDashboard = true;
                     showToast(`Sesija obnovljena: ${sess.book}`, "info");
@@ -3260,12 +3162,6 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
     });
 
-    // Tier pills
-    document.querySelectorAll(".tier-pill").forEach(pill => {
-        pill.addEventListener("click", () => {
-            filterTier(pill.dataset.tier);
-        });
-    });
 
     // Guide banner "Dalje" dugme
     document
