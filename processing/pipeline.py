@@ -255,11 +255,11 @@ def _chk_read(
                 if len(_text_chk) < 20 or (len(_text_src) >= 200 and len(_text_chk) < 50):  # M02
                     return None
             except Exception:
-                logger.exception("[C1_http] pipeline.py:261 Exception")
+                logger.exception("[C1_http] pipeline: Exception")
 
         return tekst
     except Exception:
-        logger.exception("[C1_kriticno] pipeline.py:265 Exception")
+        logger.exception("[C1_kriticno] pipeline: Exception")
     return None
 
 
@@ -497,11 +497,10 @@ def _prip_ucitaj_brojke(self):
 
         d = getattr(self, "checkpoint_dir", None)
         if d is not None:
-            for i, p in enumerate(sorted(Path(str(d)).glob("*.chk"))):
-                if i >= 600:
-                    break
-                if p.name.endswith(".prevod.chk"):
-                    continue
+            import re as _re_j2
+
+            blokovi = [p for p in sorted(Path(str(d)).glob("*.chk")) if _re_j2.search(r"_blok_\d+\.chk$", p.name)]
+            for p in blokovi[:600]:
                 b[p.stem] = _pb(p.read_text("utf-8", errors="ignore"))
     except Exception:
         logger.exception("[J2] ucitavanje brojki")
@@ -962,7 +961,7 @@ async def _quality_scoring(
             )
             return
     except Exception:
-        logger.debug("[C3_fallback] pipeline.py:750 Exception")
+        logger.debug("[C3_fallback] pipeline: Exception")
 
     try:
         from core.quality import _scoruj_kvalitetu
@@ -1039,7 +1038,7 @@ async def _quality_scoring(
                 _metrics["quality_class"] = "?"
             _json_upsert(self, _mp, stem_key, _metrics)
         except Exception:
-            logger.exception("[C1_kriticno] pipeline.py:823 Exception")
+            logger.exception("[C1_kriticno] pipeline: Exception")
 
         # P2.1: shadow verifikator EN vs HR (BOOKLYFI_VERIFIER=1), ne mijenja score
         try:
@@ -1108,10 +1107,10 @@ async def _quality_scoring(
                     # Sinhronizuj shared_stats da ne raste bezveze
                     self.shared_stats["quality_scores"] = merged
             except Exception:
-                logger.exception("[C1_kriticno] pipeline.py:883 Exception")
+                logger.exception("[C1_kriticno] pipeline: Exception")
 
     except Exception:
-        logger.exception("[C1_kriticno] pipeline.py:886 Exception")
+        logger.exception("[C1_kriticno] pipeline: Exception")
 
 
 # ── Glavni AI pipeline ────────────────────────────────────────────────────────
@@ -2120,7 +2119,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
                 if fs_text:
                     fusion_sys += "\n" + fs_text
             except Exception:
-                logger.exception("[C1_http] pipeline.py:1256 Exception")
+                logger.exception("[C1_http] pipeline: Exception")
         # P2.6h: ispravci s kartica revizije za fragmente koji se pojavljuju u ovom bloku
         try:
             from core.odluke import formatiraj_podsjetnike
@@ -2285,7 +2284,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
             file_name,
             prev_ctx,
             rel_glosar,
-            "en>15%",
+            "en>10%",
             tip_bloka,
         )
         if spas:
@@ -2352,7 +2351,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
                 skip_kor = True
                 prov3 = "SKIP_ORACLE"
         except Exception:
-            logger.exception("[C1_http] pipeline.py:1440 Exception")
+            logger.exception("[C1_http] pipeline: Exception")
 
     if not skip_kor and _bez_korektora():
         skip_kor = True
@@ -2476,7 +2475,7 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
                             getattr(self, "clean_book_name", None),
                         )
         except Exception:
-            logger.exception("[C1_http] pipeline.py:1527 Exception")
+            logger.exception("[C1_http] pipeline: Exception")
 
     aud = (
         f"📦 Blok {chunk_idx} [{tip_bloka}] | {prov1}→{prov2} | "

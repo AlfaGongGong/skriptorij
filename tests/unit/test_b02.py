@@ -53,3 +53,59 @@ def test_r18a10_cirilica_se_pretvara(monkeypatch):
 
 def test_r18a10_engleski_se_odbija(monkeypatch):
     assert _prevedi(monkeypatch, "not at home")[1] == 502
+
+
+def test_r18a9_tmp_se_brise_i_kad_engine_padne(monkeypatch, tmp_path):
+    import tempfile
+
+    import pytest
+
+    import core.engine as eng
+
+    izvor = tmp_path / "x.epub"
+    izvor.write_bytes(b"x")
+    rad = tmp_path / "rad"
+    rad.mkdir()
+
+    def puk(*a):
+        raise RuntimeError("puk")
+
+    monkeypatch.setattr(eng, "SkriptorijAllInOne", puk)
+    monkeypatch.setattr(P, "_p26_knjiga", lambda: "K")
+    monkeypatch.setattr(P, "_p26_izvorni_epub", lambda: izvor)
+    monkeypatch.setattr(tempfile, "tempdir", str(rad))
+    with pytest.raises(RuntimeError):
+        P._p26_ai_prevedi("p", 1, "b")
+    assert list(rad.iterdir()) == []
+
+
+def test_r18a11_los_zapis_i_prirodni_redoslijed(monkeypatch, tmp_path):
+    import json
+
+    from core import odluke
+    from core.verifier import OZNAKA_TEZKI_TIPOVI
+
+    tip = sorted(set(OZNAKA_TEZKI_TIPOVI) - {"izostavljeno", "dodano"})[0]
+    ck = tmp_path / "_skr_K" / "checkpoints"
+    ck.mkdir(parents=True)
+    d = {f"a_blok_{i}": {"greske": ["x", {"tip": tip, "en_fragment": f"en {i}", "hr_fragment": f"hr {i}"}]} for i in (10, 2)}
+    d["pokvaren"] = "x"
+    (ck / "quality_verifier.json").write_text(json.dumps(d), "utf-8")
+    monkeypatch.setattr(P, "CHECKPOINT_BASE_DIR", tmp_path)
+    monkeypatch.setattr(P, "_p26_knjiga", lambda: "K")
+    monkeypatch.setattr(P, "_p26_en_tekstovi", lambda c: {})
+    monkeypatch.setattr(odluke, "je_odbacen", lambda *a: False)
+    monkeypatch.setattr(odluke, "odlucen", lambda *a: False)
+    with Flask(__name__).test_request_context():
+        r = P.review_kartice()
+    assert [x["blok"] for x in r.get_json()] == ["a_blok_2", "a_blok_10"]
+
+
+def test_r1_10_samo_blok_chk(tmp_path):
+    from types import SimpleNamespace
+
+    from processing.pipeline import _prip_ucitaj_brojke
+
+    for ime in ("a.html_blok_0.chk", "a.html_blok_0.prevod.chk", "a.html_blok_0.stari.chk"):
+        (tmp_path / ime).write_text("x", "utf-8")
+    assert list(_prip_ucitaj_brojke(SimpleNamespace(checkpoint_dir=tmp_path))) == ["a.html_blok_0"]

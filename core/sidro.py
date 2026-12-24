@@ -4,7 +4,7 @@ import re
 
 from core.poravnanje import poravnaj, recenice
 
-KES = {}  # (blok, hr_sidro) -> {"novo": str|None, "tip": str}; puni /api/review/kartice
+KES = {}  # (knjiga, blok, hr_sidro) -> {"novo": str|None, "tip": str}; puni /api/review/kartice
 KES_MAKS = 5000
 
 

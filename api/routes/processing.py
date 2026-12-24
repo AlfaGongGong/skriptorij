@@ -812,6 +812,7 @@ def _p26_odlomak(tekstovi, blok, frag, n=300):
 def review_kartice():
     """Kartice revizije: samo teske greske verifikatora, bez vec odlucenih. Uvijek JSON."""
     from core import odluke as _od
+    from core.natural_sort import natural_sort_key
     from core.verifier import OZNAKA_TEZKI_TIPOVI as _TEZ
     try:
         clean = _p26_knjiga()
@@ -824,11 +825,14 @@ def review_kartice():
         d = json.loads(qv.read_text("utf-8"))
         en_t = _p26_en_tekstovi(clean)
         kartice = []
-        for k, v in sorted(d.items()):
-            if v.get("verifier") == "skip":
+        d = d if isinstance(d, dict) else {}
+        for k, v in sorted(d.items(), key=lambda kv: natural_sort_key(kv[0])):
+            if not isinstance(v, dict) or v.get("verifier") == "skip":
                 continue
             hr_plain = None
             for g in (v.get("greske") or []):
+                if not isinstance(g, dict):
+                    continue
                 tip = g.get("tip")
                 if tip not in _TEZ:
                     continue
@@ -852,7 +856,7 @@ def review_kartice():
                         en, hr = _s["en"], _s["hr"]
                         if _od.je_odbacen(en, hr) or _od.odlucen(clean, en, hr):
                             continue
-                        _sd.zapamti((k, hr), {"novo": _s.get("novo"), "tip": tip})
+                        _sd.zapamti((clean, k, hr), {"novo": _s.get("novo"), "tip": tip})
                 kartice.append({
                     "id": len(kartice) + 1, "knjiga": clean, "blok": k, "tip": tip,
                     "tip_naziv": _P26_TIP_NAZIV.get(tip, tip),
@@ -929,16 +933,16 @@ def _p26_ai_prevedi(prompt, br, blok):
     # kopija pod imenom <knjiga>.epub: engine izvodi _skr_ folder iz imena izvora (bez zalutalih foldera)
     _tmpd = Path(_tf.mkdtemp(prefix="p26ai_"))
     full = _tmpd / (clean + ".epub")
-    _sh.copy2(izvor, full)
-    engine = SkriptorijAllInOne(str(full), "V10_TURBO", {}, {})
-
-    async def _zovi():
-        r = await engine._call_ai_engine(prompt, br, uloga="VERIFIER", filename=blok,
-                                         sys_override=_P26_PREVEDI_SYS, tip_bloka="naracija")
-        txt = r[0] if isinstance(r, (tuple, list)) and r else r
-        return txt if isinstance(txt, str) else ""
-
     try:
+        _sh.copy2(izvor, full)
+        engine = SkriptorijAllInOne(str(full), "V10_TURBO", {}, {})
+
+        async def _zovi():
+            r = await engine._call_ai_engine(prompt, br, uloga="VERIFIER", filename=blok,
+                                             sys_override=_P26_PREVEDI_SYS, tip_bloka="naracija")
+            txt = r[0] if isinstance(r, (tuple, list)) and r else r
+            return txt if isinstance(txt, str) else ""
+
         return asyncio.run(_zovi())
     finally:
         _sh.rmtree(_tmpd, ignore_errors=True)
@@ -958,7 +962,8 @@ def review_prevedi():
     _tip_raw = str(d.get("tip", ""))
     if _tip_raw in ("izostavljeno", "dodano"):
         from core import sidro as _sd
-        _kes = _sd.KES.get((str(d.get("blok", "")), hr)) or {}
+        _knj = str(d.get("knjiga") or _p26_knjiga() or "")
+        _kes = _sd.KES.get((_knj, str(d.get("blok", "")), hr)) or {}
         if _kes.get("novo"):
             return jsonify({"prijedlog": _kes["novo"]})
         if _tip_raw == "dodano":
