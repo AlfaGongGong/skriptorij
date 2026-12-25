@@ -1,3 +1,9 @@
+# HANDOFF — stanje 2026-12-25 17:14 (HEAD 6163be4)
+## Gdje sam stao
+2026-12-25 17:14 (HEAD 6163be4): P37 zatvoren (R19-22): lock uskladjen (filelock 4.7.0). protobuf ostaje jer ga classla 2.2.3 zakljucava na 4.21.2; torch se ne dira. Stanje: filelock popis 4.2.10 / telefon 4.7.0; protobuf popis 4.21.2 / telefon 4.21.2; torch popis 2.6.0 / telefon 2.6.0. Otvoreno: classla ne radi na telefonu (vidi DIJAGNOZA.txt). SLJEDECE: popravak classle i P36.
+
+---
+
 # HANDOFF — stanje 2026-12-25 15:48 (HEAD d8815a0)
 ## Gdje sam stao
 2026-12-25 15:48 (HEAD d8815a0): P35 DONE (R13-13, R15a-20): epub/zajednicko.py, stilizirana knjiga ima jednu kopiju ukrasnih slika i CSS-a; CSS se vise ne gubi bez head/html. R12-16 je vec rijesen ranije (P11). Boje i fontovi nisu mijenjani. Test tests/unit/test_p35.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P36.
@@ -234,7 +240,7 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [x] P34 (HEAD 32857de) Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
 - [x] P35 (HEAD d8815a0) Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
 - [ ] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
-- [ ] P37 Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
+- [x] P37 (HEAD 6163be4) Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
 
 FAZA 4 - sučelje (niži prioritet; kreće kad su VISOK i SREDNJE gotovi)
 - [x] A19a (HEAD b19e452) Pregled sučelja, prvi dio | static/js/main.js 1-1500

@@ -2,8 +2,8 @@
 
 | | Zavrseno | Preostalo | Ukupno | % |
 |---|---:|---:|---:|---:|
-| Koraci | 86 | 2 | 88 | 98 |
-| Fiksevi | 625 | 3 | 628 | 99 |
+| Koraci | 87 | 1 | 88 | 99 |
+| Fiksevi | 626 | 2 | 628 | 99 |
 
 ## Po koracima
 
@@ -94,4 +94,4 @@
 - [x] **P34** (4) Provjera gotove knjige prije predaje: R13a-16, R13c-14, R14a-17, R14b-7
 - [x] **P35** (3) Manji EPUB i čuvanje oblikovanja: R12-16, R13-13, R15a-20
 - [ ] **P36** (2) Dvije stare stavke, prvo provjeriti postoje li: R1-12, R1-13
-- [ ] **P37** (1) Ranjive biblioteke koje prijavljuje GitHub: R19-22
+- [x] **P37** (1) Ranjive biblioteke koje prijavljuje GitHub: R19-22
