@@ -125,3 +125,5 @@ def _inject_epub_global_css(soup):
         head = soup.new_tag("head")
         head.append(style)
         soup.html.insert(0, head)
+    else:
+        soup.insert(0, style)  # R15a-20: bez <head> i <html> CSS se prije gubio

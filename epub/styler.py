@@ -3298,6 +3298,13 @@ def run_epub_styler(
         od.mkdir(parents=True, exist_ok=True)
         out = od / _ime(creator, book_title)
     _img_popravi(files)
+    try:  # P35 (R13-13, R15a-20): jedna kopija ukrasa i CSS-a
+        from epub.zajednicko import objedini
+        _ns, _nc = objedini(files, opf_path)
+        _log("   -> Zajednicke datoteke: %d slika, %d CSS" % (_ns, _nc), "tech")
+    except Exception as _e35:
+        logger.exception("[P35] objedinjavanje")
+        _log("   -> Objedinjavanje preskoceno: %s" % _e35, "warning")
     for _poruka in _provjeri_xhtml(files):
         _log("   -> XHTML neispravan: " + _poruka, "warning")
     for _poruka in provjera.provjeri_poglavlja(poglavlja, _preskoceni, _nedostaju, files):
