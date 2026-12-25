@@ -6,7 +6,6 @@
 // Depends on:
 //   • THREE (three.min.js CDN)
 //   • genBookTargets / genLogoTargets  (particle-system.js)
-//   • DigitalRain                      (post-processing.js)
 
 class IntroAnimation {
     constructor() {
@@ -32,8 +31,6 @@ class IntroAnimation {
         this._logoTargetsArr = null;
         this._phaseInited    = {};
 
-        // Digital rain
-        this.rain = null;
 
         // Timing
         this.startTime       = null;
@@ -246,7 +243,6 @@ class IntroAnimation {
         this._updateProgress(t);
         this._updatePhases(elapsed);
 
-        if (this.rain && this.rain.active) this.rain.render(elapsed);
 
         try {
             this.renderer.render(this.scene, this.camera);
@@ -549,7 +545,6 @@ class IntroAnimation {
         this.camera.aspect = W / H;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(W, H);
-        if (this.rain) this.rain.resize();
     }
 }
 

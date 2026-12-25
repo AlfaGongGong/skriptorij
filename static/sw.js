@@ -5,7 +5,7 @@
  * ISPRAVLJENA VERZIJA: uklonjen duplikat koji je uzrokovao SyntaxError
  */
 
-const CACHE_NAME = "booklyfi-cache-v17";
+const CACHE_NAME = "booklyfi-cache-v18";
 const STATIC_ASSETS = [
     "/",
     "/static/css/style.css",
@@ -14,7 +14,6 @@ const STATIC_ASSETS = [
     "/static/js/main.js",
     "/static/js/ui/views.js",
     "/static/js/ui/dashboard.js",
-    "/static/js/api-client.js",
     "/static/manifest.json",
 ];
 

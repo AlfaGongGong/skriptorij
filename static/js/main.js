@@ -57,11 +57,6 @@ function getOverrides() {
         return {};
     }
 }
-function setOverride(s, v) {
-    const o = getOverrides();
-    o[s] = v;
-    localStorage.setItem("bf_overrides", JSON.stringify(o));
-}
 function clearOverrides() {
     localStorage.removeItem("bf_overrides");
 }
@@ -889,7 +884,6 @@ let _autoStilTriggered = false;
 let _lastPct = 0;
 
 
-
 // ═══════════════════════════════════════════════════════════
 // KNJIGA KONTEKST PANEL
 // ═══════════════════════════════════════════════════════════
@@ -989,54 +983,6 @@ function azuriraj_kontekst(s) {
 
 }
 
-async function showReport(s) {
-    const modal = document.getElementById("report-modal");
-    if (!modal) return;
-
-    const setB = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-
-    const knjiga = (s.book_name || s.current_file || "Knjiga").replace(/\.epub$/i, "");
-    setB("report-book", knjiga.length > 40 ? knjiga.slice(0, 37) + "…" : knjiga);
-
-    const dur = STATE.startTime ? Math.floor((Date.now() - STATE.startTime) / 1000) : 0;
-    const hh = Math.floor(dur / 3600), mm = Math.floor((dur % 3600) / 60), ss = dur % 60;
-    setB("report-duration", (hh ? hh + "h " : "") + (mm ? mm + "m " : "") + ss + "s");
-
-    const ok = (s.ok || "0/0").split("/");
-    setB("report-blocks", ok.length === 2 ? `${ok[0].trim()} / ${ok[1].trim()}` : (s.ok || "—"));
-
-    try {
-        const r = await fetch("/api/quality_scores");
-        if (r.ok) {
-            const d = await r.json();
-            const scores = d.scores || {};
-            const vals = Object.values(scores).filter(v => typeof v === "number");
-            if (vals.length > 0) {
-                const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-                setB("report-avg", avg.toFixed(2) + "/10");
-                setB("report-excellent", vals.filter(v => v >= 8.5).length);
-                setB("report-good", vals.filter(v => v >= 8.0 && v < 8.5).length);
-                setB("report-poor", vals.filter(v => v >= 4.0 && v < 8.0).length);
-                setB("report-critical", vals.filter(v => v < 4.0).length);
-            }
-            const ms = d.metrics_summary || {};
-            setB("report-ok", ms.OK || 0);
-            setB("report-review", ms.REVIEW || 0);
-            setB("report-reject", ms.REJECT || 0);
-            setB("report-trunc", ms.TRUNCATED || 0);
-        }
-    } catch (_) {}
-
-    setB("report-output-path", s.output_file || "—");
-
-    modal.classList.add("open");
-    const closeBtn = document.getElementById("report-close");
-    const dlBtn = document.getElementById("report-download");
-    const close = () => { modal.classList.remove("open"); closeBtn.onclick = null; dlBtn.onclick = null; };
-    closeBtn.onclick = close;
-    dlBtn.style.display = "none"; // U01: EPUB je vec spremljen na telefon, preuzimanje nema smisla
-}
-window.showReport = showReport;
 
 // ═══════════════ U01: JASAN KRAJ PROCESA ═══════════════
 function _kraj_prikaz(s, st, pct, hasOutput) {
@@ -1378,30 +1324,6 @@ function _parseAuditTime(div) {
 }
 
 
-// ── Skrati dugačke error/log poruke (JSON 429 i sl.) ────────
-function _trimLogMessage(text) {
-    if (!text) return text;
-    let t = String(text);
-
-    // Skini HTML tagove za analizu
-    const plain = t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-
-    // Ako sadrži JSON sa code: 429 ili quota — skrati
-    if (/\{['"]code['"]\s*:\s*429|quota exceeded|rate.?limit/i.test(plain)) {
-        // Nađi početak JSON-a
-        const jsonIdx = t.indexOf("{");
-        if (jsonIdx > 0) {
-            t = t.slice(0, jsonIdx) + " <em style='opacity:0.6'>[429 quota — detalji u logu]</em>";
-        }
-    }
-
-    // Skrati ako je preko 250 znakova
-    if (t.length > 250) {
-        t = t.slice(0, 250) + "…";
-    }
-    return t;
-}
-
 function updateAuditLog(html) {
     const log = document.getElementById("audit-log");
     if (!log) return;
@@ -1551,78 +1473,6 @@ function updateAuditLogFromJSON(events) {
     updateAuditLog(html);
 }
 
-// ── HUMAN TIMELINE (Claude-style log) ──────────────────────────────────
-function _ensureTimelineCSS() {
-    // CSS je u static/css/style.css
-    return;
-    if (document.getElementById("bf-timeline-css")) return;
-    const style = document.createElement("style");
-    style.id = "bf-timeline-css";
-    style.textContent = `
-        .human-timeline {
-            background: var(--bg-2, #1e1e2e);
-            border: 1px solid var(--border, #333);
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 16px;
-            font-family: var(--font-main, system-ui, sans-serif);
-            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
-        }
-        .timeline-title {
-            font-size: 0.85rem; color: var(--tx-2, #aaa); text-transform: uppercase;
-            letter-spacing: 0.5px; margin-bottom: 12px; font-weight: 600;
-        }
-        .timeline-items {
-            display: flex; flex-direction: column; gap: 12px; position: relative;
-        }
-        .timeline-items::before {
-            content: ''; position: absolute; left: 15px; top: 0; bottom: 0;
-            width: 2px; background: var(--border, #333); z-index: 0;
-        }
-        .timeline-item {
-            display: flex; gap: 12px; position: relative; z-index: 1;
-            opacity: 0.6; transition: all 0.3s ease;
-        }
-        .timeline-item.active { opacity: 1; }
-        .timeline-icon {
-            width: 32px; height: 32px; background: var(--bg-3, #2a2a35);
-            border: 2px solid var(--border, #444); border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 1rem; flex-shrink: 0; transition: all 0.3s ease;
-        }
-        .timeline-item.active .timeline-icon {
-            border-color: var(--accent-2, #00d2ff);
-            box-shadow: 0 0 10px rgba(0, 210, 255, 0.3);
-            background: var(--bg-1, #111);
-        }
-        .timeline-content { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-        .timeline-header { font-weight: 600; font-size: 0.9rem; color: var(--tx-1, #fff); margin-bottom: 2px; }
-        .timeline-text { font-size: 0.8rem; color: var(--tx-2, #ccc); line-height: 1.4; }
-        .timeline-item.active .timeline-header { color: var(--accent-2, #00d2ff); }
-        .timeline-item.error .timeline-icon { border-color: #f33; }
-        .timeline-item.error .timeline-header { color: #f33; }
-        .timeline-item.warn .timeline-icon { border-color: #fc3; }
-        .timeline-item.warn .timeline-header { color: #fc3; }
-        .timeline-item.success .timeline-icon { border-color: #3d3; }
-        .timeline-item.success .timeline-header { color: #3d3; }
-    `;
-    document.head.appendChild(style);
-}
-
-function _ensureTimelineContainer() {
-    _ensureTimelineCSS();
-    let el = document.getElementById("human-timeline");
-    if (!el) {
-        el = document.createElement("div");
-        el.id = "human-timeline";
-        el.className = "human-timeline";
-        const dashboard = document.getElementById("dashboard-panel");
-        if (dashboard) {
-            dashboard.insertBefore(el, dashboard.firstChild);
-        }
-    }
-    return el;
-}
 
 function _translateAuditEvent(e) {
     const t = (e.tekst || "").toLowerCase();
@@ -2146,30 +1996,6 @@ async function otvoriReviziju(stem) {
 }
 
 
-// FIX: osvježi samo jedan blok-pill bez reload-a cijelog taba
-function refreshBlockScore(stem, newScore) {
-    const pill = document.querySelector(`.qs-block-pill[data-stem="${CSS.escape(stem)}"]`);
-    if (!pill) return;
-    pill.textContent = `B${pill.dataset.blockIdx || "?"} ${newScore.toFixed(1)}`;
-    pill.className = "qs-block-pill excellent";
-    pill.title = `${stem}: ${newScore}/10 — klikni za reviziju`;
-    pill.style.background = "#10b981";
-    pill.style.color = "#fff";
-}
-window.refreshBlockScore = refreshBlockScore;
-
-// FIX: osvježi summary brojače
-function refreshQualitySummary(summary) {
-    if (!summary) return;
-    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setVal("qs-excellent", summary.excellent || 0);
-    setVal("qs-good", summary.good || 0);
-    setVal("qs-poor", summary.poor || 0);
-    setVal("qs-critical", summary.critical || 0);
-    setVal("qs-pct", (summary.pct_print_ready || 0) + "%");
-}
-window.refreshQualitySummary = refreshQualitySummary;
-
 window.otvoriReviziju = otvoriReviziju;
 
 // ── Praćenje trenutnog chunka u Revizija tabu ──
@@ -2255,68 +2081,6 @@ async function obrisiTrenutniChunk() {
 }
 window.obrisiTrenutniChunk = obrisiTrenutniChunk;
 
-
-// ── Sačuvaj ručno izmijenjeni chunk ──
-async function sacuvajReviziju(stem) {
-    const textarea = document.querySelector(`[data-chunk-stem="${stem}"] textarea, #revizija-textarea[data-stem="${stem}"]`);
-    if (!textarea) {
-        console.warn("[review] Nema textarea za stem:", stem);
-        return;
-    }
-    const newText = textarea.value;
-    if (!newText.trim()) {
-        showToast("Tekst je prazan!", "warning");
-        return;
-    }
-
-    try {
-        const r = await fetch(`/api/review/chunk/${encodeURIComponent(stem)}`, {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({text: newText}),
-        });
-        const d = await r.json();
-        if (r.ok) {
-            if (typeof _log === "function") {
-                _log(`✅ Sačuvano: ${stem} — automatska ocjena 10.0 (human)`, "success");
-            }
-            // Osvježi prikaz ako ima skor
-            const scoreEl = document.querySelector(`[data-chunk-stem="${stem}"] .review-score`);
-            if (scoreEl) {
-                scoreEl.textContent = "10.0 (human)";
-                scoreEl.classList.add("score-human");
-            }
-        } else {
-            showToast("Greška: " + (d.error || "Nepoznata"), "error");
-        }
-    } catch (e) {
-        showToast("Mrežna greška: " + e.message, "error");
-    }
-}
-window.sacuvajReviziju = sacuvajReviziju;
-
-// ── Obriši chunk (za AI re-obradu) ──
-async function obrisiReviziju(stem) {
-    if (!await showConfirm("Obriši chunk", `Obrisati chunk "${stem}"? AI će ga ponovo obraditi.`, {icon: "🗑", yesLabel: "🗑 Obriši", danger: true})) return;
-    try {
-        const r = await fetch(`/api/review/chunk/${encodeURIComponent(stem)}`, {
-            method: "DELETE",
-        });
-        const d = await r.json();
-        if (r.ok) {
-            if (typeof _log === "function") {
-                _log(`🗑️ Obrisano: ${stem}`, "info");
-            }
-            const el = document.querySelector(`[data-chunk-stem="${stem}"]`);
-            if (el) el.remove();
-        } else {
-            showToast("Brisanje nije uspjelo: " + (d.error || r.status), "error");
-        }
-    } catch (e) {
-        showToast("Mrežna greška: " + e.message, "error");
-    }
-}
-window.obrisiReviziju = obrisiReviziju;
 
 function switchTab(tabId) {
     document.querySelectorAll(".tab-btn").forEach(b => {
@@ -2990,18 +2754,6 @@ function showEpubChapter(idx) {
     if (content) content.innerHTML = chapterHtml;
 }
 
-function prevEpubChapter() {
-    if (STATE.epubChapterIdx > 0) {
-        STATE.epubChapterIdx--;
-        showEpubChapter(STATE.epubChapterIdx);
-    }
-}
-function nextEpubChapter() {
-    if (STATE.epubChapterIdx < STATE.epubChapters.length - 1) {
-        STATE.epubChapterIdx++;
-        showEpubChapter(STATE.epubChapterIdx);
-    }
-}
 
 // ═══════════════ DOWNLOAD MODAL ═════════════════════
 function closeDownloadModal() {
@@ -3151,7 +2903,6 @@ document.addEventListener("DOMContentLoaded", async function () {
     document
         .getElementById("btn-send-marked")
         ?.addEventListener("click", sendMarkedForRefix);
-
 
 
     // Upload zona klik
@@ -3501,97 +3252,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 // ═══════════════════════════════════════════════════════════════════
 // REVIEW TAB — inline editor s highlight podrškom + multiselect
 // ═══════════════════════════════════════════════════════════════════
-
-const _reviewMultiSelected = new Set();
-
-function _updateReviewMultiBar() {
-    const n = _reviewMultiSelected.size;
-    const el1 = document.getElementById("review-multi-count");
-    const el2 = document.getElementById("review-multi-count2");
-    if (el1) el1.textContent = n + " označeno";
-    if (el2) el2.textContent = n;
-}
-
-function _clearTabEditor() {
-    if (window._hlEditor) window._hlEditor.clear();
-    const fn = document.getElementById("review-filename");
-    if (fn) fn.textContent = "—";
-    const emptyBanner = document.getElementById("review-empty-banner");
-    if (emptyBanner) emptyBanner.style.display = "none";
-    const legend = document.getElementById("review-legend");
-    if (legend) legend.style.display = "none";
-    const preview = document.getElementById("review-preview-panel");
-    if (preview) preview.style.display = "none";
-    const hint = document.getElementById("review-hint-count");
-    if (hint) hint.textContent = "";
-}
-
-
-function applyHighlights(container, patterns) {
-    // D FIX: inline underline span umjesto backdrop div
-    // container = DOM element s tekstom (contenteditable ili div)
-    if (!container) return;
-
-    // Reset — ukloni stare highlight span-ove
-    container.querySelectorAll(".hl-match").forEach(el => {
-        el.replaceWith(document.createTextNode(el.textContent));
-    });
-    container.normalize();
-
-    if (!patterns || patterns.length === 0) return;
-
-    // Iteriraj text nodove i wrap matches u <span class="hl-match hl-COLOR">
-    function walkAndHighlight(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            let text = node.textContent;
-            let result = null;
-            let matchIdx = -1;
-            let matchLen = 0;
-            let matchClass = "hl-amber";
-
-            for (const pat of patterns) {
-                const rx =
-                    pat.regex instanceof RegExp
-                        ? pat.regex
-                        : new RegExp(pat.pattern || pat, "gi");
-                const m = rx.exec(text);
-                if (m && (matchIdx === -1 || m.index < matchIdx)) {
-                    matchIdx = m.index;
-                    matchLen = m[0].length;
-                    matchClass = pat.color || pat.cls || "hl-amber";
-                    result = m;
-                }
-            }
-
-            if (result === null || matchIdx === -1) return;
-
-            const before = document.createTextNode(text.slice(0, matchIdx));
-            const span = document.createElement("span");
-            span.className = `hl-match ${matchClass}`;
-            span.textContent = text.slice(matchIdx, matchIdx + matchLen);
-            const after = document.createTextNode(
-                text.slice(matchIdx + matchLen)
-            );
-
-            const parent = node.parentNode;
-            parent.replaceChild(after, node);
-            parent.insertBefore(span, after);
-            parent.insertBefore(before, span);
-
-            // Nastavi od "after" node-a
-            walkAndHighlight(after);
-        } else if (
-            node.nodeType === Node.ELEMENT_NODE &&
-            !node.classList.contains("hl-match")
-        ) {
-            Array.from(node.childNodes).forEach(walkAndHighlight);
-        }
-    }
-
-    walkAndHighlight(container);
-}
-
-
 
 
 /* ═══════════════════════════════════════════════════════════
@@ -4006,7 +3666,6 @@ document.addEventListener("DOMContentLoaded", function() {
     if ($refresh) $refresh.addEventListener("click", load);
 })();
 });
-
 
 
 // ── FIX UI: Boxovi za selekciju ──
