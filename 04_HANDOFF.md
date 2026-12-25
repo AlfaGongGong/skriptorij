@@ -1,3 +1,9 @@
+# HANDOFF — stanje 2026-12-25 15:48 (HEAD d8815a0)
+## Gdje sam stao
+2026-12-25 15:48 (HEAD d8815a0): P35 DONE (R13-13, R15a-20): epub/zajednicko.py, stilizirana knjiga ima jednu kopiju ukrasnih slika i CSS-a; CSS se vise ne gubi bez head/html. R12-16 je vec rijesen ranije (P11). Boje i fontovi nisu mijenjani. Test tests/unit/test_p35.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P36.
+
+---
+
 # HANDOFF — stanje 2026-12-25 15:31 (HEAD 32857de)
 ## Gdje sam stao
 P34 DONE (R13a-16, R13c-14, R14a-17, R14b-7): epub/provjera.py; ciscenje ulaza i naslovi ne smiju izgubiti tekst, stilizator i packager upozoravaju na nedostajuca poglavlja, NEPREVEDENO i engleski tekst. Test tests/unit/test_p34.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P35.
@@ -226,7 +232,7 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [x] P33 (HEAD 517595b) Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
 - [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
 - [x] P34 (HEAD 32857de) Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
-- [ ] P35 Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
+- [x] P35 (HEAD d8815a0) Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
 - [ ] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
 - [ ] P37 Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
 

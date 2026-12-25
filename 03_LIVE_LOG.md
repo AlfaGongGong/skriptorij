@@ -305,3 +305,5 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 2026-12-24 19:29 (HEAD 517595b): P33 DONE (R19-15). Tekst knjige, dnevnik, mapa ocjena i QA popis vise se ne izvrsavaju kao HTML. Izgled na telefonu nepotvrdjen. SLJEDECE: D03.
 
 2026-12-25 15:31 (HEAD 32857de): P34 DONE (R13a-16, R13c-14, R14a-17, R14b-7): epub/provjera.py; ciscenje ulaza i naslovi ne smiju izgubiti tekst, stilizator i packager upozoravaju na nedostajuca poglavlja, NEPREVEDENO i engleski tekst. Test tests/unit/test_p34.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P35.
+
+2026-12-25 15:48 (HEAD d8815a0): P35 DONE (R13-13, R15a-20): epub/zajednicko.py, stilizirana knjiga ima jednu kopiju ukrasnih slika i CSS-a; CSS se vise ne gubi bez head/html. R12-16 je vec rijesen ranije (P11). Boje i fontovi nisu mijenjani. Test tests/unit/test_p35.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P36.
