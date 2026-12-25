@@ -1,0 +1,97 @@
+# EVIDENCIJA POPRAVAKA
+
+| | Zavrseno | Preostalo | Ukupno | % |
+|---|---:|---:|---:|---:|
+| Koraci | 83 | 5 | 88 | 94 |
+| Fiksevi | 608 | 20 | 628 | 97 |
+
+## Po koracima
+
+- [x] **B00** (96) Vec rijeseno u ranijim runovima, potvrdjeno testovima: R0-7, R1-11, R1-14, R1-4, R1-7, R1-8, R10a-1, R10a-10, R10a-11, R10a-12, R10a-2, R10a-24, R10a-26, R10a-27, R10a-29, R10a-3, R10a-30, R10a-31, R10a-32, R10a-5, R10a-6, R10a-7, R10a-8, R10a-9, R10b-17, R10b-18, R10b-19, R10c-7, R10c-8, R11a-22, R11b-10, R11b-11, R11b-12, R11b-13, R11b-14, R11b-15, R11b-16, R11b-6, R11b-7, R11b-8, R2-11, R2-5, R2-6, R2-8, R3-16, R3-25, R3-9, R4-1, R4-10, R4-12, R4-2, R4-3, R4-5, R4-6, R4-7, R4-8, R4-9, R5-10, R5-12, R5-13, R5-14, R5-15, R5-16, R5-18, R5-19, R5-3, R5-4, R5-6, R5-7, R5-8, R5-9, R6-18, R7-10, R7-11, R7-15, R7-17, R7-2, R7-26, R7-3, R8-21, R9-10, R9-13, R9-14, R9-16, R9-17, R9-18, R9-19, R9-2, R9-20, R9-3, R9-4, R9-5, R9-6, R9-7, R9-8, R9-9
+- [x] **P01** (5) Ključevi se više ne gase zbog 503 i blokiranog odgovora (HITNO, uzrok sporosti i 'Gemini zauzet'): R18e-1, R6-1, R18e-3, R6-4, R18e-6
+- [x] **P02** (9) Gemma, Gemini i Groq: ispravna pravila po ulogama: R18c-1, R18c-2, R18c-3, R18c-4, R18c-5, R18c-6, R18e-4, R18e-5, R18c-15
+- [x] **P03** (6) Mapa knjige: točna ili nikakva (pomoćnik) + čistač spremljenih blokova: R7-1, R7-12, R18d-2, R18d-1, R18d-16, R18d-15
+- [x] **P04** (7) Mapa knjige u app.py: reset, ručni ispravak, pregled, ocjene: R16-1, R17-4, R16-15, R17-10, R16-6, R16-4, R16-13
+- [x] **P05** (8) Mapa knjige u rutama revizije i označenih blokova: R18a-5, R18a-6, R18a-4, R18a-7, R18b-3, R18b-4, R18b-6, R18b-5
+- [x] **P06** (5) EPUB: spajanje blokova s pravom knjigom i pravim poglavljem: R14a-4, R13a-8, R13-7, R13b-11, R14-6
+- [x] **P07** (7) Retro lektura ne briše i ne kvari blokove: R15b-9, R15b-10, R15b-11, R15b-12, R15b-13, R15b-15, R15b-14
+- [x] **P08** (6) Završni popravak HTML-a pada na uvozu + metapodaci EPUB-a: R0-1, R9-21, R9-22, R10b-14, R10b-15, R10b-16
+- [x] **P09** (4) Dijeljenje teksta ne gubi oznake, slike i sidra: R7-4, R7-5, R7-6, R7-24
+- [x] **P10** (10) Styler više ne baca poglavlja: R13-1, R13b-1, R13b-2, R13b-7, R13b-8, R13-2, R13-3, R13-4, R13b-3, R13b-15
+- [x] **P11** (9) Styler ne briše početak rečenice i teksta: R13a-1, R13a-2, R13a-3, R13b-5, R13-5, R13a-6, R12-12, R13a-12, R13a-14
+- [x] **P12** (8) Slaganje EPUB-a ne briše slova i ne izbacuje prazne blokove: R14-3, R14a-10, R14-5, R14a-8, R14a-9, R13c-1, R14a-5, R13c-2
+- [x] **P13** (7) Čišćenje JSON omotača u tekstu: jedan popis ključeva: R14-4, R14b-2, R14b-4, R14b-3, R14b-1, R13b-9, R13b-10
+- [x] **P14** (7) Prijevod po odlomcima ne gubi naslove i liste; NEPREVEDENO ne prolazi kao prijevod: R1-1, R1-2, R1-3, R2-1, R3-2, R2-3, R1-6
+- [x] **P15** (7) Normalizator dijaloga, zabrana riječi i profili modela: R3-1, R10b-3, R10b-1, R10b-2, R10b-20, R3-5, R3-8
+- [x] **P16** (3) Mrežni pozivi ne smiju zamrznuti program: R5-1, R3-7, R5-2
+- [x] **P17** (6) Few-shot i glosar: sinkroni pozivi, kvota i primjeri iz jedne knjige: R10a-16, R10a-17, R10a-18, R10a-21, R10a-22, R10a-23
+- [x] **P18** (5) Ocjenjivanje: paratekst, 900 znakova, pad ocjenjivača: R8-1, R8-3, R8-4, R8-7, R3-6
+- [x] **P19** (3) Ocjenjivač vidi engleski izvornik: R8-2, R8-5, R8-6
+- [x] **P20** (3) Kalkovi: reload ne prazni engine, veliko slovo, glosar: R11a-1, R11a-3, R11a-11
+- [x] **P21** (7) Kalkovi: 'da' + glagol i dvostruko 'se': R11a-2, R11a-4, R7-18, R11a-5, R11a-7, R0-3, R0-5
+- [x] **P22** (4) Dinamički kalkovi: pokvaren lanac promocije: R11b-1, R11b-3, R11b-4, R11b-5
+- [x] **P23** (4) (HEAD 9b718ab, vec rijeseno) Rod pripovjedača: R11b-12, R11b-13, R11b-14, R11b-15
+- [x] **P24** (1) (HEAD d1803fd, vec rijeseno) Navodnici, crtice i profil autora: R10b-9
+- [x] **P25** (7) Reset, start i retro u app.py: R16-2, R16-3, R16-5, R16-10, R17-2, R16-9, R16-12
+- [x] **P26** (7) Ručni ispravak bloka u app.py: R17-5, R17-6, R17-7, R17-8, R17-9, R16-7, R17-3
+- [x] **P27** (7) Sigurnost ruta: tuđe stranice i putanje: R17-1, R18a-12, R16-11, R18b-7, R18b-9, R17-20, R16-17
+- [x] **P28** (5) Pokretanje knjige: zaštita od dvostruke stilizacije, greške i završni koraci: R18d-3, R18d-23, R18d-5, R18d-13, R18d-6
+- [x] **P29** (5) Pokretanje knjige: raspakiranje, način i petlje: R18d-22, R18d-8, R18d-7, R18d-14, R18d-20
+- [x] **P30** (9) Server i logiranje: govorni proxy, gašenje, razina logova: R17-11, R17-12, R17-13, R17-14, R18d-4, R17-23, R18c-11, R18c-7, R18c-10
+- [x] **S01** (3) Čekanje i kvote u routeru: R4-4, R4-18, R10b-4
+- [x] **S02** (1) Mrežni sloj: odrezani odgovori, vremena, brave: R5-5
+- [x] **S03** (12) Flota i otkrivanje modela: ostatak: R6-2, R6-3, R6-5, R6-6, R6-9, R6-7, R6-8, R6-10, R18e-2, R18e-7, R18e-8, R18e-9
+- [x] **S04** (1) Engine: glosar, sažetak poglavlja, tihe greške: R15b-16
+- [x] **S05** (4) Pipeline: tihe greške, dupli kod, ocjene: R1-5, R2-2, R2-10, R11c-4
+- [x] **S06** (2) Radnik i paralela: privremene greške i glosar: R3-3, R3-4
+- [x] **S07** (2) Verifikator: točkasti popravak i kapija: R9-15, R0-2
+- [x] **S08** (2) (HEAD 9b718ab, vec rijeseno) Kapije: brojevi s razmakom i provjera popravka: R10a-1, R10a-3
+- [x] **S09** (3) (HEAD 9b718ab, vec rijeseno) Kapije: pravopis, classla i jezik knjige: R10a-5, R10a-6, R10a-9
+- [x] **S10** (3) Prompt, zamjene i engleski tekst kao dijalog: R10b-22, R10c-3, R8-8
+- [x] **S11** (4) Kalkovi: ekavizmi, pleonazmi, skener: R11a-6, R11a-10, R11a-16, R11a-12
+- [x] **S12** (2) Dinamički detektor: smeće, sqlite, niti: R11b-2, R11b-9
+- [x] **S13** (7) QA mjerač i mapa glagola: R11c-1, R11c-2, R11c-3, R11c-5, R11c-6, R11c-8, R11c-9
+- [x] **S14** (6) Packager: container.xml, metapodaci, CSS, NCX: R14-1, R14a-2, R14-2, R14a-1, R14a-11, R14a-12
+- [x] **S15** (3) PDF ulaz: odlomci, poglavlja, zaglavlja: R15b-1, R15b-2, R15b-3
+- [x] **S16** (4) Pomoćni EPUB fajlovi: stilizacija, memorija, SVG atributi: R15a-12, R15a-15, R15a-16, R15a-18
+- [x] **S17** (5) Log pomoćnik i redaktor tajni: R18d-9, R18d-10, R18d-11, R18d-12, R20-5
+- [x] **B01** (10) Ostatak srednjih (1. dio): R12-4, R12-8, R13-6, R13a-4, R13a-5, R13a-15, R13c-6, R16-8, R16-16, R18b-10
+- [x] **B02** (4) Ostatak srednjih (2. dio): R13c-8, R18a-2, R18a-8, R18a-10
+- [x] **M01** (7) (preskoceno po nalogu) Arhiviranje mrtvog koda iz utils/ i run.py: R18d-17, R18d-18, R18d-19, R18d-24, R20-4, R18c-14, R18e-10
+- [x] **M02** (12) (preskoceno po nalogu) Arhiviranje mrtvog koda iz styler/packager/parser/manager: R12-2, R12-3, R13-12, R13a-13, R13b-12, R13c-11, R14-9, R14a-7, R14-10, R14b-6, R15a-14, R15a-19
+- [x] **M03** (8) (preskoceno po nalogu) Arhiviranje mrtvog koda iz app/main/api: R16-19, R16-20, R17-18, R17-19, R18a-1, R18b-1, R18b-2, R18b-12
+- [x] **M04** (10) (preskoceno po nalogu) Dupli alati, normalizator i smeće u tools/: R20-10, R20-11, R20-3, R13-11, R14b-5, R14-12, R20-6, R14-13, R20-8, R20-7
+- [x] **T01** (1) Testovi koji padaju: zamijeni testove koji traže tekst u kodu: R20-1
+- [x] **T02** (4) Testovi za retro, čistač blokova i normalizator dijaloga: R15b-18, R3-19, R0-17, R20-2
+- [x] **T03** (3) Testovi za mrežu, flotu i router: R5-21, R4-21, R18e-11
+- [x] **T04** (1) Testovi za ocjenjivanje, chunking i kalkove: R8-20
+- [x] **C01** (11) Niske greške (1. dio): R0-12, R0-13, R6-11, R6-12, R6-17, R6-20, R17-21, R17-22, R17-24, R18a-3, R18b-11
+- [x] **C02** (7) Niske greške (2. dio): R7-7, R7-8, R7-9, R10c-2, R18c-8, R18c-9, R18c-16
+- [x] **C03** (7) Niske greške (3. dio): R7-13, R7-14, R7-20, R10a-15, R10a-19, R10a-20, R10c-9
+- [x] **C04** (5) Niske greške (4. dio): R10a-25, R11a-13, R11a-15, R11a-17, R11a-18
+- [x] **C05** (5) Niske greške (5. dio): R9-11, R10b-13, R11a-8, R11a-9, R11a-14
+- [x] **C06** (7) Niske greške (6. dio): R10a-4, R10b-5, R10b-6, R10b-7, R10b-8, R10c-10, R10c-11
+- [x] **C07** (7) Niske greške (7. dio): R8-10, R8-11, R8-12, R8-13, R8-14, R8-19, R10c-4
+- [x] **C08** (7) Niske greške (8. dio): R7-21, R7-22, R7-23, R8-9, R10a-28, R10c-5, R10c-6
+- [x] **C09** (11) Niske greške (9. dio): R0-9, R9-23, R9-24, R9-25, R9-26, R9-27, R9-28, R10b-10, R10b-11, R10c-12, R11b-18
+- [x] **C10** (15) Niske greške (10. dio): R0-6, R0-11, R14-7, R14-8, R14-11, R14-14, R14-15, R14a-3, R14a-6, R14a-13, R14a-14, R14a-15, R14a-16, R15a-13, R15a-17
+- [x] **C11** (16) Niske greške (11. dio): R0-4, R12-9, R12-10, R12-13, R12-15, R13-8, R13-9, R13a-7, R13a-9, R13a-10, R13a-11, R13b-13, R15b-5, R15b-6, R15b-7, R15b-8
+- [x] **C12** (16) Niske greške (12. dio): R6-13, R6-14, R6-15, R11c-10, R13b-14, R13c-3, R13c-4, R13c-5, R13c-7, R13c-9, R13c-10, R13c-12, R13c-13, R17-15, R17-16, R17-17
+- [x] **C13** (6) Niske greške (13. dio): R0-10, R4-11, R4-14, R5-11, R5-17, R6-19
+- [x] **C14** (13) Niske greške (14. dio): R0-14, R0-15, R0-18, R1-9, R1-16, R1-17, R2-4, R2-12, R3-20, R3-21, R3-22, R3-23, R3-24
+- [x] **C15** (13) Niske greške (15. dio): R4-13, R4-16, R4-17, R4-19, R4-20, R4-22, R5-20, R5-22, R5-23, R5-24, R6-21, R6-22, R6-23
+- [x] **C16** (13) Niske greške (16. dio): R6-24, R6-25, R6-26, R6-27, R7-16, R7-19, R7-25, R8-15, R8-16, R8-17, R8-18, R8-22, R8-23
+- [x] **C17** (13) Niske greške (17. dio): R9-29, R9-30, R10a-13, R10a-33, R10a-34, R10b-12, R11a-19, R11a-20, R11a-21, R11a-23, R11a-24, R11b-17, R11c-7
+- [x] **C18** (9) Niske greške (18. dio): R3-13, R3-14, R3-15, R3-17, R10a-14, R10a-35, R10b-24, R18a-9, R18a-11
+- [x] **C19** (5) Niske greške (19. dio): R0-8, R1-10, R1-15, R2-7, R2-9
+- [x] **C20** (8) Niske greške (20. dio): R0-16, R3-10, R3-11, R3-12, R3-18, R4-15, R10b-21, R18b-8
+- [x] **D01** (10) Kozmetika (1. dio): R18c-15, R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13, R18c-17, R18e-12
+- [x] **D02** (2) Kozmetika (2. dio): R15b-17, R18d-21
+- [x] **P31** (6) Dugmad koja brišu ili krivo označavaju: R19-1, R19-2, R19-3, R19-4, R19-5, R19-6
+- [ ] **P32** (9) Pogrešne informacije i prikaz na ekranu: R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19
+- [x] **P33** (1) Siguran prikaz teksta knjige: R19-15
+- [ ] **D03** (5) Mrtvi kod sučelja i nekorišteni stilovi: R19-16, R19-17, R19-18, R19-20, R19-21
+- [x] **P34** (4) Provjera gotove knjige prije predaje: R13a-16, R13c-14, R14a-17, R14b-7
+- [ ] **P35** (3) Manji EPUB i čuvanje oblikovanja: R12-16, R13-13, R15a-20
+- [ ] **P36** (2) Dvije stare stavke, prvo provjeriti postoje li: R1-12, R1-13
+- [ ] **P37** (1) Ranjive biblioteke koje prijavljuje GitHub: R19-22

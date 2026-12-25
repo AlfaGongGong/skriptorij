@@ -1,3 +1,9 @@
+# HANDOFF — stanje 2026-12-25 15:31 (HEAD 32857de)
+## Gdje sam stao
+P34 DONE (R13a-16, R13c-14, R14a-17, R14b-7): epub/provjera.py; ciscenje ulaza i naslovi ne smiju izgubiti tekst, stilizator i packager upozoravaju na nedostajuca poglavlja, NEPREVEDENO i engleski tekst. Test tests/unit/test_p34.py. Nepotvrdjeno na stvarnoj knjizi. SLJEDECE: P35.
+
+---
+
 # HANDOFF — stanje na dan 2026-12-24 13:46 (HEAD b19e452)
 
 ## Gdje sam stao
@@ -66,7 +72,7 @@ P18 gotov (HEAD 94385f9): R3-6 popravljen u processing/workers.py; R8-1, R8-3, R
 P17 dopuna (HEAD 01a05a4): po opisima iz PKG/ARHIVA/TASKS_najnoviji.md zatvoreni R10a-16 (zabrana po cijeloj riječi) i R10a-21; R10a-17/-18/-22 pokriveni ranije; R10a-23 djelomično (rok, kvota, log), ostaje: poziv kroz provider_router. Opisi svih R-nalaza su u PKG/ARHIVA/TASKS_najnoviji.md (ne u PKG/TASKS_najnoviji.md). P17 gotov (HEAD 1694061; DIO 1/2 = 2e8f65d). P01-P17 zatvoreni. Opisi nalaza NISU u PKG/TASKS_najnoviji.md (samo sažetak, 394 linije); R-id-evi se spominju u PKG/ARHIVA/TASKS_najnoviji.md, PKG/EVIDENCIJA.md i PKG/ARHIVA/05_ARHIVA.md: tamo tražiti opise. P17 je izveden iz koda, nepotvrđeno pokriva li R10a-16, -17, -18, -21, -22, -23 (provjeriti po opisima iz ARHIVE). DIO 1/2: few_shot_global.py (prazan popis zabranjenih više ne odbija sve primjere, primjeri nose oznaku knjige, tuđi samo bez imena, max 1500 po knjizi, cache čitanja, kontaminacija) + pipeline.py prosljeđuje clean_book_name. DIO 2/2: glosar_ekstrakcija.py (ukupni rok 300 s po batchu, preskok providera s iscrpljenom kvotom, normalizacija kategorije/hr/spoji_sa, ključevi vezani na batch). posalji_ai_batch zove samo run.py iz vlastite niti, pa sinkroni api_call tamo ne blokira petlju. NEDIRNUTO: _primijeni_kalkove_i_validator u pipeline.py zove MorfoValidator.validiraj (sinkroni api_call + time.sleep) izravno iz async process_chunk_with_ai (kandidat za S05/S06); book_context._generiraj_summary je sinkron ali se zove samo s generiraj_summary=False.
 
 ## Sljedeći korak
-D02.
+P35.
 
 ## Otvoreno
 - Iz S10: R9-15 (popravak verifikatora ne prolazi classla/cirilica/OOV kapije; vidi R10a-3 i core/popravak_kapija.prihvatljiv).
@@ -132,7 +138,7 @@ FAZA 2 - razvrstavanje svih nalaza po važnosti
 - [x] K02 (HEAD b2dc35e) Raspored popravaka | iz DIJAGNOZA.txt napravi konkretne runove (popis R-id po runu) i zamijeni Fazu 3 ovog ledgera; nema koda; skripta na kraju upiše ledger u handoff i napravi DIJAGNOZA.txt za prvi popravak | 1 chat
 
 FAZA 3 - popravci (plan K02, 2026-12-16 10:03; 79 koraka, svi otvoreni R-id su u tocno jednom koraku)
-PREOSTALO: koraci 7 od 88 (zavrseno 81) | fiksevi 25 od 628 (zavrseno 603) | sljedeci: P32
+PREOSTALO: koraci 5 od 88 (zavrseno 83) | fiksevi 20 od 628 (zavrseno 608) | sljedeci: P32
 PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio rjesenja; Claude prije skripte u jednom prolazu cita kod s GitHuba; nalaz koji je vec rijesen ili ga u kodu vise nema (R0-R11 su iz starijeg audita) preskace se uz zapis 'preskocen: vec rijeseno'; redoslijed P (visoke), S i B (srednje), M (mrtvi kod), T (testovi), C (niske), D (kozmetika); koraci s napomenom cekaju odluku korisnika (P02, P19, P22, M04).
 - [x] B00 (HEAD 9b718ab) Vec rijeseno u ranijim runovima, potvrdjeno testovima | R0-7, R1-11, R1-14, R1-4, R1-7, R1-8, R10a-1, R10a-10, R10a-11, R10a-12, R10a-2, R10a-24, R10a-26, R10a-27, R10a-29, R10a-3, R10a-30, R10a-31, R10a-32, R10a-5, R10a-6, R10a-7, R10a-8, R10a-9, R10b-17, R10b-18, R10b-19, R10c-7, R10c-8, R11a-22, R11b-10, R11b-11, R11b-12, R11b-13, R11b-14, R11b-15, R11b-16, R11b-6, R11b-7, R11b-8, R2-11, R2-5, R2-6, R2-8, R3-16, R3-25, R3-9, R4-1, R4-10, R4-12, R4-2, R4-3, R4-5, R4-6, R4-7, R4-8, R4-9, R5-10, R5-12, R5-13, R5-14, R5-15, R5-16, R5-18, R5-19, R5-3, R5-4, R5-6, R5-7, R5-8, R5-9, R6-18, R7-10, R7-11, R7-15, R7-17, R7-2, R7-26, R7-3, R8-21, R9-10, R9-13, R9-14, R9-16, R9-17, R9-18, R9-19, R9-2, R9-20, R9-3, R9-4, R9-5, R9-6, R9-7, R9-8, R9-9 | git log
 - [x] P01 (HEAD 1889e4f) Ključevi se više ne gase zbog 503 i blokiranog odgovora (HITNO, uzrok sporosti i 'Gemini zauzet') | R18e-1, R6-1, R18e-3, R6-4, R18e-6 | api_fleet.py, network/key_renewal.py
@@ -219,7 +225,7 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [ ] P32 Pogrešne informacije i prikaz na ekranu | R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19 | static/js/main.js, static/js/heatmap.js, templates/index.html, app.py, run.py
 - [x] P33 (HEAD 517595b) Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
 - [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
-- [ ] P34 Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
+- [x] P34 (HEAD 32857de) Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
 - [ ] P35 Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
 - [ ] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
 - [ ] P37 Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
