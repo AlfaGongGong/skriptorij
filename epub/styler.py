@@ -27,6 +27,7 @@ import threading
 import zipfile
 from pathlib import Path
 
+from epub import provjera
 from bs4 import BeautifulSoup
 
 _PNG_CACHE: dict[str, str] = {}
@@ -1867,7 +1868,7 @@ def _naslov_iz_div_ct(body, knjiga=""):
     return " ".join(out), ct
 
 
-def _dodaj_naslov(soup, broj, naslov=None, knjiga=""):
+def _dodaj_naslov_jezgra(soup, broj, naslov=None, knjiga=""):
     """v2: vraca tekst h1 koji je upisan/ostavljen (None = bez naslova).
     Prioritet: lose-provjera -> broj+naslov iz tijela -> naslov (TOC) -> dobar h1 u fajlu
     -> naslov/broj iz tijela -> broj spojen s odlomkom -> <title> -> POGLAVLJE n."""
@@ -2017,6 +2018,11 @@ def _dodaj_naslov(soup, broj, naslov=None, knjiga=""):
     return final
 
 
+
+
+def _dodaj_naslov(soup, broj, naslov=None, knjiga=""):
+    """R13a-16: naslovni zahvati ne smiju izbrisati tekst poglavlja."""
+    return provjera.dodaj_naslov_sigurno(_dodaj_naslov_jezgra, soup, broj, naslov=naslov, knjiga=knjiga)
 
 
 def _zavrsava_url_ili_domenom(tekst):
@@ -2684,6 +2690,8 @@ def run_epub_styler(
     _log("   -> L63: .chk dir=%s, naslova=%d, brojeva=%d" % (getattr(_skr63, "name", None), len(_chk_naslovi), len(_chk_brojevi)), "tech")
     poglavlja = []
     skip_hrefs = set()
+    _preskoceni = []  # R13c-14
+    _nedostaju = []
     _pending_broj = None  # L49
     _pending_toc = None
 
@@ -2694,6 +2702,7 @@ def run_epub_styler(
         full = (opf_dir + "/" + href) if opf_dir else href
         hb = files.get(full) or files.get(href)
         if not hb:
+            _nedostaju.append(href)
             continue
         toc_naslov = _toc_trazi(toc_mapa, href, full)
         _e_hr = _toc_hr.get(href.rsplit("/", 1)[-1])
@@ -2723,6 +2732,7 @@ def run_epub_styler(
                 _pending_broj = _n63
             skip_hrefs.add(href)
             skip_hrefs.add(full)
+            _preskoceni.append((href, razlog, hb))
             continue
         poglavlja.append(
             {
@@ -3290,7 +3300,11 @@ def run_epub_styler(
     _img_popravi(files)
     for _poruka in _provjeri_xhtml(files):
         _log("   -> XHTML neispravan: " + _poruka, "warning")
+    for _poruka in provjera.provjeri_poglavlja(poglavlja, _preskoceni, _nedostaju, files):
+        _log("   -> Provjera poglavlja: " + _poruka, "warning")
     _write(out, files)
+    for _poruka in provjera.provjeri_gotov_epub(out):
+        _log("   -> Provjera gotove knjige: " + _poruka, "warning")
 
     return {
         "ok": True,

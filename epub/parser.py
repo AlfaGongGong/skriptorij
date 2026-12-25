@@ -10,6 +10,7 @@ from bs4 import XMLParsedAsHTMLWarning
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 from bs4 import BeautifulSoup, NavigableString
+from epub.provjera import isti_tekst, isti_tekst_bez_omotaca
 from epub.chk_omotac import JSON_KLJUCEVI, ULOMAK_RX as _JSON_ULOMAK_RX, odescapiraj_tekst as _odescapiraj_tekst
 
 # Regex: JSON wrapper artifacts like {"finalno_polirano": "..." or partial forms.
@@ -62,7 +63,11 @@ def _ocisti_epub_html(html: str) -> str:
                         if getattr(prethodni, "name", None) in _INLINE_TAGOVI:
                             cleaned = " " + cleaned
                         node.replace_with(NavigableString(cleaned))
-        return str(soup)
+        novo = str(soup)
+        if not isti_tekst(html, novo):
+            logger.warning("[R14b-7] ciscenje HTML-a promijenilo bi tekst, ostaje izvorno")
+            return html
+        return novo
     except Exception:
         return html
 
@@ -109,6 +114,9 @@ def _strip_json_artifacts_from_html(html_fajlovi: list, log_fn=None) -> int:
                 if promijenjeno:
                     node.replace_with(NavigableString(novi))
                     changed = True
+            if changed and not isti_tekst_bez_omotaca(original, str(soup)):
+                logger.warning("[R14b-7] skidanje omotaca izgubilo bi tekst, ne pisem %s", fajl)
+                changed = False
             if changed:
                 atomic_write_text(fajl, str(soup), encoding="utf-8")
                 fixed += 1
@@ -132,6 +140,9 @@ def _ukloni_inline_stilove(html_fajlovi: list, log_fn=None) -> int:
                 if tag.get("style"):
                     del tag["style"]
                     izmijenjeno = True
+            if izmijenjeno and not isti_tekst(original, str(soup)):
+                logger.warning("[R14b-7] brisanje stilova promijenilo bi tekst, ne pisem %s", fajl)
+                izmijenjeno = False
             if izmijenjeno:
                 atomic_write_text(fajl, str(soup), encoding="utf-8")
                 modificirano += 1

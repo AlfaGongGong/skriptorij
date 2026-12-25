@@ -954,6 +954,18 @@ def finalize(self):
         self.log(f"❌ Pakovanje EPUB-a palo: {e}", "error")
         raise
 
+    # P34 (R14a-17): provjera gotove knjige prije predaje; samo upozorava
+    try:
+        from epub.provjera import provjeri_gotov_epub
+
+        _poruke = provjeri_gotov_epub(self.out_path, Path(self.checkpoint_dir))
+        for _p in _poruke[:30]:
+            self.log(f"⚠ Provjera knjige: {_p}", "warning")
+        if not _poruke:
+            self.log("✔ Provjera knjige: bez primjedbi", "system")
+    except Exception as _e:
+        self.log(f"⚠ Provjera knjige nije uspjela: {_e}", "warning")
+
     # ── 2. Kopiraj u MoonReader direktorij ──────────────────────────────────
     moon_path = output_dir / self.out_path.name
     try:
