@@ -664,7 +664,7 @@ def _primijeni_kalkove_i_validator(
                     if vals:
                         quality_score = sum(vals) / len(vals)
             detektor.analiziraj(
-                original="",  # originalni EN tekst nije dostupan na ovoj tački pipeline-a
+                original="",  # P36 (R1-12): detektor analizira samo prijevod, original ne koristi
                 prijevod=finalno,
                 knjiga=knjiga_str,
                 chunk_idx=chunk_idx,

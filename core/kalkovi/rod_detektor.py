@@ -598,6 +598,10 @@ def _sacuvaj_velicinu(original: str, zamjena: str) -> str:
     return zamjena
 
 
+# P36 (R1-13): "sam vidio je Marija" - glagol uz "sam/si" ne slaze se s imenom iza "je"
+_UZ_SAM = re.compile(r"\b(?:sam|si|nisam|nisi)(?:\s+[^\W\d_]+){0,3}\s+$", re.IGNORECASE)
+
+
 @functools.lru_cache(maxsize=64)
 def _rx_korekcije(rod: str, imena: tuple):
     """F15 (R11b-15): jedan regex po rodu (ne po liku i obliku); kesiran."""
@@ -640,7 +644,7 @@ def _koriguj_chunk(
 
         def _bwd(m, mapa=mapa, rod=rod):
             iz = mapa.get(m.group(1).lower())
-            if iz is None:
+            if iz is None or _UZ_SAM.search(m.string[max(0, m.start() - 60) : m.start()]):
                 return m.group(0)
             izmjene.append((rod, m.group(3), m.group(1).lower()))
             return _sacuvaj_velicinu(m.group(1), iz) + m.group(2) + m.group(3)
