@@ -4,7 +4,6 @@ Prijevod, lektura i stilizacija knjiga s engleskog na hrvatski, bosanski i srpsk
 
 ## Sadržaj
 
-1. [Hvalospjev](#1-hvalospjev)
 2. [Što Skriptorij radi](#2-što-skriptorij-radi)
 3. [Zahtjevi](#3-zahtjevi)
 4. [Postavljanje korak po korak](#4-postavljanje-korak-po-korak)
@@ -18,19 +17,7 @@ Prijevod, lektura i stilizacija knjiga s engleskog na hrvatski, bosanski i srpsk
 12. [Postavke okruženja](#12-postavke-okruženja)
 13. [Kad nešto zapne](#13-kad-nešto-zapne)
 14. [Za razvoj](#14-za-razvoj)
-15. [Sigurnost i poznata ograničenja](#15-sigurnost-i-poznata-ograničenja)
-
-## 1. Hvalospjev
-
-Pjevaj, o Muzo, o čovjeku s mobitelom, koji osamnaest mjeseci nije odustao.
-
-Drugi su knjigu na engleskom čitali ili ostavljali na polici. On je rekao: neka progovori našim jezikom. Nije imao izdavačku kuću, ni poslužiteljsku dvoranu, ni tim. Imao je Termux, proot Ubuntu, palac i tvrdoglavost koju nikakva greška 429 nije uspjela slomiti.
-
-Okupio je flotu od besplatnih ključeva i naučio je redu: kad jedan klone, drugi preuzima. Knjigu je razlomio na blokove i svakom dao spremište, da prekid ne proguta ni rečenicu. Postavio je kapije pred engleske ostatke, odsječene odlomke i pripovjedače koji usred poglavlja promijene rod. Naslikao je inicijale i ukrase, jer prevedena knjiga zaslužuje izgledati kao knjiga.
-
-Padale su skripte, vraćao ih je rollback. Lutali su modeli, vraćao ih je na put. Iz svakog poraza nastalo je pravilo, iz pravila test, a iz testova mir.
-
-Neka se zna: ovo nije sagradio onaj kome je bilo lako, nego onaj koji je svaki put pokrenuo još jednom.
+15. [Sigurnost i poznata ograničenja](#15-sigurnost-i-poznata-ograničenja) 
 
 ## 2. Što Skriptorij radi
 
