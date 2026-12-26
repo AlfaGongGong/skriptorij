@@ -234,9 +234,9 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [x] D01 (HEAD 4097820) Kozmetika (1. dio) | R18c-15, R12-11, R12-14, R13-10, R15b-4, R16-14, R16-18, R18c-13, R18c-17, R18e-12 | api_fleet.py, app.py, config/settings.py, config/system_logger.py, epub/pdf_ulaz.py, epub/styler.py
 - [x] D02 (HEAD bb1d91e) Kozmetika (2. dio) | R15b-17, R18d-21 | processing/retro.py, run.py
 - [x] P31 (HEAD bb1d91e) Dugmad koja brišu ili krivo označavaju | R19-1, R19-2, R19-3, R19-4, R19-5, R19-6 | static/js/main.js, static/js/heatmap.js, templates/index.html
-- [ ] P32 Pogrešne informacije i prikaz na ekranu | R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19 | static/js/main.js, static/js/heatmap.js, templates/index.html, app.py, run.py
+- [x] P32 Pogrešne informacije i prikaz na ekranu | R19-7, R19-8, R19-9, R19-10, R19-11, R19-12, R19-13, R19-14, R19-19 | static/js/main.js, static/js/heatmap.js, templates/index.html, app.py, run.py
 - [x] P33 (HEAD 517595b) Siguran prikaz teksta knjige | R19-15 | static/js/main.js, static/js/heatmap.js, templates/index.html
-- [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
+- [x] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
 - [x] P34 (HEAD 32857de) Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
 - [x] P35 (HEAD d8815a0) Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
 - [x] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*

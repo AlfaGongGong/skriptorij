@@ -311,3 +311,5 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 2026-12-25 17:14 (HEAD 6163be4): P37 zatvoren (R19-22): lock uskladjen (filelock 4.7.0). protobuf ostaje jer ga classla 2.2.3 zakljucava na 4.21.2; torch se ne dira. Stanje: filelock popis 4.2.10 / telefon 4.7.0; protobuf popis 4.21.2 / telefon 4.21.2; torch popis 2.6.0 / telefon 2.6.0. Otvoreno: classla ne radi na telefonu (vidi DIJAGNOZA.txt). SLJEDECE: popravak classle i P36.
 
 2026-12-26 10:26 (HEAD 3e474d8): P36 DONE. R1-13 popravljen, R1-12 nije greska.
+
+2026-12-26 13:26: P32 i D03 oznaceni kao gotovi (commiti aa9e0d2, 0219d6f).
