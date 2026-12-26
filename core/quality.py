@@ -559,6 +559,8 @@ async def _scoruj_kvalitetu(
                     raw_score = float(str(obj.get("ocjena", 0)).replace(",", "."))
                     if 1.0 <= raw_score <= 10.0:
                         ai_score = raw_score
+                        if meta_out is not None and obj.get("razlog"):
+                            meta_out["razlog"] = str(obj["razlog"])[:300]
                         # Debug: logiramo sumnjive "srednje" ocjene
                         if (
                             5.0 <= raw_score <= 5.9

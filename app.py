@@ -2096,6 +2096,10 @@ def create_app() -> Flask:
     ):
         app.add_url_rule(_rule, endpoint="p26_" + _fn.__name__, view_func=_fn, methods=_m)
 
+    from api.routes.blokovi import rute as _blokovi_rute
+
+    _blokovi_rute(app)
+
     return app
 
 
