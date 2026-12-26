@@ -239,7 +239,7 @@ PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio r
 - [ ] D03 Mrtvi kod sučelja i nekorišteni stilovi | R19-16, R19-17, R19-18, R19-20, R19-21 | static/*
 - [x] P34 (HEAD 32857de) Provjera gotove knjige prije predaje | R13a-16, R13c-14, R14a-17, R14b-7 | epub/*
 - [x] P35 (HEAD d8815a0) Manji EPUB i čuvanje oblikovanja | R12-16, R13-13, R15a-20 | epub/styler.py, epub/styling.py
-- [ ] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
+- [x] P36 Dvije stare stavke, prvo provjeriti postoje li | R1-12, R1-13 | processing/*
 - [x] P37 (HEAD 6163be4) Ranjive biblioteke koje prijavljuje GitHub | R19-22 | requirements, package datoteke
 
 FAZA 4 - sučelje (niži prioritet; kreće kad su VISOK i SREDNJE gotovi)

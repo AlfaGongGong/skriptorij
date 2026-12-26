@@ -93,5 +93,5 @@
 - [ ] **D03** (5) Mrtvi kod sučelja i nekorišteni stilovi: R19-16, R19-17, R19-18, R19-20, R19-21
 - [x] **P34** (4) Provjera gotove knjige prije predaje: R13a-16, R13c-14, R14a-17, R14b-7
 - [x] **P35** (3) Manji EPUB i čuvanje oblikovanja: R12-16, R13-13, R15a-20
-- [ ] **P36** (2) Dvije stare stavke, prvo provjeriti postoje li: R1-12, R1-13
+- [x] **P36** (2) Dvije stare stavke, prvo provjeriti postoje li: R1-12, R1-13
 - [x] **P37** (1) Ranjive biblioteke koje prijavljuje GitHub: R19-22
