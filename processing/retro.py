@@ -20,7 +20,11 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from core.quality import _QUALITY_RESCUE_THRESHOLD, _scoruj_kvalitetu
+from core.quality import (
+    _QUALITY_RESCUE_THRESHOLD,
+    _izracunaj_heuristicki_score,
+    _scoruj_kvalitetu,
+)
 from core.text_utils import (
     _HTML_TAG_RE,
     _agresivno_cisti,
@@ -402,7 +406,7 @@ async def retroaktivna_relektura_v10(
 
                 _qa_dict = {
                     "ukupno": ocjena,
-                    "razlog": f"Ocjena ispod {_RETRO_QA_THRESHOLD} nakon retro re-lekture",
+                    "razlog": "; ".join(_izracunaj_heuristicki_score(finalno)[1]),
                 }
                 res_novi, qa_novi, uspjeh = await asyncio.to_thread(
                     _retry_s_feedbackom,

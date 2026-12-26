@@ -489,6 +489,14 @@ def _qa_ai_ocjena(tekst, fleet):
             "razlog": "prompt echo",
         }
 
+    import os as _os_qa
+
+    if _os_qa.environ.get("BOOKLYFI_AI_OCJENA", "0") != "1":
+        from core.quality import _izracunaj_heuristicki_score as _heur, _ocjena_bez_ai
+
+        _o, _r = _heur(tekst)
+        return {"ukupno": _ocjena_bez_ai(_o, _r), "razlog": "; ".join(_r)}
+
     if not fleet:
         return _qa_ocjena(tekst)
 
@@ -1034,6 +1042,10 @@ async def process_single_file_worker(self, file_path):
 
                     if ukupno < _QUALITY_RESCUE_THRESHOLD:
                         self.log("  QA: " + str(ukupno) + " < " + str(_QUALITY_RESCUE_THRESHOLD), "warning")
+                        if not qa.get("razlog"):
+                            from core.quality import _izracunaj_heuristicki_score
+
+                            qa["razlog"] = "; ".join(_izracunaj_heuristicki_score(res)[1])
 
                         # Retry 1 — s feedbackom
                         for retry_broj in range(1, 3):  # max 2 retry-a

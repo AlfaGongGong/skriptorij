@@ -31,6 +31,8 @@ def _bez_mreze_u_testovima(monkeypatch):
             raise OSError(f"mreza je u testovima iskljucena ({adresa[0]})")
         return stari_connect(self, adresa)
 
+    # stari testovi provjeravaju put s AI ocjenom
+    monkeypatch.setenv("BOOKLYFI_AI_OCJENA", "1")
     monkeypatch.setattr(socket, "getaddrinfo", _info)
     monkeypatch.setattr(socket.socket, "connect", _connect)
     for ime in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):

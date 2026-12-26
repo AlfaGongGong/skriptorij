@@ -214,6 +214,11 @@ def _izracunaj_heuristicki_score(tekst: str) -> tuple[float, list[str]]:
     return round(ocjena, 1), razlozi
 
 
+def _ocjena_bez_ai(ocjena: float, razlozi: list) -> float:
+    """Sama kratkoca (naslov) nije greska i ne smije pokrenuti popravak."""
+    return 8.5 if razlozi == ["Vrlo kratak blok"] else ocjena
+
+
 def _provjeri_nepromjenjenost(stari_tekst: str, novi_tekst: str) -> float:
     """
     Vraća udio sličnosti između starog i novog teksta (0.0–1.0).
@@ -489,6 +494,12 @@ async def _scoruj_kvalitetu(
             meta_out["slicnost"] = round(slicnost, 3)
 
     # ── 3. AI pass ───────────────────────────────────────────────────────────
+    # Bez AI ocjenjivaca (zadano): samo mehanicke provjere. BOOKLYFI_AI_OCJENA=1 ga vraca.
+    if os.environ.get("BOOKLYFI_AI_OCJENA", "0") != "1":
+        if meta_out is not None:
+            meta_out.update({"heur": heur_score, "ai": None, "status": "bez_ai"})
+        return _ocjena_bez_ai(heur_score, heur_razlozi)
+
     # P19 (R8-5): cist novi blok AI ocjenjuje samo kao uzorak (svaki N-ti; 1 = svaki)
     if uzorkuj and heur_score >= 9.0:
         try:
