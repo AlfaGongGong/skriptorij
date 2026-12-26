@@ -1,190 +1,195 @@
 # Skriptorij (BooklyFi Turbo)
 
-Alat za **prijevod, lekturu i stilizaciju knjiga (EPUB) s engleskog na bosanski/hrvatski/srpski**, uz web sučelje i flotu besplatnih AI provajdera. Napravljen je za rad s mobitela (Android/Termux + proot Ubuntu), ali radi i na običnom Linuxu.
+Prijevod, lektura i stilizacija knjiga s engleskog na hrvatski, bosanski i srpski, iz preglednika na mobitelu.
 
-Ulaz je EPUB (ili MOBI uz opcionalnu ovisnost), izlaz je stiliziran EPUB na ciljnom jeziku. Obrada ide po blokovima teksta s checkpointima (`.chk`), pa se prekinuti posao nastavlja tamo gdje je stao.
+## Sadržaj
 
-> Stanje: kod je u funkciji i s njim se radi. Dio ponašanja je označen kao **nepotvrđen u radu** u internim zapisima (`HANDOFF`); to se odnosi na nedavne izmjene (npr. čekanje reseta kvote, dedup po slijedu riječi), ne na osnovni tok.
+1. [Hvalospjev](#1-hvalospjev)
+2. [Što Skriptorij radi](#2-što-skriptorij-radi)
+3. [Zahtjevi](#3-zahtjevi)
+4. [Postavljanje korak po korak](#4-postavljanje-korak-po-korak)
+5. [API ključevi](#5-api-ključevi)
+6. [Prvi prijevod](#6-prvi-prijevod)
+7. [Pogled Rad](#7-pogled-rad)
+8. [Pogled Kvaliteta](#8-pogled-kvaliteta)
+9. [Pogled Knjiga](#9-pogled-knjiga)
+10. [Pogled Alati](#10-pogled-alati)
+11. [Alati iz terminala](#11-alati-iz-terminala)
+12. [Postavke okruženja](#12-postavke-okruženja)
+13. [Kad nešto zapne](#13-kad-nešto-zapne)
+14. [Za razvoj](#14-za-razvoj)
+15. [Sigurnost i poznata ograničenja](#15-sigurnost-i-poznata-ograničenja)
 
----
+## 1. Hvalospjev
 
-## Što radi
+Pjevaj, o Muzo, o čovjeku s mobitelom, koji osamnaest mjeseci nije odustao.
 
-- **Prijevod** po blokovima (chunking), s kontekstom prethodnog i sljedećeg bloka, glosarom imena i rječnikom zamjena.
-- **Lektura i korektura** (zasebne uloge modela, vidi `config/model_roles.py`), uz zaštitu od prevelikih izmjena korektora.
-- **Kapije kvalitete** prije upisa checkpointa: struktura (broj `<p>`, znamenke, imena, replike), engleski ostaci, halucinacije, odsječen tekst, rod pripovjedača, tipografija i navodnici.
-- **Verifikator** (zadano uključen) koji označava i po potrebi ponovno prevodi sumnjive blokove; ručni pregled kroz `/revizija`.
-- **Stilizator** (`epub/styler.py`) koji iz `.chk` datoteka gradi završni EPUB: naslovna, TOC, drop caps, ukrasi, tipografija, čišćenje duplikata i preklopa među blokovima.
-- **Otpornost na kvote**: praćenje dnevnih limita po ključu, cooldown ključeva, prebacivanje na drugog provajdera, čekanje reseta kvote umjesto prekida.
-- **Web sučelje** (Flask) s pogledima Rad, Kvaliteta, Knjiga i Alati, upravljanjem ključevima i monitorom flote.
-- Pomoćno: audiobook (`tools/audiobook_batch.py`), alati za reviziju EPUB-ova (`tools/`).
+Drugi su knjigu na engleskom čitali ili ostavljali na polici. On je rekao: neka progovori našim jezikom. Nije imao izdavačku kuću, ni poslužiteljsku dvoranu, ni tim. Imao je Termux, proot Ubuntu, palac i tvrdoglavost koju nikakva greška 429 nije uspjela slomiti.
 
-## Kako teče obrada (pojednostavljeno)
+Okupio je flotu od besplatnih ključeva i naučio je redu: kad jedan klone, drugi preuzima. Knjigu je razlomio na blokove i svakom dao spremište, da prekid ne proguta ni rečenicu. Postavio je kapije pred engleske ostatke, odsječene odlomke i pripovjedače koji usred poglavlja promijene rod. Naslikao je inicijale i ukrase, jer prevedena knjiga zaslužuje izgledati kao knjiga.
 
-~~~
-EPUB (EN)
-  -> parser / chunking              core/chunking.py, epub/parser.py
-  -> prijevod (V1 ili V2 radnici)   processing/pipeline.py, processing/workers.py
-  -> lektor -> korektor             core/prompts.py, config/model_roles.py
-  -> kapije + popravci              core/gate_provjere.py, core/strukturna_kapija.py,
-                                    core/text_utils.py, core/validators/
-  -> checkpoint .chk                _skr_<knjiga>/checkpoints/
-  -> verifikator                    core/verifier.py, processing/verifier_hook.py
-  -> styler spaja .chk u EPUB       epub/styler.py (ne gradi EPUB od EN izvora ako spajanje padne)
-STYLED EPUB (HR/BS/SR)
-~~~
+Padale su skripte, vraćao ih je rollback. Lutali su modeli, vraćao ih je na put. Iz svakog poraza nastalo je pravilo, iz pravila test, a iz testova mir.
 
-Provajderi i modeli se ne hardkodiraju u kodu: izvor istine je `config/providers.json`, a model za ulogu bira `model_discovery` prema zahtjevima iz `config/model_roles.py`.
+Neka se zna: ovo nije sagradio onaj kome je bilo lako, nego onaj koji je svaki put pokrenuo još jednom.
 
-## Zahtjevi
+## 2. Što Skriptorij radi
 
-- Python 3.10+ (razvijano na Pythonu 3 u proot Ubuntuu)
-- Ovisnosti: `requirements.txt` (Flask, requests, beautifulsoup4, lxml, ebooklib, httpx, classla i dr.). Točne verzije: `requirements.lock.txt`.
-- Barem jedan API ključ nekog od podržanih provajdera (vidi dolje).
-- Neobavezno: `mobi` (MOBI ulaz), `classla`/`obeliks` (morfološka provjera; resursi u `data/classla_resources/` nisu u repou).
+- Prevodi po blokovima, uz kontekst susjednih blokova, glosar imena i rječnik zamjena.
+- Lektorira prijevod ili već prevedenu knjigu.
+- Mehanički provjerava strukturu, engleske ostatke, nedostajući tekst, rod i tipografiju.
+- Sprema svaki blok (`.chk`), pa prekinuti posao nastavlja gdje je stao.
+- Prati kvote po ključu, prebacuje provajdere i čeka reset kvote.
+- Slaže gotov EPUB s naslovnom, sadržajem, inicijalima i ukrasima.
 
-## Instalacija
+## 3. Zahtjevi
+
+- Android s Termuxom i `proot-distro` (Ubuntu) ili običan Linux.
+- Python 3.10 ili noviji i git.
+- Barem jedan API ključ.
+- Prostor za `torch`, koji dolazi uz `classla`.
+
+## 4. Postavljanje korak po korak
+
+U Termuxu:
 
 ~~~bash
+pkg update && pkg install proot-distro
+proot-distro install ubuntu
+termux-setup-storage
+proot-distro login ubuntu
+~~~
+
+U Ubuntuu:
+
+~~~bash
+apt update && apt install -y git python3 python3-venv python3-pip
 git clone https://github.com/AlfaGongGong/skriptorij.git
 cd skriptorij
 python3 -m venv venv && . venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # po potrebi popuni
+cp .env.example .env
 ~~~
 
-Na Androidu: Termux + `proot-distro` (Ubuntu). Zadani direktoriji pokušavaju koristiti `/storage/emulated/0/...` ako je dostupan, inače se koristi home.
+Pokretanje:
 
-## Konfiguracija
+~~~bash
+cd ~/skriptorij && . venv/bin/activate
+python3 main.py
+~~~
 
-### API ključevi
+U pregledniku otvori `http://127.0.0.1:8080`. Poslije svake izmjene koda zaustavi aplikaciju i pokreni je ponovno.
 
-Ključevi se čuvaju u `dev_api.json` u korijenu projekta (u `.gitignore`, **nikad ga ne commitaj**). Format: ime provajdera i lista ključeva.
+Resursi za `classla` provjeru (`data/classla_resources/`) nisu u repou. Bez njih ta provjera ne radi.
+
+## 5. API ključevi
+
+Otvori **Alati → Stručnjak → API ključevi**, odaberi provajdera, zalijepi ključ i pritisni **Dodaj**. Ne treba ponovno pokretanje.
+
+Može i ručno, u datoteci `dev_api.json` u korijenu projekta:
 
 ~~~json
-{
-  "GEMINI": ["KLJUC_1", "KLJUC_2"],
-  "GROQ": ["KLJUC_3"]
-}
+{ "GEMINI": ["KLJUC_1"], "GROQ": ["KLJUC_2"] }
 ~~~
 
-Ključeve možeš dodavati i iz web sučelja (`POST /api/keys/<provajder>`); nova flota se učitava bez restarta. Podržani provajderi (`config/providers.json`): GEMINI, GEMMA, GROQ, CEREBRAS, SAMBANOVA, MISTRAL, TOGETHER, COHERE, CHUTES, HUGGINGFACE, KLUSTER, FIREWORKS, GITHUB, NVIDIA, OPENROUTER.
+Popis provajdera i modela je u `config/providers.json`. Za Cloudflare upiši `CLOUDFLARE_ACCOUNT_ID` u `.env`. Više ključeva iz istog projekta obično dijeli istu kvotu.
 
-Napomena: besplatni planovi imaju dnevni limit zahtjeva (RPD). Više ključeva istog projekta kod provajdera dijeli isti limit.
+## 6. Prvi prijevod
 
-### Varijable okruženja
+1. Otvori **Rad** i učitaj knjigu (preporučen je EPUB; sučelje prima i MOBI i PDF).
+2. Pritisni **Dalje**.
+3. Po želji uključi **Automatski stiliziraj nakon prevoda**.
+4. Pritisni **Pokreni** i prati postotak i ETA.
+5. Na kraju preuzmi EPUB gumbom **EPUB**.
+
+## 7. Pogled Rad
+
+| Gumb | Što radi |
+|---|---|
+| Pokreni | počinje ili nastavlja obradu |
+| Pauziraj / Nastavi | privremeni zastoj |
+| Zaustavi | prekida; spremljeni blokovi ostaju |
+| Resetuj | **briše spremljeni napredak aktivne knjige**, koristi samo za početak ispočetka |
+| EPUB | preuzima gotovu knjigu, ili ono što zasad postoji |
+
+## 8. Pogled Kvaliteta
+
+Prikazuju se kartice blokova koje treba pogledati, s opisom greške. Uredni su iza gumba **Prikaži uredne**.
+
+- **Ispravi ručno**: engleski izvornik iznad, prijevod ispod. Izmijeni i spremi.
+- **Prevedi ponovo pri sljedećem pokretanju**: nudi se za neprevedene blokove.
+- **Za relekturu**: označi više kartica pa pritisni **Pošalji na relekturu**.
+
+Ocjena je mehanička: pokazuje uočene probleme, a ne književnu vrijednost. AI ocjenjivač i verifikator zadano su ugašeni radi kvote.
+
+Stranica `/revizija` prikazuje teške greške koje nađe **verifikator**. Zato pokreni `BOOKLYFI_VERIFIER_ON=1 python3 main.py` prije prijevoda ako je želiš koristiti. Tamo biraš: ostavi, prevedi ponovo ili preskoči, a zatim **Završi i složi EPUB**.
+
+## 9. Pogled Knjiga
+
+- **Pregled**: čitanje po poglavljima.
+- **Revizija**: uređivanje sirovog teksta odabranog bloka.
+- **Povijest**: završeni prijevodi i njihovo brisanje.
+
+## 10. Pogled Alati
+
+- **Stil**: učitaj ili odaberi prevedenu knjigu, uključi inicijale, ukrase, sadržaj ili AI naslove, pritisni **Primijeni stil** i preuzmi EPUB.
+- **Stručnjak**: ključevi i dijagnostika.
+- **Monitor**: stanje flote po provajderu, sistemski dnevnik s filtrima i vrijeme do reseta kvote.
+
+## 11. Alati iz terminala
+
+~~~bash
+python3 tools/rebuild_knjiga.py <izvorni.epub> [ime_knjige]   # ponovno složi EPUB iz spremljenih blokova
+python3 tools/epub_gate.py <gotov.epub>                       # završna provjera, samo čita
+~~~
+
+Ostali alati u `tools/` služe za dublje provjere i razvoj; opis je na vrhu svake datoteke.
+
+## 12. Postavke okruženja
 
 | Varijabla | Značenje |
 |---|---|
-| `SKRIPTORIJ_PORT` | port servera (zadano 8080) |
-| `SKRIPTORIJ_INPUT_DIR` | ulazni direktorij knjiga (zadano `~/Skriptorij/data`) |
-| `SKRIPTORIJ_OUTPUT_DIR` | izlazni direktorij |
+| `SKRIPTORIJ_PORT` | port, zadano 8080 |
+| `SKRIPTORIJ_INPUT_DIR`, `SKRIPTORIJ_OUTPUT_DIR` | ulazni i izlazni direktorij |
 | `SKRIPTORIJ_CONFIG` | putanja do `dev_api.json` |
-| `BOOKLYFI_HOST` | adresa servera; `0.0.0.0` za pristup s drugog uređaja |
-| `BOOKLYFI_TOKEN` | token za pristup izvan localhosta; ako nije zadan a host nije lokalni, `main.py` ga generira i ispiše u konzolu |
-| `BOOKLYFI_STYLED_DIR` | direktorij za stilizirane EPUB-ove |
-| `BOOKLYFI_KANON_DIR`, `BOOKLYFI_KANON_ZRCALO_DIR` | kanonske knjige i njihovo zrcalo |
-| `BOOKLYFI_ORNAMENTS_DIR` | ukrasi za stilizator |
-| `BOOKLYFI_VERIFIER`, `BOOKLYFI_VERIFIER_FIX` | verifikator i ponovni prijevod označenih blokova; `main.py` ih postavlja na `1` ako nisu zadane, `run.py` pokrenut sam ih ne postavlja |
-| `BOOKLYFI_CEKAJ` | `0` isključuje čekanje reseta kvote (vraća zaustavljanje) |
-| `BOOKLYFI_WORKER_REP` | `1` vraća stari rep workera (ponovno ocjenjivanje, retry, EN rescue nad kopijom koja ne ulazi u `.chk`); zadano isključen |
-| `CLOUDFLARE_ACCOUNT_ID` | za Cloudflare provajdera (vidi `.env.example`) |
+| `BOOKLYFI_HOST` | `127.0.0.1` samo ovaj uređaj, `0.0.0.0` cijela mreža |
+| `BOOKLYFI_TOKEN` | lozinka za pristup s drugog uređaja |
+| `BOOKLYFI_VERIFIER_ON` | `1` uključuje verifikator |
+| `BOOKLYFI_AI_OCJENA` | `1` vraća AI ocjenjivač |
+| `BOOKLYFI_CLASSLA` | `0` isključuje morfološku provjeru |
+| `BOOKLYFI_CEKAJ` | `0` isključuje čekanje reseta kvote |
 
-Postoje i druge `BOOKLYFI_*` varijable (modeli po ulozi, filtriranje datoteka itd.); popis: `grep -rhoE "BOOKLYFI_[A-Z_0-9]+" --include=*.py .`
+## 13. Kad nešto zapne
 
-## Pokretanje
-
-Web sučelje:
-
-~~~bash
-BOOKLYFI_HOST=127.0.0.1 python3 main.py
-# otvori http://127.0.0.1:8080
-~~~
-
-Za pristup s drugog uređaja u mreži postavi `BOOKLYFI_HOST=0.0.0.0`; token će biti ispisan u konzoli (`http://<IP>:8080/?token=...`).
-
-`run.py` je batch dio obrade (automatski bira mod PREVOD, LEKTURA ili AUTO-RETRO prema stanju checkpointa); web sučelje ga pokreće preko `/api/start`.
-
-## Korištenje (sučelje)
-
-1. Učitaj EPUB (`/api/upload_book`) ili stavi datoteku u ulazni direktorij.
-2. U pogledu **Rad** dodaj ključeve, odaberi knjigu i pokreni obradu; pratiš progres, flotu i logove.
-3. **Kvaliteta**: ocjene blokova, označeni blokovi, verifikator.
-4. **Knjiga**: pregled EPUB-a, ručna revizija, povijest.
-5. **Alati**: stilizator, stručni alati, monitor.
-6. `/revizija` je zaseban ekran za pregled i odluke o označenim blokovima; `/intro` je uvodni ekran.
-7. Gotov EPUB se preuzima preko `/api/download/<ime.epub>` (traži samo po imenu datoteke u izlaznom, ulaznom i STYLED direktoriju).
-
-### Odabrane API rute
-
-| Ruta | Namjena |
+| Problem | Rješenje |
 |---|---|
-| `GET /api/status` | stanje obrade |
-| `POST /api/start`, `/control/<action>` | pokretanje i upravljanje obradom |
-| `/api/keys`, `/api/keys/<provajder>` | pregled, dodavanje, brisanje, ping i obnova ključeva |
-| `/api/fleet`, `/api/monitor/*` | flota provajdera i monitor |
-| `/api/quality*`, `/api/qa_flags*` | ocjene i oznake kvalitete |
-| `/api/review/*`, `/api/human_review` | ručna revizija blokova |
-| `/api/style_epub` | stilizacija EPUB-a |
-| `/api/download/<ime>`, `/api/export/<fmt>` | preuzimanje i izvoz |
+| Nema provajdera u floti | dodaj ključ i provjeri `dev_api.json` |
+| Greške 429 | kvota je potrošena; pričekaj reset ili dodaj drugog provajdera |
+| Blok nije preveden | Kvaliteta → kartica → upiši prijevod ili prevedi ponovo |
+| Izmjena se ne vidi | ponovno pokreni aplikaciju i osvježi stranicu |
+| Ispravak nije u EPUB-u | ponovno složi EPUB (`tools/rebuild_knjiga.py`) |
 
-Potpun popis: `grep -rhoE 'route\("[^"]+"' app.py api/routes/*.py`
+## 14. Za razvoj
 
-## Struktura repozitorija
-
-| Direktorij / datoteka | Sadržaj |
+| Direktorij | Sadržaj |
 |---|---|
-| `main.py`, `app.py`, `run.py` | ulazna točka servera, Flask aplikacija, batch obrada |
-| `api/` | rute (blueprinti), preglednik datoteka, error handleri |
-| `config/` | postavke, `providers.json`, uloge modela, logging |
-| `core/` | engine, promptovi, kapije, validatori, glosar, rod pripovjedača, kvaliteta |
-| `processing/` | pipeline, radnici, paralelizam, retro obrada, verifikator |
-| `epub/` | parser, normalizator, styler, packager |
-| `network/` | HTTP klijent, router provajdera, praćenje kvota, rate limiter, discovery modela |
-| `api_fleet.py` | upravljanje flotom provajdera |
-| `static/`, `templates/` | frontend (JS/CSS/HTML) |
-| `tools/` | pomoćne skripte: audit EPUB-a, rebuild knjige, retro popravci |
-| `tests/` | testovi (`tests/unit`, `tests/integration`, `tests/golden`) |
-| `HANDOFF.md`, `KONTEKST.md`, `CLAUDE_LOG.md` | zapisi razvoja i pravila rada |
-
-## Direktoriji s podacima
-
-- Checkpointi po knjizi: `_skr_<knjiga>/checkpoints/` (`.chk` glavni, `.prevod.chk` sirovi prijevod). Središnja baza checkpointa je `CHECKPOINT_BASE_DIR` (`/storage/emulated/0/booklyfi_checkpoints` ako je dostupan, inače `<ulaz>/_checkpoints`).
-- Stilizirani EPUB-ovi: `STYLED_DIR`.
-- Logovi i zapisi dedupa: `.logs/` (u `.gitignore`).
-- Cooldowni kvota: `quota_cooldowns.json` (u `.gitignore`).
-
-## Otpornost na kvote i greške
-
-- `network/quota_tracker.py` bilježi cooldown po ključu; kad su svi ključevi svih provajdera iscrpljeni, obrada ne upisuje markere "neprevedeno" nego ulazi u stanje čekanja i nastavlja isto poglavlje nakon reseta.
-- Zapisi na disk su atomski (`utils/file_utils.atomic_write_json`).
-- Sumnjivi blokovi (fallback prijevod, neprevedeno, kapija koja nije mogla odlučiti) idu u `human_review` umjesto da tiho prođu.
-- Stilizator ne pravi EPUB od engleskog izvora kad spajanje `.chk` datoteka padne.
-
-## Testovi
+| `api/`, `app.py`, `main.py` | poslužitelj i rute |
+| `core/`, `processing/` | engine, kapije, pipeline |
+| `network/`, `config/` | provajderi, kvote, postavke |
+| `epub/` | parser, styler, packager |
+| `static/`, `templates/` | sučelje |
+| `tests/`, `tools/` | testovi i pomoćne skripte |
 
 ~~~bash
 python3 -m pytest -q tests/unit
-make test        # Makefile pretpostavlja venv/bin/python3
-make golden
 ~~~
 
-## Razvojni postupak
+Pravilo projekta: jedna mala izmjena, provjera sintakse, test, commit, a kod greške vraćanje na staro.
 
-Projekt se razvija malim, provjerljivim koracima: jedna izmjena = jedna skripta s git snapshotom prije izmjene, `ast.parse` + `py_compile`, testom, commitom i automatskim vraćanjem (rollback) pri bilo kojoj grešci. Pravila (P1-P20) i trenutno stanje nalaze se u `KONTEKST.md` i `HANDOFF.md`.
+## 15. Sigurnost i poznata ograničenja
 
-## Poznata ograničenja
-
-- Kvaliteta i brzina ovise o besplatnim limitima provajdera (RPD); duge knjige se obrađuju kroz više dana.
-- `stil_ai.py` i dio ruta/blueprinta nisu povezani s glavnim tokom (kandidati za čišćenje).
-- Antologije i knjige s više pripovjedača traže ručni pregled roda pripovjedača (`human_review`).
-- Pragovi nekih kapija (npr. korektor, dedup) nisu kalibrirani na velikom uzorku.
-
-## Sigurnost
-
-- `dev_api.json`, `.env` i checkpointi su u `.gitignore`; ključeve nikad ne stavljaj u repo.
-- Izvan localhosta pristup štiti `BOOKLYFI_TOKEN`.
-
-## Licenca
-
-Nije određena.
+- `dev_api.json` i `.env` nikad ne commitaj.
+- Izvan vlastitog uređaja uvijek koristi token i pouzdanu mrežu.
+- `classla 2.2.3` zaključava `protobuf==4.21.2` i na Pythonu starijem od 3.14 `torch<=2.6`. Te verzije imaju objavljene ranjivosti i ne mogu se nadograditi bez izmjene ili uklanjanja `classla`. Ne učitavaj tuđe modele ni datoteke modela iz nepouzdanih izvora.
+- Kvaliteta i brzina ovise o kvotama provajdera.
+- Mehaničke provjere ne hvataju sve greške u značenju i stilu.
+- Licenca nije određena.
