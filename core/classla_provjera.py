@@ -26,9 +26,13 @@ def _nlp():
         if _NLP is None and not _PAO:
             try:
                 import classla
+                mapa = os.path.join(_BASE, "data", "classla_resources")
+                # modeli nisu u gitu: na novom uredjaju skini ih jednom
+                if not os.path.isdir(os.path.join(mapa, "hr")):
+                    logger.warning("classla: modela nema, skidam u %s", mapa)
+                    classla.download("hr", dir=mapa)
                 _NLP = classla.Pipeline(
-                    "hr", processors="tokenize,pos", use_gpu=False,
-                    dir=os.path.join(_BASE, "data", "classla_resources"), logging_level="ERROR")
+                    "hr", processors="tokenize,pos", use_gpu=False, dir=mapa, logging_level="ERROR")
             except Exception as e:
                 # trajno samo kad nema paketa ili resursa; inace ponovni pokusaj nakon cooldowna
                 if isinstance(e, (ImportError, FileNotFoundError)):
