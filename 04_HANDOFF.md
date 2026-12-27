@@ -1,3 +1,18 @@
+# HANDOFF 2026-12-27 23:19 (HEAD 6d71e8d)
+## Stanje
+Naslovi poglavlja: DONE (d8c98fb). Nepostojece rijeci: DONE.
+- [x] Naslovi poglavlja
+- [x] Nepostojece rijeci
+## Sljedece
+Prevesti par poglavlja, provjeriti naslove i "dotjerano" u logu. Iskljucivanje: BOOKLYFI_DOTJERAJ=0.
+Otvoreno: testovi process_chunk ne zavrse za 900 s; [[NEPREVEDENO: chunk 0]] u dva fajla knjige The Name of the Wind.
+## Pravila
+Jedna skripta po odgovoru, odmah, stedi kvotu. Zasebna ljuska (ne izbacuje iz venv/Ubuntua), napredak, ciljani testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git, push ako uspije, izlaz u clipboard. Pipeline, ne knjige. Ne pitaj korisnika. Ne tvrdi neviden ishod.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-27 23:18 (HEAD d8c98fb)
 ## Stanje
 Naslovi poglavlja: DONE (d8c98fb). Nepostojece rijeci: FAILED.

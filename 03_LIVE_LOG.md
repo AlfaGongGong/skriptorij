@@ -323,3 +323,6 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 
 ## [2026-12-27 23:18] Claude: nepostojece rijeci
 **Status:** FAILED
+
+## [2026-12-27 23:19] Claude: nepostojece rijeci
+**Status:** DONE
