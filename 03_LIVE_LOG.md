@@ -317,3 +317,6 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 2026-12-27 03:34 broj poglavlja: ispravak broja koji iskace iz niza pri stiliziranju
 
 2026-12-27 18:38 (HEAD 4874195): classla modeli se skidaju kad ih nema (core/classla_provjera.py). Stanje na telefonu: classla radi. Plan popravaka (Faza 3) je zatvoren.
+
+## [2026-12-27 23:17] Claude: naslovi poglavlja
+**Status:** DONE

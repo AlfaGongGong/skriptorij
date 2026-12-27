@@ -1,3 +1,17 @@
+# HANDOFF 2026-12-27 23:17 (HEAD 0277bf8)
+## Stanje
+Naslovi poglavlja iz EN izvornika: DONE.
+- [x] Naslovi poglavlja
+- [ ] Nepostojece rijeci (core/dotjerivanje.py jos nije u repou)
+## Nalazi
+redni._RIJECI i _BROJ cuvaju osnove bez zadnjeg samoglasnika. Siri skup testova process_chunk ne zavrsi za 900 s.
+## Pravila
+Jedna skripta po odgovoru, odmah, bez trosenja kvote na dugo citanje. Skripta radi u zasebnoj ljusci (ne izbacuje iz venv/Ubuntua), pokazuje napredak, testira samo ciljano preko tools/test_usporedba.py, vraca stanje pri padu, na kraju azurira handoff i git, pusha ako uspije, kopira izlaz u clipboard. Popravlja se pipeline, ne knjige. Korisnik ne pise kod; ne pitaj ga. Ne tvrdi neviden ishod.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF — stanje 2026-12-27 18:38 (HEAD 4874195)
 ## Gdje sam stao
 2026-12-27 18:38 (HEAD 4874195): classla modeli se skidaju kad ih nema (core/classla_provjera.py). Stanje na telefonu: classla radi. Plan popravaka (Faza 3) je zatvoren.
