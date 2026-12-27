@@ -3033,6 +3033,13 @@ def run_epub_styler(
             _log("   -> " + _msg13c, "error")
             return {"ok": False, "error": _msg13c}
 
+    try:
+        from epub.redni import popravi_poglavlja
+        for _staro, _novo in popravi_poglavlja(poglavlja, files):
+            _log("   -> broj poglavlja ispravljen: %s -> %s" % (_staro, _novo), "warning")
+    except Exception:
+        logger.exception("[redni] broj poglavlja")
+
     _log("   -> %d dropcapa" % dropcaps, "tech")
 
     nas_path = (

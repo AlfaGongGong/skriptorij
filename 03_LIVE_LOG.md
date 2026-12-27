@@ -314,3 +314,4 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 
 2026-12-26 13:26: P32 i D03 oznaceni kao gotovi (commiti aa9e0d2, 0219d6f).
 2026-12-27 00:20 replike: navodnici usred odlomka -> novi red s crticom (gradnja EPUB-a)
+2026-12-27 03:34 broj poglavlja: ispravak broja koji iskace iz niza pri stiliziranju
