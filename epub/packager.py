@@ -454,7 +454,7 @@ def _finaliziraj_fix_epub(self):
             try:
                 _raw = _f.read_text(encoding="utf-8")
                 _soup = _BS_typo(_raw, "html.parser")
-                _changed = _tip_n(_soup) > 0
+                _changed = _tip_n(_soup, razdvoji=True) > 0
                 if _changed:
                     atomic_write_text(_f, str(_soup), encoding="utf-8")
                     n_typo += 1
@@ -652,7 +652,7 @@ def _spoji_chk_u_html(engine):
                 # 6. Dijalog: ASCII "..." → —
                 try:
                     from core.tipografija import normaliziraj_soup as _tip_n
-                    _tip_n(_tmp_soup)
+                    _tip_n(_tmp_soup, razdvoji=True)
                 except Exception:
                     logger.exception("[tipografija] packager")
 
@@ -706,7 +706,7 @@ def _spoji_chk_u_html(engine):
                 # Dijalog i na fajlovima bez .chk
                 try:
                     from core.tipografija import normaliziraj_soup as _tip_n
-                    _tip_n(soup)
+                    _tip_n(soup, razdvoji=True)
                 except Exception:
                     logger.exception("[tipografija] packager")
                 atomic_write_text(src, str(soup), encoding="utf-8")
@@ -748,7 +748,7 @@ def _spoji_chk_u_html(engine):
             # Dijalog posle ubacivanja (finalni prolaz)
             try:
                 from core.tipografija import normaliziraj_soup as _tip_n
-                _tip_n(soup)
+                _tip_n(soup, razdvoji=True)
             except Exception:
                 logger.exception("[tipografija] packager")
         except Exception:

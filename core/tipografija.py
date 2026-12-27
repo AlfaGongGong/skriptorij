@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import re
 
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +219,60 @@ def _blok(z):
     return z
 
 
+# ── replika usred odlomka → novi red s crticom ─────────────────────────────
+
+def _mjesto_replike(t):
+    """Indeks navodnika kojim usred odlomka počinje replika, inače None."""
+    lead = len(t) - len(t.lstrip())
+    if t[lead:lead + 1] in _OTVARACI or t[lead:lead + 1] in _CRTICE:
+        return None
+    i = lead + 1
+    while i < len(t):
+        if t[i] in _OTVARACI:
+            prije = t[:i].rstrip()
+            if prije and prije[-1] in _KRAJ_REC + ":,":
+                if _replike_u_crtice([(c, 0) for c in t[i:]]) is not None:
+                    return i
+            kraj = _kraj_citata(t, i)
+            if kraj == -1:
+                break
+            i = kraj
+        i += 1
+    return None
+
+
+def _razdvoji_replike(soup) -> int:
+    """Dijeli <p> ispred replike; umetnuti tagovi (<em>, <span>) se čuvaju."""
+    n = 0
+    red = [p for p in soup.find_all("p") if not p.find(_BLOK)]
+    while red:
+        p = red.pop()
+        cvorovi = _cvorovi(p)
+        i = _mjesto_replike("".join(str(c) for c in cvorovi))
+        if i is None:
+            continue
+        for node in cvorovi:
+            if i < len(node):
+                break
+            i -= len(node)
+        lijevo, desno = str(node)[:i].rstrip(), NavigableString(str(node)[i:])
+        node.insert_after(desno)
+        node.replace_with(NavigableString(lijevo))
+        dio = desno
+        roditelj = None
+        while roditelj is not p:
+            roditelj = dio.parent
+            klon = Tag(name=roditelj.name,
+                       attrs={k: v for k, v in roditelj.attrs.items() if k != "id"})
+            for x in [dio] + list(dio.next_siblings):
+                klon.append(x.extract())
+            roditelj.insert_after(klon)
+            dio = klon
+        red.append(dio)
+        n += 1
+    return n
+
+
 # ── enumeracija blokova ─────────────────────────────────────────────────────
 
 def _cvorovi(el):
@@ -244,8 +298,8 @@ def _grupe(soup):
 
 # ── javni API ───────────────────────────────────────────────────────────────
 
-def normaliziraj_soup(soup) -> int:
-    n = 0
+def normaliziraj_soup(soup, razdvoji=False) -> int:
+    n = _razdvoji_replike(soup) if razdvoji else 0
     for g in _grupe(soup):
         z = [(c, i) for i, t in enumerate(g) for c in str(t)]
         novi = _blok(z)

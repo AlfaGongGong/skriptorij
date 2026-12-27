@@ -2977,7 +2977,7 @@ def run_epub_styler(
                 _apostrof_fix(soup)
                 _navodnici_popravi(soup)
                 _ukloni_razmak_pred_zatvarajucim(soup)
-                _tip_norm(soup)
+                _tip_norm(soup, razdvoji=True)
                 _crtica_navodnik_kraj(soup)
             except Exception:
                 logger.exception("[tipografija] styler: normalizacija")
