@@ -2016,6 +2016,9 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
             finalno = sirovo
 
         # [S05] R2-10: zajednicke kapije (jedna kopija za lekturu i prijevod)
+        from core.naslovi import uskladi
+
+        finalno = uskladi(chunk, finalno)
         finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
         _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "lekturi")
         if _razlog is None:
@@ -2392,6 +2395,9 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         finalno = sirovo
 
     # [S05] R2-10: zajednicke kapije (jedna kopija za lekturu i prijevod)
+    from core.naslovi import uskladi
+
+    finalno = uskladi(chunk, finalno)
     finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
     _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "prijevodu")
     if _razlog is None:
