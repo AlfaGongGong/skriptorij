@@ -1,3 +1,18 @@
+# HANDOFF 2026-12-27 23:18 (HEAD d8c98fb)
+## Stanje
+Naslovi poglavlja: DONE (d8c98fb). Nepostojece rijeci: FAILED.
+- [x] Naslovi poglavlja
+- [ ] Nepostojece rijeci
+## Sljedece
+Prevesti par poglavlja, provjeriti naslove i "dotjerano" u logu. Iskljucivanje: BOOKLYFI_DOTJERAJ=0.
+Otvoreno: testovi process_chunk ne zavrse za 900 s; [[NEPREVEDENO: chunk 0]] u dva fajla knjige The Name of the Wind.
+## Pravila
+Jedna skripta po odgovoru, odmah, stedi kvotu. Zasebna ljuska (ne izbacuje iz venv/Ubuntua), napredak, ciljani testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git, push ako uspije, izlaz u clipboard. Pipeline, ne knjige. Ne pitaj korisnika. Ne tvrdi neviden ishod.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-27 23:17 (HEAD 0277bf8)
 ## Stanje
 Naslovi poglavlja iz EN izvornika: DONE.
@@ -170,7 +185,7 @@ FAZA 2 - razvrstavanje svih nalaza po važnosti
 - [x] K02 (HEAD b2dc35e) Raspored popravaka | iz DIJAGNOZA.txt napravi konkretne runove (popis R-id po runu) i zamijeni Fazu 3 ovog ledgera; nema koda; skripta na kraju upiše ledger u handoff i napravi DIJAGNOZA.txt za prvi popravak | 1 chat
 
 FAZA 3 - popravci (plan K02, 2026-12-16 10:03; 79 koraka, svi otvoreni R-id su u tocno jednom koraku)
-PREOSTALO: koraci 5 od 88 (zavrseno 83) | fiksevi 20 od 628 (zavrseno 608) | sljedeci: P32
+PREOSTALO: koraci 0 od 88 (zavrseno 88) | fiksevi 0 od 628 (zavrseno 628) | sljedeci: nema
 PRAVILA KORAKA: jedan korak = jedan odgovor = jedna skripta = rjesenje ili dio rjesenja; Claude prije skripte u jednom prolazu cita kod s GitHuba; nalaz koji je vec rijesen ili ga u kodu vise nema (R0-R11 su iz starijeg audita) preskace se uz zapis 'preskocen: vec rijeseno'; redoslijed P (visoke), S i B (srednje), M (mrtvi kod), T (testovi), C (niske), D (kozmetika); koraci s napomenom cekaju odluku korisnika (P02, P19, P22, M04).
 - [x] B00 (HEAD 9b718ab) Vec rijeseno u ranijim runovima, potvrdjeno testovima | R0-7, R1-11, R1-14, R1-4, R1-7, R1-8, R10a-1, R10a-10, R10a-11, R10a-12, R10a-2, R10a-24, R10a-26, R10a-27, R10a-29, R10a-3, R10a-30, R10a-31, R10a-32, R10a-5, R10a-6, R10a-7, R10a-8, R10a-9, R10b-17, R10b-18, R10b-19, R10c-7, R10c-8, R11a-22, R11b-10, R11b-11, R11b-12, R11b-13, R11b-14, R11b-15, R11b-16, R11b-6, R11b-7, R11b-8, R2-11, R2-5, R2-6, R2-8, R3-16, R3-25, R3-9, R4-1, R4-10, R4-12, R4-2, R4-3, R4-5, R4-6, R4-7, R4-8, R4-9, R5-10, R5-12, R5-13, R5-14, R5-15, R5-16, R5-18, R5-19, R5-3, R5-4, R5-6, R5-7, R5-8, R5-9, R6-18, R7-10, R7-11, R7-15, R7-17, R7-2, R7-26, R7-3, R8-21, R9-10, R9-13, R9-14, R9-16, R9-17, R9-18, R9-19, R9-2, R9-20, R9-3, R9-4, R9-5, R9-6, R9-7, R9-8, R9-9 | git log
 - [x] P01 (HEAD 1889e4f) Ključevi se više ne gase zbog 503 i blokiranog odgovora (HITNO, uzrok sporosti i 'Gemini zauzet') | R18e-1, R6-1, R18e-3, R6-4, R18e-6 | api_fleet.py, network/key_renewal.py

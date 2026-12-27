@@ -320,3 +320,6 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 
 ## [2026-12-27 23:17] Claude: naslovi poglavlja
 **Status:** DONE
+
+## [2026-12-27 23:18] Claude: nepostojece rijeci
+**Status:** FAILED
