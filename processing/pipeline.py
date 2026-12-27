@@ -2019,6 +2019,9 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         from core.naslovi import uskladi
 
         finalno = uskladi(chunk, finalno)
+        from core.dotjerivanje import dotjeraj
+
+        finalno = await dotjeraj(self, chunk, finalno, rel_glosar, file_name, chunk_idx)
         finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
         _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "lekturi")
         if _razlog is None:
@@ -2398,6 +2401,9 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
     from core.naslovi import uskladi
 
     finalno = uskladi(chunk, finalno)
+    from core.dotjerivanje import dotjeraj
+
+    finalno = await dotjeraj(self, chunk, finalno, rel_glosar, file_name, chunk_idx)
     finalno = _gate_cirilica(self, finalno, file_name, chunk_idx)
     _razlog = _kapija_en_rec(self, finalno, file_name, chunk_idx, "prijevodu")
     if _razlog is None:
