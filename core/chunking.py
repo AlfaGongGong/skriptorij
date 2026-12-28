@@ -21,6 +21,8 @@ warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 MAX_WORDS_DEFAULT = 500
+# ZNAKOVNI_LIMIT: puno oznaka uz malo rijeci (sadrzaj knjige) ne stane u izlaz modela
+MAX_CHARS = 9000
 
 
 class ChunkingError(ValueError):
@@ -215,7 +217,9 @@ def _grupisi_djecu(children: list, max_words: int) -> list:
                 trenutna.append(_html(child))
             continue
 
-        if w > max_words and (isinstance(child, Tag) or type(child) is NavigableString):
+        omot = (isinstance(child, Tag) and child.name in ("div", "section")
+                and not child.get("id") and len(str(child)) > MAX_CHARS)
+        if (w > max_words or omot) and (isinstance(child, Tag) or type(child) is NavigableString):
             pre = []
             if trenutna:
                 if br > 0:
@@ -251,7 +255,8 @@ def _grupisi_djecu(children: list, max_words: int) -> list:
                 grupe.append([d])
             continue
 
-        if br > 0 and br + w > max_words:
+        if br > 0 and (br + w > max_words
+                       or sum(map(len, trenutna)) + len(_html(child)) > MAX_CHARS):
             grupe.append(trenutna)
             trenutna = [_html(child)]
             br = w
