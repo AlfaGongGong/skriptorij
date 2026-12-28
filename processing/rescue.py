@@ -72,7 +72,7 @@ async def _spasi_od_sirovog(
                 kand
                 and not _je_placeholder(kand)
                 and _detektuj_en_ostatke(kand) <= 0.08
-                and not _detektuj_halucinaciju(chunk, kand)
+                and not _detektuj_halucinaciju(chunk, kand, "PREVODILAC")
             ):
                 self.log(
                     f"[{file_name}] Blok {chunk_idx}: ✅ Spašeno ({label_s}, temp={temp})",

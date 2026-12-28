@@ -2296,7 +2296,8 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
         if spas:
             finalno = spas
 
-    if _detektuj_halucinaciju(chunk, finalno):
+    # chunk je EN izvornik: HR je redovito duzi, pa granice prijevoda (ne lekture)
+    if _detektuj_halucinaciju(chunk, finalno, "PREVODILAC"):
         self.log(
             f"[{file_name}] Blok {chunk_idx}: ⚠️ Sumnja na halucinaciju — pokušavam rescue",
             "warning",
