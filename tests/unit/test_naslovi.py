@@ -11,3 +11,9 @@ def test_naslovi():
 def test_proza_ostaje():
     t = "<p>Vrati se na prvo poglavlje.</p>"
     assert uskladi("<p>CHAPTER TWO</p>", t) == t
+
+
+def test_ostecen_i_obrnut_naslov():
+    assert uskladi("<p>CHAPTER ELEVEN</p>", "<p>JANAESTO POGLAVLJE</p>") == "<p>JEDANAESTO POGLAVLJE</p>"
+    assert uskladi("<p>CHAPTER FIFTEEN</p>", "<p>POGLAVLJE PETNAESTO</p>") == "<p>PETNAESTO POGLAVLJE</p>"
+    assert uskladi("<p>CHAPTER TWO</p>", "<p>NOVO POGLAVLJE</p>") == "<p>NOVO POGLAVLJE</p>"

@@ -1,5 +1,6 @@
 """Broj u naslovu poglavlja racuna se iz EN izvornika, ne prepusta se modelu."""
 import re
+from difflib import get_close_matches
 
 from epub.redni import _BROJ, _RIJECI, _T
 
@@ -16,6 +17,10 @@ _HR = re.compile(
     r"|(?:poglavlje|glava)\s+\d{1,2}(?!\d)"
     r"|chapter\s+(?:%s))" % ("|".join(_T), _NUM), re.I)
 
+# i obrnuti red rijeci: "POGLAVLJE PETNAESTO"
+_HR = re.compile(_HR.pattern + r"|(?<!\w)(?:poglavlje|glava)\s+(?:%s)[oea](?!\w)" % "|".join(
+    w.replace(" ", r"\s+") for w in sorted(_BROJ, key=len, reverse=True)), re.I)
+
 
 def _broj(s):
     if s.isdigit():
@@ -27,8 +32,11 @@ def _nadji(html):
     for m in _HR.finditer(html):
         red = m["red"]
         # _BROJ cuva osnove: "devetnaest", "dvadeset pet"
-        if red and " ".join(red.lower().split())[:-1] not in _BROJ:
-            continue
+        if red:
+            osnova = " ".join(red.lower().split())[:-1]
+            # ostecen broj ("JANAESTO") priznaje se samo u naslovu velikim slovima
+            if osnova not in _BROJ and not (m[0].isupper() and get_close_matches(osnova, _BROJ, 1, 0.8)):
+                continue
         prije = html[:m.start()].rstrip()
         if not m[0].isupper() and prije and not prije.endswith(">"):
             continue  # spominjanje poglavlja usred recenice
