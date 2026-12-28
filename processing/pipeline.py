@@ -1740,6 +1740,14 @@ def _kapija_g3(self, chunk, finalno, rel_glosar, file_name, chunk_idx):
 def _kapija_prekinut(self, chunk, finalno, file_name, chunk_idx):
     """Tekst prekinut usred recenice."""
     if _je_prekinut_tekst(chunk, finalno):
+        # PREKINUT_POTPUN: cijeli prijevod bez tocke (naslovna, impressum) nije odsjecen
+        if not _je_odsjecen_html(finalno) and _plain_len(finalno) >= 0.95 * _plain_len(chunk):
+            self.log(
+                f"[{file_name}] Blok {chunk_idx}: nema interpunkcije na kraju, ali je duljina potpuna — prihvacam",
+                "warning",
+            )
+            _hr_oznaci(self, file_name, chunk_idx, "kraj bez interpunkcije (provjeri)", None, finalno)
+            return None
         self.log(
             f"[{file_name}] Blok {chunk_idx}: ✂️ Tekst prekinut (nema interpunkcije na kraju) — odbijam upis, pokušavam ponovo.",
             "warning",
