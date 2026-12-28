@@ -851,6 +851,14 @@ class QuotaTracker:
             mrtvi = {p: set(get_dead_models(p)) for p in pool_imena}
         except Exception:
             mrtvi = {}
+        # PARKIRANI_MODELI: http_client ih preskace, pa nisu dostupni ni za ovu provjeru
+        try:
+            from network.model_health import parkiran
+
+            for p, imena in pool_imena.items():
+                mrtvi[p] = set(mrtvi.get(p, ())) | {m for m in imena if parkiran(m)}
+        except Exception:
+            logger.debug("[quota_tracker] stanje parkiranih modela nije dostupno")
         trazeni = {str(p).upper() for p in provs} if provs else None
         with self._lock:
             stavke = list(self._providers.items())
