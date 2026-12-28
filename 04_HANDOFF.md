@@ -1,3 +1,15 @@
+# HANDOFF 2026-12-28 20:59
+## Stanje
+ZAKLJUCAK: probni prijevod prosao (The Name of the Wind, 0 NEPREVEDENO, bez apostrofa/cirilice/JSON ostataka).
+Ranjivosti: pip-audit nalazi samo torch 2.6.0 i protobuf 4.21.2; oba zakljucava classla 2.2.3 (najnovija), ne nadogradjivati.
+Testovi vec pisu dnevnik u privremenu mapu (tests/conftest.py).
+## LEDGER
+- [x] Pregled probnog prijevoda
+- [x] Testovi ne pisu u prave logs/
+- [x] Ranjivosti paketa (prihvacen rizik)
+
+---
+
 # HANDOFF 2026-12-28 13:41
 ## Stanje
 Probni prijevod pregledan skriptom; nalazi u DIJAGNOZA.txt (jos neanalizirani).
