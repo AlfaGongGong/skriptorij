@@ -389,6 +389,15 @@ class FleetManager:
         except Exception:
             saved = {}
 
+        # omotani oblik {"keys": [...]} i popis {"key": ...}: bez ovoga naziv polja postaje "kljuc"
+        for _p, _v in list(raw.items()):
+            if _p.upper() in AKTIVNI_PROVIDERI:
+                if isinstance(_v, dict) and "keys" in _v:
+                    _v = _v["keys"]
+                if isinstance(_v, list):
+                    _v = [x.get("key") if isinstance(x, dict) else x for x in _v]
+                raw[_p] = _v
+
         # GEMMA i GEMINI su odvojeni servisi — svaki ima svoj pool ključeva.
         # Vidi reviziju 2026-10-19. Ne spajamo ih više.
         # Fallback: ako GEMMA nema vlastite ključeve, koristi GEMINI
