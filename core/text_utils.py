@@ -96,7 +96,8 @@ def _smart_extract(raw: str) -> str:
     # Neki AI modeli (posebno manji) prate "NAVODNICI" pravilo premijerno i
     # koriste „..." i u JSON omotaču (ključevi, graničnici stringa), što
     # proizvodi nevaljani JSON. Normalizacijom omogućavamo uspješan json.loads.
-    _TYPO_Q = re.compile(r"[\u201e\u201c\u201d\u2018\u2019\u201a\u201b]")
+    # APOSTROF: samo dvostruki navodnici; apostrof (\u2019) je dio teksta
+    _TYPO_Q = re.compile(r"[\u201e\u201c\u201d]")
 
     for candidate in (raw, _TYPO_Q.sub('"', raw)):
         try:
@@ -133,11 +134,11 @@ def _smart_extract(raw: str) -> str:
     # 2026-10-24: \}? -> [\}]* (hvata i {{...}} dupli JSON)
     m = re.search(r'"finalno_polirano"\s*:\s*"(.+)"\s*[\}]*\s*$', raw_norm, re.DOTALL)
     if m:
-        return _unescape_json_fallback(m.group(1))
+        return _unescape_json_fallback(raw[m.start(1):m.end(1)])
 
     m = re.search(r'"korektura"\s*:\s*"(.+)"\s*[\}]*\s*$', raw_norm, re.DOTALL)
     if m:
-        return _unescape_json_fallback(m.group(1))
+        return _unescape_json_fallback(raw[m.start(1):m.end(1)])
 
     # 2026-11-01: AI ponekad vrati JSON omotač bez validnog JSON-a
     # (npr. '{"korektura": "<div..." odsječeno' ili '{"korektura: <div...'
