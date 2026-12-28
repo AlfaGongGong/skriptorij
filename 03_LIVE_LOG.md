@@ -332,3 +332,9 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 **Commits:** 9d5035b
 **Sto je uradeno:** Spasavanje i njegov test ispravljeni. prije palo 0/1594, poslije 0/1596 
 **Sljedeci korak:** prevesti par poglavlja i provjeriti log
+
+## [2026-12-28 00:52] [Claude] - oznaka NEPREVEDENO
+**Status:** PARTIAL
+**Commits:** e2ef381
+**Sto je uradeno:** Popravak spremljen i testiran; na knjizi nepotvrdjen.
+**Sljedeci korak:** ponoviti prijevod knjige s oznakom i provjeriti DIJAGNOZA.txt

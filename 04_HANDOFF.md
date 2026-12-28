@@ -1,3 +1,16 @@
+# HANDOFF 2026-12-28 00:52 (HEAD e2ef381)
+## Stanje
+Oznaka NEPREVEDENO: PARTIAL. Popravak spremljen i testiran; na knjizi nepotvrdjen.
+## LEDGER
+- [ ] Oznaka NEPREVEDENO ostaje u knjizi: dodan zadnji pokusaj po odlomcima (core/dovrsi_blok.py); POTVRDITI na stvarnoj knjizi, uzrok padanja bloka jos nepoznat (vidi DIJAGNOZA.txt)
+- [ ] Provjeriti naslove i "dotjerano" na novom prijevodu
+## NALAZI
+Oznaku upisuju: pipeline (svi provideri pali), workers (blok None; prekratak izlaz). Svi prolaze kroz results prije final_parts. Repo: AlfaGongGong/skriptorij.
+## Pravila
+Jedna skripta po odgovoru, zasebna ljuska, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git + push, izlaz u clipboard. Pipeline, ne knjige. Ne tvrdi neviden ishod. Koraci imaju kratke nazive.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
 # HANDOFF 2026-12-28 00:30 (HEAD 9d5035b)
 ## Stanje
 Spasavanje i testovi: DONE. Spasavanje i njegov test ispravljeni. prije palo 0/1594, poslije 0/1596 
