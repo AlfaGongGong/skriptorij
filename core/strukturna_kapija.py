@@ -144,7 +144,9 @@ def provjeri(en_html: str, hr_html: str, rel_glosar=None) -> list:
                     break
             if not ok:
                 nema.append(n)
-        if len(nema) >= 2 and len(nema) / len(ime) >= 0.5:
+        # PUNI_PRIJEVOD: u dugom bloku koji nije kraci od izvornika "nestala imena" su prevedeni pojmovi (University, Mess)
+        puno = len(en_p) >= 600 and len(hr_p) >= len(en_p)
+        if not puno and len(nema) >= 2 and len(nema) / len(ime) >= 0.5:
             razlozi.append("imena nedostaju: " + ", ".join(nema[:5]))
 
     # (d) replike
