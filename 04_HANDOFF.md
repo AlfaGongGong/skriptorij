@@ -1,3 +1,20 @@
+# HANDOFF 2026-12-28 00:30 (HEAD 9d5035b)
+## Stanje
+Spasavanje i testovi: DONE. Spasavanje i njegov test ispravljeni. prije palo 0/1594, poslije 0/1596 
+Naslovi poglavlja: DONE (d8c98fb). Nepostojece rijeci: DONE (6d71e8d).
+## LEDGER
+- [x] Nepotrebno spasavanje (HR usporeden s EN granicama lekture) i testovi koji zapinju
+- [ ] Provjeriti naslove i "dotjerano" na novom prijevodu (iskljucivanje: BOOKLYFI_DOTJERAJ=0)
+- [x] NEPREVEDENO chunk 0: dijagnostika 12-27 ga nije nasla ni u jednom fajlu repoa osim u tekstu handoffa
+## NALAZI
+Spasavanje (processing/rescue.py) zove _call_single_provider mimo _call_ai_engine. Repo je javni: AlfaGongGong/skriptorij (Claude ga klonira i testira kod sebe).
+## Sljedece
+Prevesti par poglavlja i pogledati log: rjedje "Sumnja na halucinaciju", naslovi, "dotjerano".
+## Pravila
+Jedna skripta po odgovoru, odmah, stedi kvotu. Zasebna ljuska (ne izbacuje iz venv/Ubuntua), napredak, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git, push ako uspije, izlaz u clipboard. Pipeline, ne knjige. Ne pitaj korisnika. Ne tvrdi neviden ishod. Koraci imaju kratke nazive, ne sifre.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
 # HANDOFF 2026-12-27 23:19 (HEAD 6d71e8d)
 ## Stanje
 Naslovi poglavlja: DONE (d8c98fb). Nepostojece rijeci: DONE.

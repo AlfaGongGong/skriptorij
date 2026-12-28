@@ -326,3 +326,9 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 
 ## [2026-12-27 23:19] Claude: nepostojece rijeci
 **Status:** DONE
+
+## [2026-12-28 00:30] [Claude] - spasavanje i testovi
+**Status:** DONE
+**Commits:** 9d5035b
+**Sto je uradeno:** Spasavanje i njegov test ispravljeni. prije palo 0/1594, poslije 0/1596 
+**Sljedeci korak:** prevesti par poglavlja i provjeriti log
