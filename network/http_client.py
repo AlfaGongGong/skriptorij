@@ -1101,7 +1101,7 @@ async def _call_gemini_with_full_rotation(
                 )
                 if _slob is None:
                     self.log(
-                        f"[GEMINI] ključ ...{key[-4:]}: svi modeli u dnevnom limitu — preskačem",
+                        f"[GEMINI] ključ ...{key[-4:]}: nijedan model nije dostupan (dnevni limit ili parkiran) — preskačem",
                         "warning",
                     )
                     break
@@ -1495,7 +1495,7 @@ async def _call_gemma_with_rotation(
                 if _slob is None:
                     _f12_razlozi[key[-4:]] = "RPD-svi-modeli"  # F12
                     self.log(
-                        f"[GEMMA] ključ ...{key[-4:]}: svi modeli u dnevnom limitu — preskačem",
+                        f"[GEMMA] ključ ...{key[-4:]}: nijedan model nije dostupan (dnevni limit ili parkiran) — preskačem",
                         "warning",
                     )
                     break

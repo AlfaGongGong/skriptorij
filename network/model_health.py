@@ -75,13 +75,35 @@ def _spremi(sila: bool = False) -> None:
         logger.debug("[MODEL_HEALTH] spremanje nije uspjelo", exc_info=True)
 
 
+def _ostali(model: str):
+    """Ostali modeli istog poola; None ako model nije ni u jednom."""
+    try:
+        from config.ai_config import GEMMA_MODEL_POOL, GOOGLE_MODEL_POOL
+
+        for pool in (GOOGLE_MODEL_POOL, GEMMA_MODEL_POOL):
+            imena = [x["model"] for x in pool]
+            if model in imena:
+                return [x for x in imena if x != model]
+    except Exception:
+        logger.debug("[MODEL_HEALTH] pool nije dostupan", exc_info=True)
+    return None
+
+
 def parkiran(model: str) -> bool:
     if not _ukljuceno():
         return False
     with _LOCK:
         _ucitaj()
-        s = _stanje.get(model)
-        return bool(s and float(s.get("until", 0.0)) > time.time())
+        now = time.time()
+
+        def _park(m):
+            return float((_stanje.get(m) or {}).get("until", 0.0)) > now
+
+        if not _park(model):
+            return False
+        # NIKAD_SVI: parkiranje vrijedi samo dok u istom poolu postoji drugi model
+        ostali = _ostali(model)
+        return ostali is None or any(not _park(m) for m in ostali)
 
 
 def zabiljezi(model: str, ok: bool, vrsta: str = "", kljuc: str = "") -> None:
