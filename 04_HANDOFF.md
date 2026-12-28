@@ -1,3 +1,19 @@
+# HANDOFF 2026-12-28 06:02 (HEAD 02a0f78)
+## Stanje
+Naslovi u sadrzaju DIO 1/2: DONE. prije palo 0/1618, poslije 0/1619. Na knjizi nepotvrdjeno.
+## LEDGER
+- [ ] Potvrditi na knjizi: nema oznake dok su kljucevi slobodni; nema „ umjesto apostrofa; manje odbijanja
+- [ ] Sadrzaj knjige DIO 2/2: naslov "The Name of the Wind" ostao engleski
+- [ ] Testovi pisu u pravi logs/sistem_*.log (chapter001 redci)
+- [ ] G3 "replike" lazna odbijanja (split_051 blok 8: EN 2, HR 6)
+- [ ] Provjeriti "dotjerano"
+## Pravila
+Jedna skripta po odgovoru, zasebna ljuska, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git + push. Pipeline, ne knjige. Ne tvrdi neviden ishod. Koraci imaju kratke nazive.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-28 00:52 (HEAD e2ef381)
 ## Stanje
 Oznaka NEPREVEDENO: PARTIAL. Popravak spremljen i testiran; na knjizi nepotvrdjen.

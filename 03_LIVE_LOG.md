@@ -338,3 +338,8 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 **Commits:** e2ef381
 **Sto je uradeno:** Popravak spremljen i testiran; na knjizi nepotvrdjen.
 **Sljedeci korak:** ponoviti prijevod knjige s oznakom i provjeriti DIJAGNOZA.txt
+
+## [2026-12-28 06:02] Claude: naslovi u sadrzaju DIO 1/2
+**Status:** DONE
+**Commits:** 02a0f78
+**Sljedeci korak:** DIO 2/2
