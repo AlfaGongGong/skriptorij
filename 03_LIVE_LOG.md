@@ -343,3 +343,8 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 **Status:** DONE
 **Commits:** 02a0f78
 **Sljedeci korak:** DIO 2/2
+
+## [2026-12-28 07:27] Claude: testovi i dnevnik
+**Status:** DONE
+**Commits:** ce22a9b
+**Sljedeci korak:** G3 replike

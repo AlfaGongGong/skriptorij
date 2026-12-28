@@ -1,3 +1,20 @@
+# HANDOFF 2026-12-28 07:27 (HEAD ce22a9b)
+## Stanje
+Testovi i dnevnik: DONE. prije palo 0/1619, poslije 0/1619; redaka chapter001 u pravom dnevniku: prije 702, poslije 702
+Sadrzaj knjige: zatvoren. Dvostruke stavke nema (prvo je docTitle u toc.ncx); engleski naslov ostaje po odluci korisnika.
+## LEDGER
+- [ ] Potvrditi na knjizi: nema oznake dok su kljucevi slobodni; nema „ umjesto apostrofa; manje odbijanja
+- [x] Sadrzaj knjige
+- [x] Testovi pisu u pravi logs/sistem_*.log
+- [ ] G3 "replike" lazna odbijanja (split_051 blok 8: EN 2, HR 6)
+- [ ] Provjeriti "dotjerano"
+## Pravila
+Jedna skripta po odgovoru, zasebna ljuska, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git + push. Pipeline, ne knjige. Ne tvrdi neviden ishod. Koraci imaju kratke nazive.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-28 06:02 (HEAD 02a0f78)
 ## Stanje
 Naslovi u sadrzaju DIO 1/2: DONE. prije palo 0/1618, poslije 0/1619. Na knjizi nepotvrdjeno.
