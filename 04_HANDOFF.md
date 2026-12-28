@@ -1,3 +1,18 @@
+# HANDOFF 2026-12-28 09:52
+## Stanje
+Kljucevi DONE (dva izvoza): GEMINI 15 ispravnih, GROQ 2, GEMMA isto kao GEMINI. Vrijednosti se ne zapisuju.
+Mape (samo brojevi):
+skriptorij: {'GEMINI': 15, 'GROQ': 2, 'GEMMA': 15}, git=True, stvarna putanja /root/skriptorij/dev_api.json
+Skriptorij: nema dev_api.json
+Paznja: git repo je ~/skriptorij (malo s); skripte ne smiju prvo otvarati ~/Skriptorij.
+## LEDGER
+- [ ] Kljucevi: ostali izvozi ili novi Groq kljucevi
+- [ ] Potvrditi na knjizi: nema oznake dok su kljucevi slobodni; nema „ umjesto apostrofa; manje odbijanja
+- [ ] G3 "replike" lazna odbijanja (split_051 blok 8: EN 2, HR 6)
+- [ ] Provjeriti "dotjerano"
+
+---
+
 # HANDOFF 2026-12-28 07:27 (HEAD ce22a9b)
 ## Stanje
 Testovi i dnevnik: DONE. prije palo 0/1619, poslije 0/1619; redaka chapter001 u pravom dnevniku: prije 702, poslije 702

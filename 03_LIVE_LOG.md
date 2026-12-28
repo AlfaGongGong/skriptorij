@@ -348,3 +348,7 @@ qualities.qa_flags radi samo nad aktivnom knjigom (ili ?file=), ocjene cita jedn
 **Status:** DONE
 **Commits:** ce22a9b
 **Sljedeci korak:** G3 replike
+
+## [2026-12-28 09:52] Claude: kljucevi i handoff u pravoj mapi
+skriptorij: {'GEMINI': 15, 'GROQ': 2, 'GEMMA': 15}, git=True, stvarna putanja /root/skriptorij/dev_api.json
+Skriptorij: nema dev_api.json
