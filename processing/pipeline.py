@@ -1769,6 +1769,12 @@ async def process_chunk_with_ai(self, chunk, prev_ctx, next_ctx, chunk_idx, file
       5. Quality scoring
       6. .chk upis
     """
+    # BEZ_TEKSTA: samo slika/ornament/broj: nema sto prevoditi, model bi vratio meta-odgovor
+    if not re.search(r"[^\W\d_]", BeautifulSoup(chunk, "html.parser").get_text()):
+        _chk_write(self, file_name, chunk_idx, chunk, chunk_for_hash=chunk)
+        self.global_done_chunks += 1
+        return chunk, "BEZ_TEKSTA"
+
     force_reprocess = getattr(self, "_force_reprocess", False)
 
     # 2026-10-24 B4b: glosar_hash pre cache check-a (za keš validaciju po glosaru)
