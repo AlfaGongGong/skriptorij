@@ -1,3 +1,18 @@
+# HANDOFF 2026-12-28 10:06 (HEAD 9f0070e)
+## Stanje
+Lazna odbijanja replika: popravljeno u kodu i testirano (prije palo 0/1619, poslije 0/1621). Na knjizi nepotvrdjeno; split_051 blok 8 nije pregledan.
+## LEDGER
+- [ ] Kljucevi: ostali izvozi ili novi Groq kljucevi
+- [ ] Potvrditi na knjizi: nema oznake dok su kljucevi slobodni; nema „ umjesto apostrofa; manje odbijanja; nema odbijanja "replike"
+- [x] G3 replike lazna odbijanja (HEAD 9f0070e)
+- [ ] Provjeriti "dotjerano" (isjecci loga u DIJAGNOZA.txt)
+## Pravila
+Jedna skripta po odgovoru, zasebna ljuska, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git + push. Pipeline, ne knjige. Ne tvrdi neviden ishod. Koraci imaju kratke nazive.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-28 09:52
 ## Stanje
 Kljucevi DONE (dva izvoza): GEMINI 15 ispravnih, GROQ 2, GEMMA isto kao GEMINI. Vrijednosti se ne zapisuju.
