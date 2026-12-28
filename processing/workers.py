@@ -909,6 +909,10 @@ async def process_single_file_worker(self, file_path):
         except Exception:
             pass
         return
+    # zadnji pokusaj po odlomcima prije oznake NEPREVEDENO
+    from core.dovrsi_blok import dovrsi_sve
+
+    await dovrsi_sve(self, chunks, results, file_name)
     final_parts = []
     for i, (res, _eng) in enumerate(results):
         if res is None:
