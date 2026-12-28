@@ -1,3 +1,13 @@
+# HANDOFF 2026-12-28 13:41
+## Stanje
+Probni prijevod pregledan skriptom; nalazi u DIJAGNOZA.txt (jos neanalizirani).
+## LEDGER
+- [ ] Analizirati DIJAGNOZA.txt i popraviti pipeline
+- [ ] Testovi ne smiju pisati u prave logs/
+- [ ] Ranjivosti paketa
+
+---
+
 # HANDOFF 2026-12-28 10:29 (HEAD dc69aba)
 ## Stanje
 Replike (govor usred odlomka): popravljeno, 0d10740, na knjizi nepotvrdjeno.
