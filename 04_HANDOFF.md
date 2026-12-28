@@ -1,3 +1,18 @@
+# HANDOFF 2026-12-28 10:29 (HEAD dc69aba)
+## Stanje
+Replike (govor usred odlomka): popravljeno, 0d10740, na knjizi nepotvrdjeno.
+"dotjerano" i uzorak odbijenih replika sada idu u logs/sistem_*.log (prije palo 0/1621, poslije 0/1622).
+## LEDGER
+- [ ] Prevesti par poglavlja pa u logu provjeriti: "dotjerivanje", "G3 uzorak replika" (slucaj EN 4, HR 2), NEPREVEDENO, apostrofi
+- [ ] Kljucevi: ostali izvozi ili novi Groq kljucevi
+- [ ] Ranjivosti paketa (GitHub Dependabot: 12, od toga 4 visoke); popis paketa u DIJAGNOZA.txt
+## Pravila
+Jedna skripta po odgovoru, zasebna ljuska, testovi preko tools/test_usporedba.py, vracanje pri padu, handoff + git + push. Pipeline, ne knjige. Ne tvrdi neviden ishod. Koraci imaju kratke nazive.
+## IMPERATIV v12
+NE MORAS SE USTEZATI TRAZITI STA GOD OD KODA, DOBICES. ALI GLEDAJ DA JE U STO MANJE PROLAZA.
+
+---
+
 # HANDOFF 2026-12-28 10:06 (HEAD 9f0070e)
 ## Stanje
 Lazna odbijanja replika: popravljeno u kodu i testirano (prije palo 0/1619, poslije 0/1621). Na knjizi nepotvrdjeno; split_051 blok 8 nije pregledan.

@@ -106,3 +106,10 @@
 **Sto je uradjeno:** govor usred odlomka vise ne obara blok; prije palo 0/1619, poslije 0/1621
 **Sto je ostalo:** potvrda na knjizi, "dotjerano"
 **Sljedeci korak:** provjera "dotjerano"
+
+## [2026-12-28 10:29] [Claude] Dnevnik dotjerivanja i replika
+**Status:** DONE
+**Commits:** dc69aba
+**Sto je uradjeno:** ishod dotjerivanja i uzorak replika idu u datoteku; prije palo 0/1621, poslije 0/1622
+**Sto je ostalo:** provjera na knjizi, ranjivosti paketa
+**Sljedeci korak:** prijevod par poglavlja
