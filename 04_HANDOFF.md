@@ -1,3 +1,16 @@
+# HANDOFF 2026-12-28 21:12 PLAN REFAKTORINGA
+## Stanje
+Dogovoreno: razbiti monolite u module, na kraju i sucelje u React. Plan u REFAKTOR.md, kod jos nije diran.
+Stare neoznacene R stavke: 238, od toga 192+14 u zatvorenim koracima (nisu otkvacene), 29 mrtvi kod (preskoceno), 1 odbacena, 2 bez koraka.
+Od te 2: R13b-4 rijesen (usporedba pocetka naslova), R13b-6 i dalje u kodu (epub/styler.py, _is_valid_title).
+"U zatvorenom koraku" znaci prema ledgeru, ne ponovo provjereno u kodu.
+## LEDGER
+- [ ] R13b-6: naslov koji pocinje sa "Za ", "Uvod", "Predgovor" ne smije se odbaciti
+- [ ] R17-12: govorni proxy pamti lose kljuceve
+- [ ] Refaktor F0 (vidi REFAKTOR.md)
+
+---
+
 # HANDOFF 2026-12-28 20:59
 ## Stanje
 ZAKLJUCAK: probni prijevod prosao (The Name of the Wind, 0 NEPREVEDENO, bez apostrofa/cirilice/JSON ostataka).
