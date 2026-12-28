@@ -1,12 +1,15 @@
 """Zajednicka priprema testova: bez mreze i main.py uvezen prije prvog zahtjeva."""
 import os
 import socket
+import tempfile
 
 import pytest
 
 # main.py dodaje rutu na app; mora se uvesti prije nego neki test posalje prvi zahtjev
 # (inace Flask baca "setup method 'route' can no longer be called"). Uvoz postavlja
 # i varijable okoline, pa se one vracaju na staro.
+if not os.environ.get("BOOKLYFI_LOG_DIR"):
+    os.environ["BOOKLYFI_LOG_DIR"] = tempfile.mkdtemp(prefix="booklyfi_testlog_")
 _okolina = dict(os.environ)
 import main  # noqa: E402, F401
 

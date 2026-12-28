@@ -31,7 +31,8 @@ from pathlib import Path
 # ── Putanja do log direktorija ────────────────────────────────────────────────
 # logs/ direktorij u korijenu projekta (parent od config/)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
-_LOG_DIR = _PROJECT_ROOT / "logs"
+# testovi preusmjeravaju dnevnik da ne pisu u pravi logs/
+_LOG_DIR = Path(os.environ.get("BOOKLYFI_LOG_DIR") or _PROJECT_ROOT / "logs")
 
 try:
     _LOG_DIR.mkdir(parents=True, exist_ok=True)
