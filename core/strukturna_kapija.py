@@ -153,7 +153,10 @@ def provjeri(en_html: str, hr_html: str, rel_glosar=None) -> list:
     if p_en >= 3:
         re_en = sum(1 for p in _paragrafi(en_html) if p.startswith(_REPLIKA_EN))
         re_hr = sum(1 for p in _paragrafi(hr_html) if p.startswith(_REPLIKA_HR))
-        if abs(re_en - re_hr) > max(1, re_en // 5):
+        # navod usred EN odlomka smije u HR postati zaseban redak s crticom
+        navodi = en_p.count("\u201c") + en_p.count("\u2018") + en_p.count('"') // 2
+        prag = max(1, re_en // 5)
+        if re_en - re_hr > prag or re_hr - max(re_en, navodi) > prag:
             razlozi.append("replike EN %d, HR %d" % (re_en, re_hr))
 
     # (e) negacije
