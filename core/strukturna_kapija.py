@@ -5,6 +5,7 @@ provjeri(en_html, hr_html, rel_glosar) vraca listu razloga (prazna = prolazi):
 Konzervativne granice: kapija odbija najvise 2 puta pa prihvaca (fail-open, _kapija_odbij).
 """
 import html as _html
+import logging
 import re
 
 _P_RX = re.compile(r"<p[\s>]", re.I)
@@ -158,6 +159,11 @@ def provjeri(en_html: str, hr_html: str, rel_glosar=None) -> list:
         prag = max(1, re_en // 5)
         if re_en - re_hr > prag or re_hr - max(re_en, navodi) > prag:
             razlozi.append("replike EN %d, HR %d" % (re_en, re_hr))
+            logging.getLogger("skriptorij.audit").warning(
+                "G3 uzorak replika | EN: %s | HR: %s",
+                " / ".join(p[:30] for p in _paragrafi(en_html))[:900],
+                " / ".join(p[:30] for p in _paragrafi(hr_html))[:900],
+            )
 
     # (e) negacije
     n_en, n_hr = len(_NEG_EN.findall(en_p)), len(_NEG_HR.findall(hr_p))

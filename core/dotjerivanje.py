@@ -9,6 +9,7 @@ from core.oov_kapija import _nepoznate, rijeci
 
 logger = logging.getLogger(__name__)
 MAX_RIJECI = 25
+_DNEVNIK = logging.getLogger("skriptorij.audit")  # warning ide u logs/sistem_*.log
 _OZNAKE = re.compile(r"(<!--.*?-->|<[^>]*>)", re.S)
 _SUSTAV = (
     "Ti si hrvatski lektor. Dobit ces rijeci iz prijevoda kojih nema u rjecniku, s kontekstom i engleskim "
@@ -35,8 +36,12 @@ async def dotjeraj(engine, izvor, finalno, glosar, file_name, chunk_idx):
         return finalno
     try:
         lose = await asyncio.to_thread(_sumnjive, izvor, glosar, finalno)
-        if not lose or len(lose) > MAX_RIJECI:
-            return finalno  # previse nepoznatih: to je posao OOV kapije
+        if not lose:
+            return finalno
+        if len(lose) > MAX_RIJECI:
+            _DNEVNIK.warning("[%s] Blok %s: dotjerivanje preskoceno, %d nepoznatih", file_name, chunk_idx, len(lose))
+            return finalno  # posao OOV kapije
+        broj = 0
         tekst = " ".join(_OZNAKE.sub(" ", finalno).split())
         stavke = []
         for w in lose:
@@ -57,7 +62,10 @@ async def dotjeraj(engine, izvor, finalno, glosar, file_name, chunk_idx):
             if await asyncio.to_thread(_nepoznate, sorted({w.lower() for w in rijeci(nova)})):
                 continue
             finalno = _zamijeni(finalno, stara, nova)
+            broj += 1
+            _DNEVNIK.warning("[%s] Blok %s: dotjerano %s -> %s", file_name, chunk_idx, stara, nova)
             engine.log("[%s] Blok %s: dotjerano %s -> %s" % (file_name, chunk_idx, stara, nova), "tech")
+        _DNEVNIK.warning("[%s] Blok %s: dotjerivanje: nepoznatih %d, ispravljeno %d", file_name, chunk_idx, len(lose), broj)
     except Exception as e:
-        logger.warning("dotjerivanje preskoceno: %s: %s", type(e).__name__, e)
+        _DNEVNIK.warning("dotjerivanje preskoceno: %s: %s", type(e).__name__, e)
     return finalno
