@@ -1178,7 +1178,7 @@ async def _call_gemini_with_full_rotation(
                     return content, f"GEMINI-{current_model}"
                 reason = _diagnose_empty_gemini_response(data)
                 self.log(
-                    f"[GEMINI] {current_model} prazan odgovor — {reason}", "warning"
+                    f"[GEMINI] {current_model} prazan odgovor — {reason} (max_tokens={max_tokens}, ulaz={len(user_prompt or '')}c, usage={data.get('usageMetadata')})", "warning"
                 )
 
                 # F0.19: MAX_TOKENS — boost max_tokens i retry isti kljuc/model
@@ -2374,7 +2374,8 @@ try:
                         _mh.zabiljezi(model, True)
                     else:
                         razlog = _diagnose_empty_gemini_response(data)
-                        if not any(r in razlog for r in ("PROHIBITED", "SAFETY", "BLOCK")):
+                        # ODREZAN_NIJE_KVAR: MAX_TOKENS je budzet zahtjeva, ne zdravlje modela
+                        if not any(r in razlog for r in ("PROHIBITED", "SAFETY", "BLOCK", "MAX_TOKENS", "RECITATION")):
                             _mh.zabiljezi(model, False, "prazno", key)
         except Exception:
             pass
