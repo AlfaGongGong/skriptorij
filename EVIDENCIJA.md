@@ -2,8 +2,8 @@
 
 | | Zavrseno | Preostalo | Ukupno | % |
 |---|---:|---:|---:|---:|
-| Koraci | 87 | 1 | 88 | 99 |
-| Fiksevi | 626 | 2 | 628 | 99 |
+| Koraci | 88 | 0 | 88 | 100 |
+| Fiksevi | 628 | 0 | 628 | 100 |
 
 ## Po koracima
 
