@@ -125,3 +125,9 @@
 **Commits:** 393e4e7
 **Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
 **Sljedeci korak:** sljedeca tema ruta iz app.py
+
+## [2026-12-31 20:01] [Claude] rute ocjena kvalitete u zaseban modul
+**Status:** DONE
+**Commits:** 2900a46
+**Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
+**Sljedeci korak:** rute preuzimanja iz app.py
