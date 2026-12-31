@@ -119,3 +119,9 @@
 **Commits:** 7903b85
 **Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
 **Sljedeci korak:** sljedeca tema ruta iz app.py
+
+## [2026-12-31 19:10] [Claude] rute revizije blokova u zaseban modul
+**Status:** DONE
+**Commits:** 393e4e7
+**Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
+**Sljedeci korak:** sljedeca tema ruta iz app.py
