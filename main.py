@@ -284,7 +284,7 @@ def tts_gemini_endpoint():
             return jsonify({"error": "Nema Gemini kljuceva"}), 400
         if not _tts.ffmpeg_dostupan():
             return jsonify({"error": "ffmpeg nije instaliran (pkg install ffmpeg)"}), 503
-        pcm, rate, greska = _tts.zovi_gemini_tts(text, data.get("voice"), keys)
+        pcm, rate, greska = _tts.zovi_gemini_tts(text, data.get("voice"), keys, pamcenje=_tts.PAMCENJE)
         if greska:
             return jsonify({"error": "Svi kljucevi pali", "last": greska}), 502
         mp3 = _tts.pcm_u_mp3(pcm, rate)

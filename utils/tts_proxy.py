@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -79,7 +81,7 @@ def ucitaj_kljuceve(iz_zahtjeva, config_path) -> list:
                 kljucevi = [k for k in (_kao_kljuc(x) for x in gem) if k]
         except (OSError, ValueError):
             kljucevi = []
-    return kljucevi[:MAX_KLJUCEVA]
+    return kljucevi
 
 
 def _tijelo(text: str, glas: str) -> dict:
@@ -103,7 +105,56 @@ def _izvuci_audio(odgovor: dict):
     return None, None
 
 
-def zovi_gemini_tts(text, voice, kljucevi, model=None, timeout=30, _otvori=None):
+class Pamcenje:
+    """Rotacija kljuceva i kratko pamcenje losih (samo u memoriji procesa)."""
+
+    def __init__(self, sat=time.time):
+        self._sat = sat
+        self._do = {}
+        self._pocetak = 0
+        self._brava = threading.Lock()
+
+    def poredak(self, kljucevi) -> list:
+        """[(indeks, kljuc)] od sljedeceg na redu; ako su svi losi, onaj koji se prvi oslobadja."""
+        with self._brava:
+            n = len(kljucevi)
+            if not n:
+                return []
+            sad = self._sat()
+            svi = [((self._pocetak + j) % n, kljucevi[(self._pocetak + j) % n]) for j in range(n)]
+            dobri = [(i, k) for i, k in svi if self._do.get(k, 0) <= sad]
+            return dobri or [min(svi, key=lambda x: self._do.get(x[1], 0))]
+
+    def lose(self, kljuc, sekundi):
+        if sekundi > 0:
+            with self._brava:
+                self._do[kljuc] = self._sat() + sekundi
+
+    def dobar(self, kljuc, indeks):
+        with self._brava:
+            self._do.pop(kljuc, None)
+            self._pocetak = indeks + 1
+
+
+PAMCENJE = Pamcenje()
+
+
+def _koliko_preskociti(e) -> float:
+    """Sekunde preskakanja kljuca nakon HTTP greske; 0 = greska nije do kljuca."""
+    try:
+        tijelo = e.read().decode("utf-8", "ignore")
+    except Exception:
+        tijelo = ""
+    if e.code == 429:
+        from network.quota_tracker import je_dnevni_limit, sekundi_do_reseta
+
+        return sekundi_do_reseta() if je_dnevni_limit(tijelo) else 60.0
+    if e.code in (401, 403) or (e.code == 400 and ("API_KEY_INVALID" in tijelo or "API key not valid" in tijelo)):
+        return 6 * 3600.0
+    return 0.0
+
+
+def zovi_gemini_tts(text, voice, kljucevi, model=None, timeout=30, _otvori=None, pamcenje=None):
     """Vraca (pcm, rate, None) ili (None, None, poruka_zadnje_greske).
 
     Custom glas (voice_*) nikad nije bio proban protiv API-ja (nepotvrdjeno):
@@ -113,7 +164,8 @@ def zovi_gemini_tts(text, voice, kljucevi, model=None, timeout=30, _otvori=None)
     glas = odaberi_glas(voice)
     url = GEMINI_URL.format(model=model or model_tts())
     zadnja = "nema kljuceva"
-    for i, kljuc in enumerate(kljucevi):
+    redom = pamcenje.poredak(kljucevi) if pamcenje else list(enumerate(kljucevi))
+    for i, kljuc in redom[:MAX_KLJUCEVA]:
         for pokusaj in (0, 1):
             try:
                 req = urllib.request.Request(
@@ -126,6 +178,8 @@ def zovi_gemini_tts(text, voice, kljucevi, model=None, timeout=30, _otvori=None)
                     odgovor = json.loads(r.read().decode("utf-8"))
                 pcm, rate = _izvuci_audio(odgovor)
                 if pcm:
+                    if pamcenje:
+                        pamcenje.dobar(kljuc, i)
                     return pcm, rate, None
                 zadnja = f"K{i + 1}: nema audio"
                 break
@@ -134,6 +188,8 @@ def zovi_gemini_tts(text, voice, kljucevi, model=None, timeout=30, _otvori=None)
                 if e.code == 400 and glas.startswith("voice_") and pokusaj == 0:
                     glas = "Kore"
                     continue
+                if pamcenje:
+                    pamcenje.lose(kljuc, _koliko_preskociti(e))
                 break
             except Exception as e:  # mreza, JSON, ...
                 zadnja = f"K{i + 1}: {type(e).__name__}: {str(e)[:80]}"

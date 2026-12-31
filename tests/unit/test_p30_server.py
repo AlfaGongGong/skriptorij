@@ -228,3 +228,21 @@ def test_int_okolina(monkeypatch):
     assert s._int_okolina("X_P30_PORT", 8080) == 9090
     monkeypatch.delenv("X_P30_PORT")
     assert s._int_okolina("X_P30_PORT", 8080) == 8080
+
+
+def test_pamcenje_preskace_iscrpljen_kljuc_i_rotira():
+    from utils import tts_proxy as t
+    p = t.Pamcenje(sat=lambda: 1000.0)
+    kljucevi = ["K" * 20, "L" * 20, "M" * 20]
+    pcm, _, greska = t.zovi_gemini_tts(
+        "t", "Kore", kljucevi, _otvori=_niz(_http(429), _audio()), pamcenje=p)
+    assert pcm and greska is None
+    assert [i for i, _ in p.poredak(kljucevi)] == [2, 1]
+
+
+def test_pamcenje_kad_su_svi_losi_uzima_prvog_slobodnog():
+    from utils import tts_proxy as t
+    p = t.Pamcenje(sat=lambda: 1000.0)
+    p.lose("K" * 20, 500)
+    p.lose("L" * 20, 100)
+    assert p.poredak(["K" * 20, "L" * 20]) == [(1, "L" * 20)]
