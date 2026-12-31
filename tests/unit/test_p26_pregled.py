@@ -47,13 +47,25 @@ def test_tekst_iz_chk():
     assert tekst_iz_chk('{"finalno_polirano": "", "tekst": "Pravi prijevod."}') == "Pravi prijevod."
 
 
-def test_app_zakljucavanje_validacija_i_sintaksa():
-    src = open(os.path.join(KORIJEN, "app.py"), encoding="utf-8").read()
-    ast.parse(src)
+def test_rute_revizije_validacija_i_upis(tmp_path, monkeypatch):
+    import app as A
+
+    monkeypatch.setattr(A, "_chk_dir", lambda book: tmp_path)
+    monkeypatch.setattr(A, "_aktivna_knjiga", lambda: "k.epub")
+    monkeypatch.setattr(A, "SHARED_STATS", {})
+    app = A.create_app()
+    pravila = [r.rule for r in app.url_map.iter_rules()]
+    for p in ("/api/epub_preview", "/api/epub_text/<path:book>", "/api/epub_plain/<path:book>"):
+        assert pravila.count(p) == 1
+
+    chk = tmp_path / "a.chk"
+    chk.write_text("Staro.", "utf-8")
+    c = app.test_client()
+    r = c.post("/api/review/chunk/a", json={"text": "   "})
+    assert r.status_code == 400 and "ne smije biti prazan" in r.get_json()["error"]
+    assert chk.read_text("utf-8") == "Staro."
+    assert c.post("/api/review/chunk/a", json={"text": "Novo."}).status_code == 200
+    assert chk.read_text("utf-8") == "Novo."
+    assert json.loads((tmp_path / "quality_scores.json").read_text("utf-8"))["a"] == 10.0
+    src = open(os.path.join(KORIJEN, "api", "routes", "revizija_blokova.py"), encoding="utf-8").read()
     assert "_QS_LOCK as _qs_lock" in src
-    assert "fix_bad_active" in src
-    assert "_putanja_u_mapi(INPUT_DIR, book)" in src
-    assert src.count("def epub_preview(") == 1
-    assert src.count("def api_epub_text(") == 1
-    assert src.count("def api_epub_plain(") == 1
-    assert "'text' ne smije biti prazan" in src
