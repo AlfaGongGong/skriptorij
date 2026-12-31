@@ -137,3 +137,9 @@
 **Commits:** 6e5da67
 **Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
 **Sljedeci korak:** rute kontrole obrade iz app.py
+
+## [2026-12-31 21:19] [Claude] rute kontrole i reseta u zaseban modul
+**Status:** DONE
+**Commits:** 75f7916
+**Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
+**Sljedeci korak:** ruta pokretanja obrade iz app.py
