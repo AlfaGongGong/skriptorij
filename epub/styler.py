@@ -3040,6 +3040,13 @@ def run_epub_styler(
     except Exception:
         logger.exception("[redni] broj poglavlja")
 
+    try:
+        from epub.naslovi_hr import primijeni as _naslovi_hr
+        for _staro, _novo in _naslovi_hr(poglavlja, files):
+            _log("   -> naslov: %s -> %s" % (_staro, _novo), "tech")
+    except Exception:
+        logger.exception("[L2] hrvatski naslovi")
+
     _log("   -> %d dropcapa" % dropcaps, "tech")
 
     nas_path = (
