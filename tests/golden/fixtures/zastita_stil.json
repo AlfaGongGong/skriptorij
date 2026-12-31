@@ -1,0 +1,98 @@
+{
+ "META-INF/container.xml": "datoteka",
+ "OEBPS/booklyfi-df4bf2644076.css": "6dc0905a0cc9b4bc4a039d17c2da51a1f45b043d1b9bc614ba77bc6838b6d2ef",
+ "OEBPS/booklyfi-e0fe512e92e8.css": "437f46ebcccf10eb3608a3b841747ccf88d378d58a25710da52f7105ac99750e",
+ "OEBPS/booklyfi-slika-3eaaf8f056a5.png": "datoteka",
+ "OEBPS/booklyfi-slika-9bbeb09eb699.png": "datoteka",
+ "OEBPS/booklyfi_001_naslovna.xhtml": {
+  "oznake": [
+   "div.",
+   "p.",
+   "hr.",
+   "h1.",
+   "hr.",
+   "p.",
+   "p."
+  ],
+  "tekst": "BOOKLYFI IZDANJE Zaštitna proba Autor Booklyfi · GODINA"
+ },
+ "OEBPS/booklyfi_002_impresum.xhtml": {
+  "oznake": [
+   "h1.",
+   "p.",
+   "b.",
+   "p.",
+   "b.",
+   "p.",
+   "b.",
+   "p.",
+   "b.",
+   "p.",
+   "b.",
+   "p.",
+   "p."
+  ],
+  "tekst": "IMPRESUM Naslov: Zaštitna proba Autor: Autor ID: z1 Izdanje: Booklyfi digitalno izdanje, GODINA. Format: EPUB Autorska prava na izvorno djelo pripadaju autoru i nositeljima prava izvornika. Sva prava pridržana."
+ },
+ "OEBPS/content.opf": "8915bc25a26ebd62436de256d70707ddb78717230fdc604883ca30d82907b46b",
+ "OEBPS/d0.xhtml": {
+  "oznake": [
+   "div.",
+   "img.booklyfi-vijenac",
+   "h1.booklyfi-naslov",
+   "p.booklyfi-prvi",
+   "img.booklyfi-dropcap",
+   "span."
+  ],
+  "tekst": "Prolog O vo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja."
+ },
+ "OEBPS/d1.xhtml": {
+  "oznake": [
+   "div.",
+   "img.booklyfi-vijenac",
+   "h1.booklyfi-naslov",
+   "p.booklyfi-prvi",
+   "img.booklyfi-dropcap",
+   "span.",
+   "p."
+  ],
+  "tekst": "Uvod u noć O vo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. — Tko je to? — upitao je."
+ },
+ "OEBPS/d2.xhtml": {
+  "oznake": [
+   "div.",
+   "img.booklyfi-vijenac",
+   "h1.",
+   "p.booklyfi-prvi",
+   "img.booklyfi-dropcap",
+   "span.",
+   "p."
+  ],
+  "tekst": "2. poglavlje O vo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. Ovo je dugačak odlomak probne knjige koji služi samo za provjeru slaganja poglavlja. * * *"
+ },
+ "OEBPS/nav.xhtml": {
+  "oznake": [
+   "nav.",
+   "h1.",
+   "ol.",
+   "li.",
+   "a.",
+   "li.",
+   "a.",
+   "li.",
+   "a.",
+   "nav.",
+   "h2.",
+   "ol.",
+   "li.",
+   "a.",
+   "li.",
+   "a.",
+   "li.",
+   "a."
+  ],
+  "tekst": "Sadržaj Prolog Uvod u noć 2. poglavlje Orijentiri Naslovna Impresum Početak"
+ },
+ "OEBPS/toc.ncx": "b7e3bba62b31a9eca8c76a33d0b3ead440b0983812efb5c631376bd2942eb37f",
+ "mimetype": "datoteka"
+}

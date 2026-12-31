@@ -23,7 +23,7 @@ Rute su razbacane: app.py, api/routes/processing.py, api/routes/qualities.py, ap
 - Testovi koji citaju izvorni kod prepravljaju se u testove ponasanja u istom koraku.
 
 ## Koraci
-- [ ] F0 Zastita: test koji pamti sve rute i metode; test izlaza stilizatora na mini knjizi
+- [x] F0 Zastita: test koji pamti sve rute i metode; test izlaza stilizatora na mini knjizi
 - [ ] F1 Mrtvi kod (raniji M01-M04, preskoceni po nalogu): arhivirati prije selidbe
 - [ ] F2 Rute: create_app u api/routes/ po temama, zajednicko stanje u api/state.py, izbaciti P2.3 i P2.6
 - [ ] F3 epub/styler.py u epub/stil/ (ciscenje, naslovi, dropcap, toc, citanje i pisanje)
