@@ -2456,7 +2456,7 @@ def run_epub_styler(
             if GENERIC_RX.match(t): return False
             if _NASLOV_LOS_RX.search(t): return False  # P2.16: naziv fajla, placeholder
             if book_title and book_title.strip().lower() in t.lower(): return False
-            if t.lower().startswith(("za ", "posveta", "uvod", "predgovor")): return False
+            if t.lower().startswith("posveta"): return False
             return True
 
         if _is_valid_title(toc_naslov):
