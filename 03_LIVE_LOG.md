@@ -131,3 +131,9 @@
 **Commits:** 2900a46
 **Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
 **Sljedeci korak:** rute preuzimanja iz app.py
+
+## [2026-12-31 20:13] [Claude] rute preuzimanja u zaseban modul
+**Status:** DONE
+**Commits:** 6e5da67
+**Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
+**Sljedeci korak:** rute kontrole obrade iz app.py
