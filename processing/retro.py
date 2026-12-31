@@ -129,6 +129,54 @@ def _tekst_len(s) -> int:
     return len(re.sub(r"<[^>]+>", "", s or "").strip())
 
 
+def _ima_omot(t) -> bool:
+    """Ostatak JSON omota u tekstu bloka (i s dvostrukim escapeom)."""
+    from epub.chk_omotac import ULOMAK_RX, izvuci_iz_omotaca
+
+    t = t or ""
+    return bool(
+        ULOMAK_RX.search(t)
+        or izvuci_iz_omotaca(t)[1] == "pokvaren"
+        or re.search(r"finalno_polirano|\\+n|\\<", t)
+    )
+
+
+def _vrati_slike(stari, novi) -> str:
+    """AI ne vidi slike pa ih izgubi: vrati ih na isto mjesto (po rednom broju odlomka)."""
+    img = re.compile(r"(?i)<img\b[^>]*>")
+
+    def src(tag):
+        m = re.search(r"""src\s*=\s*["']([^"']*)""", tag)
+        return m.group(1) if m else tag
+
+    ima = [src(x) for x in img.findall(novi)]
+    fale = []
+    for m in img.finditer(stari):
+        if src(m.group(0)) in ima:
+            ima.remove(src(m.group(0)))
+        else:
+            fale.append(m)
+    n_old = stari.count("</p>")
+    for m in reversed(fale):
+        krajevi = [x.end() for x in re.finditer(r"</p>", novi)]
+        k = stari[: m.start()].count("</p>")
+        poz = round(k * len(krajevi) / n_old) if n_old else len(krajevi)
+        poz = min(poz, len(krajevi))
+        mjesto = krajevi[poz - 1] if poz else 0
+        novi = novi[:mjesto] + "\n<p>" + m.group(0) + "</p>\n" + novi[mjesto:]
+    return novi
+
+
+def _cuvar_upisa(stari, novi):
+    """Zadnja provjera prije upisa .chk. Vraca (tekst, poruka ili None)."""
+    if _ima_omot(novi) and not _ima_omot(stari):
+        return stari, "RETRO_OMOT: rezultat ima ostatke JSON omota, ostaje stari tekst"
+    nakon = _vrati_slike(stari, novi)
+    if nakon != novi:
+        return nakon, "RETRO_SLIKE: vracene izgubljene slike"
+    return novi, None
+
+
 def _novi_tekst_je_siguran(stari, novi) -> bool:
     """P07: prazan ili jako skracen blok nikad ne smije pregaziti stari."""
     t_old = _tekst_len(stari)
@@ -533,6 +581,10 @@ async def retroaktivna_relektura_v10(
                 "warning",
             )
             finalno = old_text_raw
+
+        finalno, _poruka_c = _cuvar_upisa(old_text_raw, finalno)
+        if _poruka_c:
+            self.log(f"[{file_name}] Blok {chunk_idx}: {_poruka_c}", "warning")
 
         # F0.31b: upisi finalni tekst u pravi .chk, ne u .prevod.chk
         _final_chk = chk.with_name(_clean_name + ".chk")
