@@ -113,3 +113,9 @@
 **Sto je uradjeno:** ishod dotjerivanja i uzorak replika idu u datoteku; prije palo 0/1621, poslije 0/1622
 **Sto je ostalo:** provjera na knjizi, ranjivosti paketa
 **Sljedeci korak:** prijevod par poglavlja
+
+## [2026-12-31 17:35] [Claude] rute kljuceva u zaseban modul
+**Status:** DONE
+**Commits:** 7903b85
+**Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
+**Sljedeci korak:** sljedeca tema ruta iz app.py
