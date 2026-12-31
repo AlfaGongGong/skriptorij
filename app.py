@@ -1,5 +1,6 @@
 from utils.file_utils import atomic_write_text
 from api.routes.revizija_blokova import rute as _revizija_rute
+from api.routes.kontrola import rute as _kontrola_rute
 from api.routes.preuzimanje import rute as _preuzimanje_rute
 from api.routes.ocjene import rute as _ocjene_rute
 from api.routes.kljucevi import (  # noqa: F401
@@ -864,102 +865,8 @@ def create_app() -> Flask:
     # KONTROLA — reset briše checkpoint + keš
     # ═════════════════════════════════════════════════════════════════════════
 
-    @app.route("/control/<action>", methods=["POST"])
-    def control(action):
-        try:
-            action = action.lower()
-            if action == "pause":
-                SHARED_CONTROLS["pause"] = True
-                SHARED_STATS["status"] = "PAUZIRANO"
-            elif action == "resume":
-                SHARED_CONTROLS["pause"] = False
-                SHARED_STATS["status"] = "OBRADA U TOKU..."
-            elif action == "stop":
-                SHARED_CONTROLS["stop"] = True
-                SHARED_CONTROLS["pause"] = False
-                SHARED_STATS["status"] = "ZAUSTAVLJENO"
-            elif action == "reset":
-                SHARED_CONTROLS["stop"] = True
-                SHARED_CONTROLS["pause"] = False
-                SHARED_CONTROLS["reset"] = True
-
-                active_book = SHARED_STATS.get("current_file", "")
-                reset_result = {}
-                if active_book:
-                    reset_result = _obrisi_checkpoint_i_kes(active_book)
-
-                SHARED_STATS.update(
-                    {
-                        "status": "IDLE",
-                        "pct": 0,
-                        "ok": "0 / 0",
-                        "skipped": 0,
-                        "current_file": "",
-                        "active_engine": "---",
-                        "live_audit": "",
-                        "output_file": "",
-                        "quality_scores": {},
-                        "glosar_problemi": {},
-                        "knjiga_mode": None,
-                        "knjiga_mode_info": "",
-                    }
-                )
-                return jsonify({"ok": True, "action": action, "reset": reset_result})
-            else:
-                return jsonify({"error": f"Nepoznata akcija: {action}"}), 400
-            return jsonify({"ok": True, "action": action})
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-
-    # ═════════════════════════════════════════════════════════════════════════
-    # API RESET FULL — novi endpoint
-    # ═════════════════════════════════════════════════════════════════════════
-
-    @app.route("/api/reset_full", methods=["POST"])
-    def api_reset_full():
-        """
-        Potpuni reset za zadanu knjigu:
-          - Briše checkpoint direktorij + keš (book_analysis.json, quality_scores.json, .chk)
-          - Resetuje SHARED_STATS
-        Body: {"book": "ime.epub"}
-        """
-        try:
-            data = request.get_json(force=True) or {}
-            book = data.get("book", "").strip()
-            if not book:
-                return jsonify({"error": "Nedostaje parametar 'book'"}), 400
-
-            SHARED_CONTROLS["stop"] = True
-            SHARED_CONTROLS["pause"] = False
-            SHARED_CONTROLS["reset"] = True
-
-            reset_result = _obrisi_checkpoint_i_kes(book)
-
-            SHARED_STATS.update(
-                {
-                    "status": "IDLE",
-                    "pct": 0,
-                    "ok": "0 / 0",
-                    "skipped": 0,
-                    "current_file": "",
-                    "active_engine": "---",
-                    "live_audit": "Sistem u potpunosti resetovan.\n",
-                    "output_file": "",
-                    "quality_scores": {},
-                    "glosar_problemi": {},
-                    "knjiga_mode": None,
-                    "knjiga_mode_info": "",
-                }
-            )
-            return jsonify(
-                {
-                    "ok": reset_result.get("ok", False),
-                    "book": book,
-                    "reset": reset_result,
-                }
-            )
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
+    # KONTROLA I RESET: api/routes/kontrola.py
+    _kontrola_rute(app, sys.modules[__name__])
 
     # ═════════════════════════════════════════════════════════════════════════
     # API KLJUČEVI: api/routes/kljucevi.py
