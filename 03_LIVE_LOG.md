@@ -143,3 +143,10 @@
 **Commits:** 75f7916
 **Sto je uradjeno:** prije palo 0/1627, poslije 0/1627
 **Sljedeci korak:** ruta pokretanja obrade iz app.py
+
+## [2027-01-01 01:02] [Claude] - dovrsena selidba ruta
+**Status:** DONE
+**Commits:** 8522c7b
+**Sta je uradjeno:** preostale rute iz app.py u 6 modula; adrese iste; prije palo 0/1627, poslije 0/1627; push OK
+**Sta je ostalo:** provjera na sljedecoj knjizi (L4)
+**Sljedeci korak:** L9 stilizator u manje module
