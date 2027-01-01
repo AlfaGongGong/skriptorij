@@ -25,7 +25,7 @@ Rute su razbacane: app.py, api/routes/processing.py, api/routes/qualities.py, ap
 ## Koraci
 - [x] F0 Zastita: test koji pamti sve rute i metode; test izlaza stilizatora na mini knjizi
 - [ ] F1 Mrtvi kod (raniji M01-M04, preskoceni po nalogu): arhivirati prije selidbe
-- [ ] F2 Rute: create_app u api/routes/ po temama, zajednicko stanje u api/state.py, izbaciti P2.3 i P2.6
+- [ ] F2 Rute (selidba gotova; ostaje api/state.py i ciscenje P2.3/P2.6 u api/routes/dodatne.py): create_app u api/routes/ po temama, zajednicko stanje u api/state.py, izbaciti P2.3 i P2.6
 - [ ] F3 epub/styler.py u epub/stil/ (ciscenje, naslovi, dropcap, toc, citanje i pisanje)
 - [ ] F4 processing/pipeline.py u processing/koraci/ (chk, kapije, kalkovi, ocjena)
 - [ ] F5 network/http_client.py u network/provideri/ (gemini, gemma, openai kompatibilni, rotacija)
